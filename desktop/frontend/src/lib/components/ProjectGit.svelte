@@ -398,12 +398,22 @@
     untrack(() => { sectionFilters = readSectionFilters(project); newPR = null; newWorktree = null; publishBranch = null; newBranch = null; gitActions.close(); cancelBranchDrag(); worktree = ''; peekPath = ''; ref = ''; query = ''; focusedBranch = ''; branchJump++; limit = 200; selected = []; area = ''; diffOpen = false; path = ''; activeFile = ''; });
   });
   $effect(() => {
-    const state = git, branch = ref, count = limit;
-    untrack(() => { if (newPR && newPR.git !== state) newPR = null; if (newWorktree && newWorktree.git !== state) newWorktree = null; if (publishBranch && publishBranch.git !== state) publishBranch = null; if (newBranch && newBranch.git !== state) newBranch = null; gitActions.close(); cancelBranchDrag(); selected = []; area = ''; diffOpen = false; path = ''; activeFile = ''; hoveredLane = null; focusedLane = null; state.clearDiff(); // A checkout this view has not drawn yet but already holds a snapshot for (a switch back to Git)
-      // is refreshed in place; a first visit, or a changed branch or limit, shows loading.
-      const quiet = !drawn.has(state) && !!state.snapshot && branch === "" && count === 200;
-      drawn.add(state);
-      historyLoad = state.load(branch, count, quiet); });
+    const state = git;
+    // A different history resets the selection. Returning to the same view keeps it.
+    ref;
+    limit;
+    untrack(() => {
+      if (newPR && newPR.git !== state) newPR = null;
+      if (newWorktree && newWorktree.git !== state) newWorktree = null;
+      if (publishBranch && publishBranch.git !== state) publishBranch = null;
+      if (newBranch && newBranch.git !== state) newBranch = null;
+      gitActions.close();
+      cancelBranchDrag();
+      working();
+      hoveredLane = null;
+      focusedLane = null;
+      state.clearDiff();
+    });
   });
   $effect(() => {
     const state = view, snapshot = view.snapshot, selection = selected, chosenArea = area, chosenPath = path;
@@ -417,14 +427,16 @@
     });
   });
 
+  let historyLoad: Promise<void> = Promise.resolve();
   $effect(() => {
     if (!active) return; // hidden in the background: no polling, no network
-    const state = git;
+    const state = git, branch = ref, count = limit;
+    historyLoad = untrack(() => state.loadVisibleHistory(branch, count));
     let disposed = false;
     const fetchIfVisible = () => {
       if (!disposed && document.visibilityState === 'visible' && document.hasFocus()) void state.autoFetch();
     };
-    untrack(() => { void historyLoad.then(fetchIfVisible); });
+    void historyLoad.then(fetchIfVisible);
     // A short local tick retries after a busy operation; the shared schedule
     // permits only one network fetch per 15 seconds, including across worktrees.
     const timer = setInterval(fetchIfVisible, 1_000);
@@ -519,21 +531,6 @@
   function ownWorking() { peekPath = ''; working(); }
   function openWorktreeChanges(tree: GitWorktree) { chooseWorktree(tree.path === configuredPath ? '' : tree.path); working(); }
   function chooseWorktree(value: string) { peekPath = ''; branchJump++; focusedBranch = ''; worktree = value; ref = ''; limit = 200; query = ''; showRail = false; }
-  // Back on screen after being hidden: refresh in place, without a loading state. Not while the
-  // Code/Git switch is still animating, since re-rendering the history then would stall it.
-  let wasHidden = !active;
-  $effect(() => {
-    if (!active) { wasHidden = true; return; }
-    if (!wasHidden) return;
-    wasHidden = false;
-    const timer = setTimeout(() => untrack(() => {
-      if (!active || !data) return;
-      if (!git.loading && !git.busy) void git.load(ref, limit, true);
-    }), 450);
-    return () => clearTimeout(timer);
-  });
-  let historyLoad: Promise<void> = Promise.resolve();
-  const drawn = new WeakSet<object>();
   let rail = $state<HTMLElement>();
   let railSections: ProjectGitRail;
   function scrollRailRow(row: HTMLElement) {

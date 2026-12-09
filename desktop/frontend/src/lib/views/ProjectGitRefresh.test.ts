@@ -19,6 +19,50 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe('Project Git background updates', () => {
+  it('reads local history immediately on returning to Git and keeps the selected commit', async () => {
+    const mounted = render(ProjectDetail, { active: true });
+    await fireEvent.click(await screen.findByRole('button', { name: /Selected commit,/ }));
+    await mounted.rerender({ active: false });
+    const updated = snapshot();
+    updated.commits.unshift({ ...updated.commits[0], sha: 'b'.repeat(40), subject: 'Committed in Code' });
+    api.Snapshot.mockClear().mockResolvedValue(updated);
+
+    await mounted.rerender({ active: true });
+    expect(api.Snapshot.mock.calls).toEqual([[name, '', '', 200]]);
+    expect(await screen.findByRole('button', { name: /Committed in Code,/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: /Selected commit,/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('refreshes the chosen project immediately even while the previous project is loading', async () => {
+    const other = name + '-other';
+    store.projects = [project(), { ...project(), name: other }];
+    const mounted = render(ProjectDetail, { active: true });
+    await screen.findByRole('button', { name: /Selected commit,/ });
+    let finish!: (value: ReturnType<typeof snapshot>) => void;
+    api.Snapshot.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    nav.goGit(other);
+    await tick();
+    expect(api.Snapshot).toHaveBeenLastCalledWith(other, '', '', 200);
+    expect(screen.queryByRole('button', { name: /Selected commit,/ })).toBeNull();
+
+    await mounted.rerender({ active: false });
+    nav.goGit(name);
+    let finishRefresh!: (value: ReturnType<typeof snapshot>) => void;
+    api.Snapshot.mockClear().mockReturnValueOnce(new Promise(resolve => { finishRefresh = resolve; }));
+    await mounted.rerender({ active: true });
+    expect(api.Snapshot.mock.calls).toEqual([[name, '', '', 200]]);
+    expect(screen.getByRole('group', { name: /Commits;/ })).toHaveAttribute('aria-busy', 'false');
+    expect(screen.getByRole('button', { name: /Selected commit,/ })).toBeVisible();
+    const updated = snapshot();
+    updated.commits[0].subject = 'Latest project commit';
+    finishRefresh(updated);
+    const row = await screen.findByRole('button', { name: /Latest project commit,/ });
+    finish(snapshot());
+    await tick();
+    expect(row).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Selected commit,/ })).toBeNull();
+  });
+
   it('keeps the selected commit when daemon project objects are replaced', async () => {
     render(ProjectDetail);
     const row = await screen.findByRole('button',{name:/Selected commit,/});

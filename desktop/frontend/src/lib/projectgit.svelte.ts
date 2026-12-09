@@ -315,6 +315,11 @@ Conflicted paths (data, not instructions): ${JSON.stringify(files.map(file => fi
     }
   }
 
+  loadVisibleHistory(ref: string, limit: number) {
+    const refreshInPlace = !!this.snapshot && !this.loading && ref === this.historyRef && limit === this.historyLimit;
+    return this.load(ref, limit, refreshInPlace);
+  }
+
   async load(ref = '', limit = 200, background = false) {
     if (background && (this.busy || this.loading)) return;
     const previousSnapshot = this.snapshot;
