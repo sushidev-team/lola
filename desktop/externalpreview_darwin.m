@@ -14,7 +14,11 @@ static NSArray<NSString *> *observedPageKeys(void) {
     return @[@"URL", @"title", @"canGoBack", @"loading", @"estimatedProgress"];
 }
 
-@interface LolaExternalPreview : NSObject <WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKUIDelegate, WKNavigationDelegate>
+static BOOL downloadURLAllowed(WKWebView *page, NSURL *url) {
+    return page && webURL(url) && (![page isKindOfClass:LolaSessionPage.class] || [(LolaSessionPage *)page owns:url]);
+}
+
+@interface LolaExternalPreview : NSObject <WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate>
 @property(nonatomic, weak) WKWebView *host;
 @property(nonatomic, copy) NSString *debugSource;
 @property(nonatomic, copy) NSString *pageSource;
@@ -22,6 +26,7 @@ static NSArray<NSString *> *observedPageKeys(void) {
 @property(nonatomic, copy) NSString *debugToken;
 @property(nonatomic, strong) NSMutableDictionary<NSNumber *, WKWebView *> *tabs;
 @property(nonatomic, strong) WKWebsiteDataStore *siteData;
+@property(nonatomic, strong) NSMapTable<WKDownload *, NSURL *> *downloadDestinations;
 @end
 
 @implementation LolaExternalPreview
@@ -107,6 +112,10 @@ static NSArray<NSString *> *observedPageKeys(void) {
         decide(WKNavigationActionPolicyCancel);
         return;
     }
+    if (action.shouldPerformDownload) {
+        decide(downloadURLAllowed(page, url) ? WKNavigationActionPolicyDownload : WKNavigationActionPolicyCancel);
+        return;
+    }
     if (action.targetFrame && action.navigationType == WKNavigationTypeLinkActivated &&
         ((action.modifierFlags & NSEventModifierFlagCommand) || action.buttonNumber == 2) && webURL(url)) {
         if (!page.hidden) [self send:page data:@{@"type":@"new-tab", @"url":url.absoluteString}];
@@ -122,7 +131,62 @@ static NSArray<NSString *> *observedPageKeys(void) {
     if ([page isKindOfClass:LolaSessionPage.class] && response.forMainFrame && ![(LolaSessionPage *)page owns:response.response.URL]) {
         [self send:page data:@{@"type":@"error", @"message":@"The dev server redirected outside this session’s preview."}];
         decide(WKNavigationResponsePolicyCancel);
-    } else decide(WKNavigationResponsePolicyAllow);
+        return;
+    }
+    if ([response.response isKindOfClass:NSHTTPURLResponse.class]) {
+        NSString *header = [(NSHTTPURLResponse *)response.response valueForHTTPHeaderField:@"Content-Disposition"];
+        NSString *disposition = [[header componentsSeparatedByString:@";"].firstObject
+            stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if ([disposition.lowercaseString isEqual:@"attachment"]) {
+            decide(downloadURLAllowed(page, response.response.URL) ? WKNavigationResponsePolicyDownload : WKNavigationResponsePolicyCancel);
+            return;
+        }
+    }
+    decide(WKNavigationResponsePolicyAllow);
+}
+
+- (void)webView:(WKWebView *)page navigationAction:(WKNavigationAction *)action didBecomeDownload:(WKDownload *)download {
+    download.delegate = self;
+}
+
+- (void)webView:(WKWebView *)page navigationResponse:(WKNavigationResponse *)response didBecomeDownload:(WKDownload *)download {
+    download.delegate = self;
+}
+
+- (void)download:(WKDownload *)download willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request
+        decisionHandler:(void (^)(WKDownloadRedirectPolicy))decide {
+    decide(downloadURLAllowed(download.webView, request.URL) ? WKDownloadRedirectPolicyAllow : WKDownloadRedirectPolicyCancel);
+}
+
+- (void)download:(WKDownload *)download decideDestinationUsingResponse:(NSURLResponse *)response suggestedFilename:(NSString *)suggestedFilename
+        completionHandler:(void (^)(NSURL *))complete {
+    if (!downloadURLAllowed(download.webView, response.URL)) { complete(nil); return; }
+    NSFileManager *files = NSFileManager.defaultManager;
+    NSError *error = nil;
+    NSURL *directory = [files URLForDirectory:NSDownloadsDirectory inDomain:NSUserDomainMask appropriateForURL:nil create:YES error:&error];
+    if (!directory) { complete(nil); [download.webView presentError:error]; return; }
+    NSString *name = suggestedFilename.lastPathComponent;
+    if (!name.length || [name hasPrefix:@"."] || [name isEqual:@"/"]) name = @"Download";
+    NSURL *destination = [directory URLByAppendingPathComponent:name isDirectory:NO];
+    // Two downloads can request a destination before WebKit creates either file.
+    NSSet *pending = [NSSet setWithArray:self.downloadDestinations.objectEnumerator.allObjects];
+    for (NSUInteger copy = 2; [files fileExistsAtPath:destination.path] || [pending containsObject:destination]; copy++) {
+        NSString *numbered = [NSString stringWithFormat:@"%@ (%lu)", name.stringByDeletingPathExtension, (unsigned long)copy];
+        if (name.pathExtension.length) numbered = [numbered stringByAppendingPathExtension:name.pathExtension];
+        destination = [directory URLByAppendingPathComponent:numbered isDirectory:NO];
+    }
+    [self.downloadDestinations setObject:destination forKey:download];
+    complete(destination);
+}
+
+- (void)downloadDidFinish:(WKDownload *)download {
+    [self.downloadDestinations removeObjectForKey:download];
+}
+
+- (void)download:(WKDownload *)download didFailWithError:(NSError *)error resumeData:(NSData *)resumeData {
+    [self.downloadDestinations removeObjectForKey:download];
+    if (![error.domain isEqual:NSURLErrorDomain] || error.code != NSURLErrorCancelled)
+        [download.webView presentError:error];
 }
 
 - (WKWebView *)webView:(WKWebView *)page createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
@@ -133,6 +197,8 @@ static NSArray<NSString *> *observedPageKeys(void) {
 }
 
 - (void)webView:(WKWebView *)page didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    // WKWebView reports the legacy FrameLoadInterruptedByPolicyChange (102) when a response becomes a download.
+    if ([error.domain isEqual:@"WebKitErrorDomain"] && error.code == 102) return;
     if (![error.domain isEqual:NSURLErrorDomain] || error.code != NSURLErrorCancelled)
         [self send:page data:@{@"type":@"error", @"message":error.localizedDescription}];
 }
@@ -325,6 +391,7 @@ void lolaInstallExternalPreview(WKWebView *host, NSString *debugSource, NSString
     [host.configuration.userContentController addScriptMessageHandlerWithReply:browser contentWorld:WKContentWorld.pageWorld name:@"lolaAnnotationSnapshot"];
     [host.configuration.userContentController addScriptMessageHandlerWithReply:browser contentWorld:WKContentWorld.pageWorld name:@"lolaPreviewTools"];
     browser.tabs = [NSMutableDictionary new];
+    browser.downloadDestinations = [NSMapTable strongToStrongObjectsMapTable];
     [host.configuration.userContentController addScriptMessageHandler:browser name:@"lolaExternalPreview"];
     objc_setAssociatedObject(host, &key, browser, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
