@@ -81,6 +81,17 @@ export class NativeSessionPage {
         for (const el of stage.querySelectorAll<HTMLElement>(
           '.live-tools,.batch-actions,.tool-hint,[role=dialog],[role=status],[role=progressbar],.comment-layer > *,[aria-label="Place preview annotation"]')) {
           if (!el.getClientRects().length) continue;
+          if (el.matches(".comment-border")) {
+            // Reveal only the painted outline. The element inside it stays in WebKit.
+            const r = el.getBoundingClientRect();
+            const stroke = parseFloat(getComputedStyle(el).borderTopWidth) * area.width / canvas.clientWidth;
+            const h = Math.min(stroke, r.height / 2), w = Math.min(stroke, r.width / 2);
+            cut(new DOMRect(r.left, r.top, r.width, h), false);
+            cut(new DOMRect(r.left, r.bottom - h, r.width, h), false);
+            cut(new DOMRect(r.left, r.top + h, w, r.height - 2*h), false);
+            cut(new DOMRect(r.right - w, r.top + h, w, r.height - 2*h), false);
+            continue;
+          }
           const drawing = el.matches('[aria-label="Place preview annotation"]');
           const mark = el.closest(".comment-layer");
           const editableMark = el.matches("[data-preview-mark].editable,.label-entry,.comment-pin:enabled");

@@ -1272,6 +1272,8 @@
   .comment-layer { z-index:3; grid-area:1 / 1; position:relative; overflow:hidden; pointer-events:none; }
   .comment-border { position:absolute; border:1px solid rgb(124 92 255 / 55%); border-radius:3px; background:rgb(124 92 255 / 3%); }
   .comment-border.focused { border:2px solid #7c5cff; background:rgb(124 92 255 / 15%); }
+  .native-page .comment-border { border-radius:0; border-color:#a793ff; background:transparent; }
+  .native-page .comment-border.focused { border-color:#7c5cff; }
   .comment-pin { position:absolute; z-index:1; display:grid; place-items:center; width:22px; height:22px; border:1px solid var(--color-accent); border-radius:50%; background:var(--color-panel); color:var(--color-accent); font-size:12px; font-weight:650; font-variant-numeric:tabular-nums; box-shadow:0 1px 4px #0003; pointer-events:auto; cursor:pointer; }
   .comment-pin:hover, .comment-pin:focus-visible, .comment-pin.focused { background:var(--color-accent); color:var(--color-canvas); }
   .review-issues { max-height:30dvh; overflow-y:auto; }
