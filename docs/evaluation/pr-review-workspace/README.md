@@ -3,6 +3,7 @@
 These captures exercise the implemented review workspace with isolated mocked
 daemon responses. They are UI evidence, not a successful live agent delivery.
 
+- [Request a missing preview](request-preview.png)
 - [Desktop overview](desktop.png)
 - [Desktop screenshot comparison](desktop-visuals.png)
 - [Narrow overview](narrow.png)

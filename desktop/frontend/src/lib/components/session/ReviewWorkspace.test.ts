@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { freshSession, store, talkSvc } from './talk.testkit';
-import { DaemonService } from '@bindings/desktop';
+import { DaemonService, PreviewService } from '@bindings/desktop';
 import { feedback } from '$lib/feedback.svelte';
 import { nav } from '$lib/nav.svelte';
 import ReviewWorkspace from './ReviewWorkspace.svelte';
@@ -16,7 +16,7 @@ const pkg = (over={}) => ({version:1,id:'c'.repeat(64),session:id,repo:'acme/app
 const status = (over={}) => ({repo:'acme/app',number:42,url:'https://github.com/acme/app/pull/42',state:'OPEN',draft:false,mergeable:'MERGEABLE',mergeState:'CLEAN',review:'APPROVED',checks:'pass',head,base:'a'.repeat(40),checksHead:head,threads:[],mergeMethod:'squash',mergeBlocked:'',...over});
 let id:string;
 beforeEach(() => {
-  vi.stubGlobal('ResizeObserver',class {observe(){} disconnect(){}});
+  vi.stubGlobal('ResizeObserver',class {observe(){} unobserve(){} disconnect(){}});
   localStorage.clear(); nav.openOverlay('pr-review');
   read.mockReset();image.mockReset();facts.mockReset();send.mockReset();
   vi.mocked(DaemonService.ReviewPackageChecks).mockReset().mockResolvedValue({checks:[]});
@@ -183,11 +183,53 @@ it('requests review material through the conversation without sending draft feed
   await fireEvent.click(button);
   expect(talkSvc.Say).toHaveBeenCalledTimes(1);
   expect(talkSvc.Say).toHaveBeenCalledWith({session:id,text:expect.stringContaining('lola review-package publish --help')});
+  expect(talkSvc.Say.mock.calls[0][0].text).toContain('--backend-only');
+  expect(talkSvc.Say.mock.calls[0][0].text).toContain('prepared pages entry');
   finish({item:'h',delivered:true});
   await screen.findByText(/Request sent/);
   expect(screen.getByRole('button',{name:'Review requested'})).toBeDisabled();
   expect(feedback.noteFor(id)).toBe('Keep this unfinished comment');
   expect(send).not.toHaveBeenCalled();
+});
+
+it('requests missing previews for the selected package and stack member, including in a sandbox', async () => {
+  freshSession({id, sandbox:'docker', stack:true, focusApp:'web', apps:[{name:'web', label:'Web', number:43}]});
+  read.mockResolvedValue({packages:[pkg({session:`${id}~web`, pr:43, screens:[]})]});
+  talkSvc.Say.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({delivered:false, why:'Agent is busy.'});
+  feedback.setNote(id,'Keep my draft');
+  render(ReviewWorkspace,{sessionId:id});
+  await fireEvent.click(await screen.findByRole('button',{name:'Ask agent to add preview'}));
+  expect(await screen.findByRole('alert')).toHaveTextContent('offline');
+  await fireEvent.click(screen.getByRole('button',{name:'Retry preview request'}));
+  await screen.findByText('Request queued. Agent is busy.');
+  expect(screen.getByRole('button',{name:'Preview requested'})).toBeDisabled();
+  const request = talkSvc.Say.mock.calls[0][0];
+  expect(request.session).toBe(id);
+  expect(request.text).toContain(`Add a preview to review package ${pkg().id}`);
+  expect(request.text).toContain('--app "web"');
+  expect(request.text).toContain('after screenshot');
+  expect(request.text).toContain('prepared pages entry');
+  expect(feedback.noteFor(id)).toBe('Keep my draft');
+});
+
+it('offers the missing-preview action in the embedded overview only to clients that can message the agent', async () => {
+  read.mockResolvedValue({packages:[pkg({screens:[]})]});
+  const view = render(ReviewWorkspace,{sessionId:id,embedded:true,can:() => false});
+  await screen.findByRole('heading',{name:'A clearer settings screen'});
+  expect(screen.queryByRole('button',{name:'Ask agent to add preview'})).toBeNull();
+  await view.rerender({sessionId:id,embedded:true,can:cmd => cmd === 'agentSay'});
+  expect(await screen.findByRole('button',{name:'Ask agent to add preview'})).toBeEnabled();
+});
+
+it.each([
+  {screens:[{title:'Settings', after:'d'.repeat(64)}], pages:[]},
+  {screens:[], pages:[{title:'Cart',url:'http://localhost:3000/cart'}]},
+])('keeps the preview request out of reviews with visual material', async ({screens,pages}) => {
+  vi.mocked(PreviewService.Open).mockResolvedValue('about:blank');
+  read.mockResolvedValue({packages:[pkg({screens, pages})]});
+  render(ReviewWorkspace,{sessionId:id});
+  await screen.findByRole('heading',{name:'A clearer settings screen'});
+  expect(screen.queryByRole('button',{name:'Ask agent to add preview'})).toBeNull();
 });
 
 it('allows retry on request failure and explains queued requests',async()=>{

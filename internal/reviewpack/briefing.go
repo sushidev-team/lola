@@ -1,0 +1,4 @@
+package reviewpack
+
+// VisualBriefing is shared by the launch prompt and agent publication help.
+const VisualBriefing = `Unless the task changes only backend code, include at least one PNG or JPEG after screenshot in screens showing the actual result at the reviewed revision. Cover each changed user-facing flow, including behavior in an existing UI, native apps, terminal output or rendered documentation. Include a before screenshot when a baseline is available. For a web flow, also include a prepared pages entry when the session has a suitable dev server. Open the changed route and verify its viewport, steps and marks. A live page complements the required screenshot. If capture is blocked, report the blocker before handoff. Only a backend-only task may publish without screenshots, using --backend-only.`

@@ -17,6 +17,7 @@ import (
 func reviewPackageCmd() *cobra.Command {
 	root := &cobra.Command{Use: "review-package", Short: "Publish, capture, inspect and verify retained PR review material"}
 	var app string
+	var backendOnly bool
 	publish := &cobra.Command{
 		Use: "publish <manifest.json>", Args: cobra.ExactArgs(1),
 		Short: "Retain a Markdown write-up and checkout-relative PNG/JPEG screenshots",
@@ -24,6 +25,8 @@ func reviewPackageCmd() *cobra.Command {
 the session checkout (the selected member checkout for stacks), not the manifest.
 The daemon retains copies; no GitHub comments are posted. Repeating identical
 content returns the original receipt. Failures exit nonzero; success prints JSON.
+
+` + reviewpack.VisualBriefing + `
 
 Collect evidence during implementation and testing. Reuse existing captures and
 recorded results if they still describe the reviewed revision; refresh only
@@ -49,8 +52,7 @@ Pages (up to 6) let the reviewer open the running app on the exact spot: "pages"
 (url must be a path on this session's own dev server; see lola dev start).
 Add "steps" to get the page into a state first (up to 12, before the marks): {"do":"fill","selector":"#email","value":"dev@shop.test"}, {"do":"click","text":"Sign in"}, {"do":"press","key":"Enter"}, {"do":"wait","selector":".dashboard"}, {"do":"goto","path":"/cart"}.
 Steps run only on localhost, *.test, loopback or private-network IPs; the manifest is retained, so use a throwaway dev login.
-Before is optional when a baseline capture is unavailable. Use an empty screens
-array for changes without visual evidence. Limit: 64 KiB manifest, four pairs,
+Limit: 64 KiB manifest, four pairs,
 4 MiB and 20 megapixels per PNG/JPEG, 20 packages or 128 MiB retained per session.
 Capture the actual revisions; dirty-worktree screenshots are not commit proof.`,
 		RunE: func(c *cobra.Command, args []string) error {
@@ -66,6 +68,9 @@ Capture the actual revisions; dirty-worktree screenshots are not commit proof.`,
 			m, err := reviewpack.Decode(raw)
 			if err != nil {
 				return err
+			}
+			if len(m.Screens) == 0 && !backendOnly {
+				return errors.New("add an after screenshot to screens, or pass --backend-only if the task changes only backend code")
 			}
 			manifest, _ := json.Marshal(m)
 			command := protocol.CmdReviewPublish
@@ -83,6 +88,7 @@ Capture the actual revisions; dirty-worktree screenshots are not commit proof.`,
 			return err
 		},
 	}
+	publish.Flags().BoolVar(&backendOnly, "backend-only", false, "Allow a screenshot-free package for backend-only changes")
 	publish.Flags().StringVar(&app, "app", "", "Stack member name (required for stacks)")
 	root.AddCommand(publish)
 	root.AddCommand(reviewAutomationCommands()...)
@@ -137,6 +143,7 @@ Capture the actual revisions; dirty-worktree screenshots are not commit proof.`,
 	captureCmd.Flags().StringArrayVar(&marks, "mark", nil, "Outline an element, up to 4: '<css selector>', 'text:<visible text>', or 'Label => <target>'; the first is scrolled to the middle. A mark that is not found fails the capture")
 	root.AddCommand(captureCmd)
 	complete := &cobra.Command{Use: "complete <manifest.json>", Args: cobra.ExactArgs(1), Short: "Publish final material and report completion (a claim, never approval)", RunE: publish.RunE}
+	complete.Flags().BoolVar(&backendOnly, "backend-only", false, "Allow a screenshot-free package for backend-only changes")
 	complete.Flags().StringVar(&app, "app", "", "Stack member name (required for stacks)")
 	root.AddCommand(complete)
 	return root

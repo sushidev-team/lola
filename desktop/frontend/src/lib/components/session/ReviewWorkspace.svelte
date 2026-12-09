@@ -186,11 +186,19 @@
   const assessment = $derived(requests.get(assessmentKey));
   const confidenceKey = $derived(`${target}:confidence:${current?.id ?? ''}`);
   const confidenceRequest = $derived(requests.get(confidenceKey));
-  async function requestMaterial(assessRisks = false, assessConfidence = false) {
-    const key = assessConfidence ? confidenceKey : assessRisks ? assessmentKey : target;
+  const previewKey = $derived(`${target}:preview:${current?.id ?? ''}`);
+  const previewRequest = $derived(requests.get(previewKey));
+  const missingPreview = $derived(!!current && !current.screens?.length && !current.pages?.length);
+  async function requestMaterial(kind: 'prepare' | 'risks' | 'confidence' | 'preview' = 'prepare') {
+    const key = { prepare: target, risks: assessmentKey, confidence: confidenceKey, preview: previewKey }[kind];
     if (!canRequest || requests.get(key)?.state === 'sending' || requests.get(key)?.state === 'accepted') return;
     const scope = lane ? ` for stack member ${JSON.stringify(lane.id)}${number ? ` (PR #${number})` : ''}` : number ? ` for PR #${number}` : ' for this session';
-    const text = `${assessConfidence ? `Add an explicit self-assessment to review package ${current?.id}, retaining its screenshots and evidence. ` : ''}${assessRisks ? `Assess risks in review package ${current?.id}, retaining its screenshots and evidence. ` : ''}Prepare and publish review material in Lola${scope}: a concise write-up using ## Summary (one sentence), ## Changes (at most three bullets, each starting with a bold 3–8 word user-visible outcome; under each bullet add an indented New: sentence of at most 16 words describing the new capability. Add an indented Includes: list with 2–4 nested bullets describing user-facing sub-features, not classes or files. Put technical detail under Details:; keep filenames out of labels), ## Verification (commands and results), and ## Risks (only unresolved items; each bullet starts with a bold concrete failure consequence, not a topic label (for example: New users cannot finish registration, not Mail delivery), followed by Likelihood: low|medium|high|unknown; Impact: low|medium|high|unknown; Outcome: one short plain-language sentence; Assess: one concrete next step to check the risk (not a claim it was performed); Basis: a brief rationale. Estimate likelihood and severity separately from evidence; use unknown when unsupported, never invent probabilities). Include ## Agent confidence with two separate lines: Score: N/100 (an integer from 0 to 100 expressing your confidence that this revision meets the requested behavior) and Basis: a brief rationale naming verification performed and remaining uncertainty. Use 0-39 for substantial doubts, 40-69 for meaningful unverified behavior, 70-89 for strong evidence with bounded uncertainty, and 90-100 only for thorough relevant verification with no known gaps. This is your self-assessment, not a measured probability. Do not lower it solely because human approval is pending. Reuse screenshots and test results already collected during implementation and testing when they still describe the reviewed revision. Do not rerun checks or recreate captures solely to format this package. Capture or verify only missing or stale evidence. Put extended technical detail under ## Details. Include before/after screenshots for visual changes where available; explain any missing baseline. Use the actual PR base and head revisions. Run lola review-package publish --help for the manifest format, then publish the package${lane ? ` with --app ${JSON.stringify(lane.id)}` : ''}. This request is to document the current changes; do not modify application code or create a new PR.`;
+    const publish = `publish the package${lane ? ` with --app ${JSON.stringify(lane.id)}` : ''}`;
+    const evidence = 'Include at least one after screenshot of the actual changed flow in screens. For web changes, also add a prepared pages entry for the same flow when a session dev server is available. Verify its route and preparation. If capture is blocked, report what is needed.';
+    const boundary = 'Use the actual base and head revisions under review. Run lola review-package publish --help for the manifest format. Limit this request to review material for the existing changes.';
+    const text = kind === 'preview'
+      ? `Add a preview to review package ${current?.id}${scope}. Retain its write-up and evidence that still applies to the current revision. ${evidence} ${boundary} Then ${publish} as a new version.`
+      : `${kind === 'confidence' ? `Add an explicit self-assessment to review package ${current?.id}, retaining its screenshots and evidence. ` : ''}${kind === 'risks' ? `Assess risks in review package ${current?.id}, retaining its screenshots and evidence. ` : ''}Prepare and publish review material in Lola${scope}: a concise write-up using ## Summary (one sentence), ## Changes (at most three bullets, each starting with a bold 3–8 word user-visible outcome; under each bullet add an indented New: sentence of at most 16 words describing the new capability. Add an indented Includes: list with 2–4 nested bullets describing user-facing sub-features, not classes or files. Put technical detail under Details:; keep filenames out of labels), ## Verification (commands and results), and ## Risks (only unresolved items; each bullet starts with a bold concrete failure consequence, not a topic label (for example: New users cannot finish registration, not Mail delivery), followed by Likelihood: low|medium|high|unknown; Impact: low|medium|high|unknown; Outcome: one short plain-language sentence; Assess: one concrete next step to check the risk (not a claim it was performed); Basis: a brief rationale. Estimate likelihood and severity separately from evidence; use unknown when unsupported, never invent probabilities). Include ## Agent confidence with two separate lines: Score: N/100 (an integer from 0 to 100 expressing your confidence that this revision meets the requested behavior) and Basis: a brief rationale naming verification performed and remaining uncertainty. Use 0-39 for substantial doubts, 40-69 for meaningful unverified behavior, 70-89 for strong evidence with bounded uncertainty, and 90-100 only for thorough relevant verification with no known gaps. This is your self-assessment, not a measured probability. Do not lower it solely because human approval is pending. Reuse screenshots and test results already collected during implementation and testing when they still describe the reviewed revision. Do not rerun checks or recreate captures solely to format this package. Capture or verify only missing or stale evidence. Put extended technical detail under ## Details. The following evidence is required for every task beyond backend-only code. ${evidence} Include a before screenshot when available. Only backend-only work may omit screenshots using --backend-only. ${boundary} Then ${publish}.`;
     requests.set(key, { state: 'sending', message: '' });
     try {
       // Use the conversation's safe send path, independently of unsent review comments.
@@ -351,12 +359,22 @@
   </section>
 {/snippet}
 
+{#snippet requestPreview()}
+  {#if missingPreview && canRequest}
+    <Button size="sm" variant="secondary" loading={previewRequest?.state === 'sending'} disabled={previewRequest?.state === 'accepted'} onclick={() => requestMaterial('preview')}>
+      <Icon name="image" size={14}/>{previewRequest?.state === 'accepted' ? 'Preview requested' : previewRequest?.state === 'error' ? 'Retry preview request' : 'Ask agent to add preview'}
+    </Button>
+    {#if previewRequest?.message}<p role={previewRequest.state === 'error' ? 'alert' : 'status'} class="text-sm text-ink-2">{previewRequest.message}</p>{/if}
+  {/if}
+{/snippet}
+
 {#snippet material()}
         {#if error}<p role="alert" class="mb-5 text-warn">Could not load review material. {error} It re-reads when this window regains focus; an older daemon may need restarting.</p>{/if}
         {#if current}
           {#if comparable}<p role="status" class="mb-5 text-sm text-info">This package differs from your last review. <Button size="xs" onclick={() => { tab = 'since'; reviewCode = false; }}>See changes since review</Button></p>{/if}
           {#if current.id !== packages[0]?.id}<p class="mb-5 text-sm text-info">A newer review package is available. <Button size="xs" onclick={() => selected = packages[0].id}>View latest package</Button></p>{/if}
-          <ReviewOverview {split} pkg={current} {facts} {sessionId} {freshness} {checking} onScreen={index => { canvasScreen = index; if (!split) tab = 'visuals'; }} {checks} feedback={reviewFeedback} onAssessRisks={canRequest ? () => requestMaterial(true) : undefined} {assessment} {confidenceRequest}/>
+          {#if !split}{@render requestPreview()}{/if}
+          <ReviewOverview {split} pkg={current} {facts} {sessionId} {freshness} {checking} onScreen={index => { canvasScreen = index; if (!split) tab = 'visuals'; }} {checks} feedback={reviewFeedback} onAssessRisks={canRequest ? () => requestMaterial('risks') : undefined} {assessment} {confidenceRequest}/>
         {:else if materialLoading}<ReviewSkeleton/>
         {:else if !error}
           <div class="empty-review">
@@ -432,7 +450,7 @@
         {#if lanes.length}<Select aria-label="Review repository" value={lane?.id} onchange={e => app = e.currentTarget.value}>{#each lanes as a}<option value={a.id}>{a.label}</option>{/each}</Select>{/if}
         {@render versionPicker()}
         {#if can('reviewPackageCapture') && captureHost}<Button size="sm" variant="secondary" data-review-capture title={captureReason} aria-label="Capture screenshot" aria-expanded={captureOpen} disabled={captureBusy || !current || !captureHost || freshness === 'stale'} onclick={() => { captureOpen = !captureOpen; }}><Icon name="image" size={14}/>Capture</Button>{/if}
-        {#if canRequest && current}<Button size="sm" variant="secondary" aria-label={confidenceRequest?.state === 'accepted' ? 'Update requested' : 'Update review'} title={confidenceRequest?.state === 'accepted' ? 'Update requested' : 'Ask the agent to update the review and its confidence'} loading={confidenceRequest?.state === 'sending'} disabled={confidenceRequest?.state === 'accepted'} onclick={() => requestMaterial(false,true)}><Icon name={confidenceRequest?.state === 'accepted' ? 'check' : 'refresh-cw'} size={14} />{confidenceRequest?.state === 'accepted' ? 'Requested' : 'Update review'}</Button>{/if}
+        {#if canRequest && current}<Button size="sm" variant="secondary" aria-label={confidenceRequest?.state === 'accepted' ? 'Update requested' : 'Update review'} title={confidenceRequest?.state === 'accepted' ? 'Update requested' : 'Ask the agent to update the review and its confidence'} loading={confidenceRequest?.state === 'sending'} disabled={confidenceRequest?.state === 'accepted'} onclick={() => requestMaterial('confidence')}><Icon name={confidenceRequest?.state === 'accepted' ? 'check' : 'refresh-cw'} size={14} />{confidenceRequest?.state === 'accepted' ? 'Requested' : 'Update review'}</Button>{/if}
         <span class="toolbar-divider"></span>
         <Button size="sm" title="Checks & feedback · B" aria-label="Checks & feedback" aria-keyshortcuts="b" selected={panelOpen} aria-expanded={panelOpen} onclick={() => panelOpen = !panelOpen}><Icon name="panel-right" size={14}/>{count ? count : ''}</Button>
       </div>
@@ -471,7 +489,12 @@
               {#if current.screens?.length || current.pages?.length}
                 {#key current.id}<ReviewCanvas bind:this={canvas} compact reviewAction={reviewSupported && can('reviewPackageMark') ? reviewAction : undefined} onToggleFeedback={() => panelOpen = !panelOpen} pkg={current} {freshness} bind:index={canvasScreen} {canComment} onComment={addScreenComment} onDeleteComment={deleteScreenComment} />{/key}
               {:else}
-                <div class="no-shots">{@render reviewAction(false)}<Icon name="image" size={28}/><h2>No screenshots yet</h2><p>{captureHost ? 'Capture the running app to compare it with what shipped, and mark up what needs to change.' : 'The agent has not published screenshots for this version.'}</p>{#if captureHost && can('reviewPackageCapture') && freshness !== 'stale'}<Button size="sm" variant="primary" onclick={() => captureOpen = true}><Icon name="image" size={14}/>Capture screenshot</Button>{/if}</div>
+                <div class="no-shots">
+                  {@render reviewAction(false)}
+                  <Icon name="image" size={28}/><h2>No preview attached</h2>
+                  {@render requestPreview()}
+                  {#if captureHost && freshness !== 'stale'}<Button size="sm" variant="secondary" onclick={() => captureOpen = true}>Capture screenshot</Button>{/if}
+                </div>
               {/if}
             </section>
           {/if}

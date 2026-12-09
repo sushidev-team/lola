@@ -44,6 +44,12 @@ func TestReviewPackageCLIUsesSessionTransportAndReturnsReceipt(t *testing.T) {
 				json.NewEncoder(conn).Encode(protocol.Response{OK: true, Data: json.RawMessage(`{"id":"receipt"}`)})
 			}()
 			m := reviewpack.Manifest{Version: 1, Title: "Review", Body: "Explain the change", Base: strings.Repeat("a", 40), Head: strings.Repeat("b", 40)}
+			cliArgs := []string{verb, filepath.Join(home, "manifest.json"), "--app", "web"}
+			if verb == "publish" {
+				m.Screens = []reviewpack.Screen{{Title: "Changed screen", After: "after.png"}}
+			} else {
+				cliArgs = append(cliArgs, "--backend-only")
+			}
 			raw, _ := json.Marshal(m)
 			path := filepath.Join(home, "manifest.json")
 			if err := os.WriteFile(path, raw, 0600); err != nil {
@@ -52,7 +58,7 @@ func TestReviewPackageCLIUsesSessionTransportAndReturnsReceipt(t *testing.T) {
 			c := reviewPackageCmd()
 			var out bytes.Buffer
 			c.SetOut(&out)
-			c.SetArgs([]string{verb, path, "--app", "web"})
+			c.SetArgs(cliArgs)
 			if err := c.Execute(); err != nil {
 				t.Fatal(err)
 			}
@@ -84,5 +90,25 @@ func TestReviewPackageCLIRejectsInvalidManifestBeforeSending(t *testing.T) {
 	c.SetArgs([]string{"publish", path})
 	if err := c.Execute(); err == nil || !strings.Contains(err.Error(), "version 1") {
 		t.Fatalf("unexpected result: %v", err)
+	}
+}
+
+func TestReviewPackageCLIRequiresScreenshotEvenWithLivePage(t *testing.T) {
+	m := reviewpack.Manifest{Version: 1, Title: "Settings", Body: "Changed the form", Base: strings.Repeat("a", 40), Head: strings.Repeat("b", 40), Pages: []reviewpack.Page{{Title: "Settings", URL: "http://localhost:3000/settings"}}}
+	raw, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "manifest.json")
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, verb := range []string{"publish", "complete"} {
+		c := reviewPackageCmd()
+		c.SilenceErrors, c.SilenceUsage = true, true
+		c.SetArgs([]string{verb, path})
+		if err := c.Execute(); err == nil || !strings.Contains(err.Error(), "add an after screenshot") {
+			t.Errorf("%s without a screenshot: %v", verb, err)
+		}
 	}
 }

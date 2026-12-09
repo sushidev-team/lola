@@ -194,7 +194,12 @@ manifest such as:
 
 Replace the example hashes with full commit hashes for the captures. Paths are
 relative to the session checkout, not the manifest directory. Omit `before` when
-no baseline exists; use `"screens": []` for nonvisual work.
+no baseline exists. Include an after screenshot for every task beyond backend-only
+code, including changes to interactions, command output and rendered documentation.
+For web changes, also prepare a live page when a session dev server is available.
+Use `--backend-only` with `publish` or `complete` to submit an empty `screens`
+array for backend-only changes. When an existing review has neither screenshots
+nor live pages, **Ask agent to add preview** requests a new package version.
 
 ```sh
 lola review-package publish manifest.json
