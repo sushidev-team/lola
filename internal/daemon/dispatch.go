@@ -416,26 +416,27 @@ func (d *Daemon) tick(ctx context.Context, name string, dryRun bool) (protocol.P
 			Identifier: is.Identifier, Title: is.Title, Action: "skipped", Reason: reason,
 		})
 	}
-	// State-mode durable double-spawn guard. label/seen persist a seen entry
-	// BEFORE Spawn; state mode's ONLY dedup is the post-spawn state move, so a
-	// crash after the session is saved but before that move lands leaves — on
-	// restart — an empty in-flight set, no seen entry, and an issue still inside
-	// state_ids. Without this the still-matching issue would re-dispatch onto a
-	// SECOND agent. Shield any issue that already has a live native session on
-	// record (adoption repopulates the store but not the in-memory in-flight set).
-	var stateLive map[string]bool
-	if p.DedupMode == "state" {
-		stateLive = map[string]bool{}
-		for _, s := range d.sessions.Snapshot() {
-			if s.Source == "native" && s.Issue != "" && nativeSessionPresent(s) {
-				stateLive[s.Issue] = true
+	// A restart clears in-flight claims. A trigger label can return after
+	// SeenTTL, and a crash can interrupt a state move. Adopted sessions
+	// still own their issues in either case.
+	sessions := d.sessions.Snapshot()
+	var liveIssues map[string]bool
+	if p.DedupMode == "label" || p.DedupMode == "state" {
+		liveIssues = make(map[string]bool)
+		for _, s := range sessions {
+			if s.Source == "native" && nativeSessionPresent(s) {
+				if s.IssueUUID != "" {
+					liveIssues[s.IssueUUID] = true
+				} else if s.Issue != "" {
+					liveIssues[s.Issue] = true // older or recovered session
+				}
 			}
 		}
 	}
 	// Dependencies: an issue waits while a blocker is unfinished. "Finished"
 	// is the blocker's Linear state OR a merged PR lola itself observed — the
 	// write-back to done may lag the merge, or not be configured at all.
-	merged := mergedIssues(d.sessions.Snapshot())
+	merged := mergedIssues(sessions)
 	var candidates []linear.Issue
 	for _, is := range issues {
 		if reason := d.goalHold(is.ID, is.Description, is.IssueRelations); reason != "" {
@@ -444,6 +445,10 @@ func (d *Daemon) tick(ctx context.Context, name string, dryRun bool) (protocol.P
 		}
 		if d.inflight.Has(is.ID) {
 			skip(is, "in-flight")
+			continue
+		}
+		if liveIssues[is.ID] || liveIssues[is.Identifier] {
+			skip(is, "session-live")
 			continue
 		}
 		switch p.DedupMode {
@@ -460,10 +465,6 @@ func (d *Daemon) tick(ctx context.Context, name string, dryRun bool) (protocol.P
 			// written when that state move FAILED (writeBackSpawn -> seenFallback)
 			// and is authoritative — NO TTL. The issue keeps matching until the
 			// state is fixed, so a TTL-expired entry would re-dispatch it forever.
-			if stateLive[is.Identifier] {
-				skip(is, "session-live")
-				continue
-			}
 			if _, ok := seen[is.ID]; ok {
 				skip(is, "dedup-state")
 				continue

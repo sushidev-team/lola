@@ -16,6 +16,7 @@ import (
 	"github.com/sushidev-team/lola/internal/config"
 	"github.com/sushidev-team/lola/internal/linear"
 	"github.com/sushidev-team/lola/internal/protocol"
+	"github.com/sushidev-team/lola/internal/state"
 )
 
 // labelPoll is a label-mode polling PROJECT (a poll is a project's polling
@@ -162,6 +163,43 @@ func TestTickLabelModeExpiredSeenDoesNotBlock(t *testing.T) {
 	}
 	if m := findMatch(t, res, "FE-1"); m.Action != "spawned" {
 		t.Errorf("match = %+v, want spawned", m)
+	}
+}
+
+func TestTickLabelModeLiveSessionAfterRestart(t *testing.T) {
+	is := testIssue("FE-1", 1, "2024-01-01T00:00:00Z")
+	fake := &linear.Fake{Issues: []linear.Issue{is}}
+	nat := &fakeNative{}
+	d := newTestDaemon(t, testConfig(labelPoll("p1")), fake, nat)
+
+	// After restart the claim is gone, the trigger label matches again, and
+	// only the adopted session can prevent another launch beyond SeenTTL.
+	s := nativeSess(is.Identifier, "idle")
+	s.IssueUUID = is.ID
+	d.sessions.Upsert(s)
+	if err := d.seen.save("p1", map[string]time.Time{is.ID: time.Now().Add(-2 * SeenTTL)}); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := d.tick(context.Background(), "p1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := findMatch(t, res, is.Identifier); m.Action != "skipped" || m.Reason != "session-live" {
+		t.Fatalf("live session: match = %+v, want skipped/session-live", m)
+	}
+	if len(nat.spawnCalls()) != 0 || countCalls(fake.CallNames(), "SetIssueLabels") != 0 {
+		t.Fatal("a live session must prevent both spawning and changing labels")
+	}
+
+	s.SetAgentState(state.AgentExited, "", time.Now())
+	d.sessions.Upsert(s)
+	res, err = d.tick(context.Background(), "p1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := findMatch(t, res, is.Identifier); m.Action != "spawned" || len(nat.spawnCalls()) != 1 {
+		t.Fatalf("ended session: match = %+v, spawns = %d, want one spawn", m, len(nat.spawnCalls()))
 	}
 }
 
