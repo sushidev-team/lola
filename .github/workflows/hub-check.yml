@@ -23,7 +23,7 @@ concurrency:
 jobs:
   check:
     timeout-minutes: 10
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

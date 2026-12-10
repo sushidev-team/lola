@@ -27,7 +27,7 @@ jobs:
     # the run, so only the packages that need Cocoa/WebKit go to macOS (the
     # darwin job below).
     timeout-minutes: 20
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
 

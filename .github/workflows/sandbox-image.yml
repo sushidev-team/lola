@@ -58,7 +58,7 @@ env:
 jobs:
   image:
     timeout-minutes: 30
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
         with:
