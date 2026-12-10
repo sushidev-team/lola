@@ -23,6 +23,11 @@ it('blocks pointer controls only while inspecting and anchors comments to the ha
     new Function(script)();
     const doc = post.mock.calls[0][0].documentId;
     send({ type: 'pick', on: true });
+    button.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+    const outline = document.querySelector<HTMLElement>('[data-lola-preview]')!;
+    expect(outline.style.display).toBe('block');
+    send({ type: 'hover-at', documentId: doc });
+    expect(outline.style.display).toBe('none');
     press();
     expect(activate).not.toHaveBeenCalled();
     send({ type: 'pick', on: false });

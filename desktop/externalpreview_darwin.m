@@ -1,6 +1,7 @@
 // A standalone WKWebView per external Preview tab. These views have ordinary
 // browser navigation and no Wails handlers, proxy cookies or active debugging hooks until the user opens Developer Tools.
 #import <Cocoa/Cocoa.h>
+#import <QuartzCore/QuartzCore.h>
 #import <WebKit/WebKit.h>
 #import <objc/runtime.h>
 #import "sessionpreview_darwin.h"
@@ -223,45 +224,51 @@ static BOOL downloadURLAllowed(WKWebView *page, NSURL *url) {
         reply(nil, @"Invalid preview tools request."); return;
     }
     NSDictionary *args = msg.body;
-    if ([msg.name isEqual:@"lolaSessionSnapshot"]) {
-        LolaSessionPage *page = (id)self.tabs[args[@"id"]];
-        if (![page isKindOfClass:LolaSessionPage.class] || page.hidden || ![page.instance isEqual:args[@"instance"]] ||
-            ![page owns:page.URL] || NSIsEmptyRect(page.bounds)) { reply(nil, @"Preview is unavailable."); return; }
-        WKSnapshotConfiguration *config = [WKSnapshotConfiguration new];
-        config.snapshotWidth = @(MIN(1600, NSWidth(page.bounds)));
-        [page takeSnapshotWithConfiguration:config completionHandler:^(NSImage *image, NSError *error) {
-            CGImageRef pixels = [image CGImageForProposedRect:NULL context:nil hints:nil];
-            if (!pixels || error || self.tabs[args[@"id"]] != page) { reply(nil, @"Preview changed."); return; }
-            NSData *jpg = [[[NSBitmapImageRep alloc] initWithCGImage:pixels] representationUsingType:NSBitmapImageFileTypeJPEG
-                properties:@{NSImageCompressionFactor:@0.85}];
-            if (!jpg.length || jpg.length > 8*1024*1024) { reply(nil, @"Preview image unavailable."); return; }
-            reply([jpg base64EncodedStringWithOptions:0], nil);
-        }];
-        return;
-    }
-    if ([msg.name isEqual:@"lolaAnnotationSnapshot"]) {
-        // The host computes the crop from its own drawing surface. CSS pixels
-        // differ from view points at non-default Lola window zoom.
-        CGFloat viewport = [args[@"viewport"] doubleValue];
-        CGRect bounds = self.host.bounds;
-        if (!(viewport > 0)) { reply(nil, @"Preview is unavailable."); return; }
-        CGFloat scale = bounds.size.width / viewport;
-        CGRect rect = CGRectMake([args[@"x"] doubleValue] * scale, [args[@"y"] doubleValue] * scale,
-                                 [args[@"w"] doubleValue] * scale, [args[@"h"] doubleValue] * scale);
-        if (CGRectIsEmpty(rect) || !CGRectContainsRect(bounds, rect)) {
+    if ([msg.name isEqual:@"lolaSessionSnapshot"] || [msg.name isEqual:@"lolaAnnotationSnapshot"]) {
+        WKWebView *view = self.host;
+        CGRect rect;
+        BOOL session = [msg.name isEqual:@"lolaSessionSnapshot"];
+        if (session) {
+            LolaSessionPage *page = (id)self.tabs[args[@"id"]];
+            if (![page isKindOfClass:LolaSessionPage.class] || page.hidden || ![page.instance isEqual:args[@"instance"]] ||
+                ![page owns:page.URL] || NSIsEmptyRect(page.bounds)) { reply(nil, @"Preview is unavailable."); return; }
+            NSDictionary *crop = args[@"crop"];
+            CGFloat w = NSWidth(page.bounds), h = NSHeight(page.bounds);
+            rect = CGRectIntersection(page.bounds, CGRectMake([crop[@"x"] doubleValue]*w, [crop[@"y"] doubleValue]*h,
+                [crop[@"w"] doubleValue]*w, [crop[@"h"] doubleValue]*h));
+            view = page;
+        } else {
+            // The host computes the crop from its own drawing surface. CSS pixels
+            // differ from view points at non-default Lola window zoom.
+            CGFloat viewport = [args[@"viewport"] doubleValue];
+            CGRect bounds = self.host.bounds;
+            if (!(viewport > 0)) { reply(nil, @"Preview is unavailable."); return; }
+            CGFloat scale = bounds.size.width / viewport;
+            rect = CGRectMake([args[@"x"] doubleValue] * scale, [args[@"y"] doubleValue] * scale,
+                                     [args[@"w"] doubleValue] * scale, [args[@"h"] doubleValue] * scale);
+        }
+        if (CGRectIsEmpty(rect) || !CGRectContainsRect(view.bounds, rect)) {
             reply(nil, @"Preview moved during capture."); return;
         }
         WKSnapshotConfiguration *config = [WKSnapshotConfiguration new];
         config.rect = rect;
         config.snapshotWidth = @(rect.size.width * MIN(1.0, 1600.0 / MAX(rect.size.width, rect.size.height)));
-        [self.host takeSnapshotWithConfiguration:config completionHandler:^(NSImage *image, NSError *error) {
+        [view takeSnapshotWithConfiguration:config completionHandler:^(NSImage *image, NSError *error) {
             CGImageRef pixels = [image CGImageForProposedRect:NULL context:nil hints:nil];
             if (!pixels || error) { reply(nil, @"Could not capture the marked preview."); return; }
-            NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:pixels];
-            NSData *jpg = [rep representationUsingType:NSBitmapImageFileTypeJPEG
-                properties:@{NSImageCompressionFactor:@0.9}];
-            if (!jpg.length || jpg.length > 8*1024*1024) { reply(nil, @"Preview image is unavailable."); return; }
-            reply([jpg base64EncodedStringWithOptions:0], nil);
+            // Only WebKit samples on the main thread. Encode the immutable crop
+            // in the background so typing and drawing can continue.
+            CGImageRetain(pixels);
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:pixels];
+                CGImageRelease(pixels);
+                NSData *jpg = [rep representationUsingType:NSBitmapImageFileTypeJPEG properties:@{NSImageCompressionFactor:@0.9}];
+                NSString *encoded = jpg.length && jpg.length <= 8*1024*1024 ? [jpg base64EncodedStringWithOptions:0] : nil;
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (session && self.tabs[args[@"id"]] != view) reply(nil, @"Preview changed.");
+                    else reply(encoded, encoded ? nil : @"Preview image is unavailable.");
+                });
+            });
         }];
         return;
     }
@@ -353,7 +360,7 @@ static BOOL downloadURLAllowed(WKWebView *page, NSURL *url) {
             WKWebViewConfiguration *config = [WKWebViewConfiguration new];
             if (!self.siteData) self.siteData = [WKWebsiteDataStore nonPersistentDataStore];
             config.websiteDataStore = self.siteData;
-            page = [[WKWebView alloc] initWithFrame:NSZeroRect configuration:config];
+            page = [[LolaPreviewPage alloc] initWithFrame:NSZeroRect configuration:config];
             page.hidden = YES;
             page.UIDelegate = self;
             page.navigationDelegate = self;
@@ -371,6 +378,10 @@ static BOOL downloadURLAllowed(WKWebView *page, NSURL *url) {
                                  [args[@"width"] doubleValue]*scale, [args[@"height"] doubleValue]*scale);
         if (!self.host.isFlipped) rect.origin.y = NSHeight(bounds) - NSMaxY(rect);
         page.frame = NSIntersectionRect(bounds, rect);
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        [(LolaPreviewPage *)page setCutouts:args[@"holes"] controls:args[@"holes"] scale:scale];
+        [CATransaction commit];
         page.hidden = NSIsEmptyRect(page.frame);
     }
 }

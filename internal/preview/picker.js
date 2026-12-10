@@ -529,34 +529,8 @@
   }
   var closeDebugger = function () {}, cancelDebugPick = function () {};
   window.addEventListener("pagehide", function () { closeDebugger(); });
-  // The host paints a snapshot underneath translucent annotation controls.
-  // Request another image only while those controls cover a changing page.
-  var stopBackdrop = null;
-  function watchBackdrop(on) {
-    if (stopBackdrop) stopBackdrop();
-    if (!on) return;
-    var timer = 0;
-    function dirty() {
-      if (!timer) timer = setTimeout(function () {
-        timer = 0;
-        post({ type: "backdrop-change", documentId: documentId });
-      }, 120);
-    }
-    var changes = new MutationObserver(dirty);
-    changes.observe(document.documentElement, {subtree:true, childList:true, attributes:true, characterData:true});
-    var events = ["scroll", "resize", "input", "load", "timeupdate", "transitionend", "animationend"];
-    events.forEach(function (name) { window.addEventListener(name, dirty, true); });
-    stopBackdrop = function () {
-      changes.disconnect();
-      events.forEach(function (name) { window.removeEventListener(name, dirty, true); });
-      clearTimeout(timer);
-      stopBackdrop = null;
-    };
-    dirty();
-  }
   function receive(e) {
     if (!e.data || e.data.target !== SRC) return;
-    if (native && e.data.type === "watch-backdrop") { watchBackdrop(e.data.on); return; }
     // Only Lola's desktop origin can acquire a console for this frame.
     // The document-bound port carries replies privately, including after navigation.
     if (e.data.type === "debug-connect" && e.data.documentId === documentId &&
@@ -596,7 +570,7 @@
     if (e.data.type === "comment-anchors" && e.data.documentId === documentId) watchComments(e.data);
     if (e.data.type === "pick-at") pickAt(e.data);
     if (e.data.type === "hover-at" && picking && e.data.documentId === documentId) {
-      var hovered = document.elementFromPoint(e.data.x, e.data.y);
+      var hovered = Number.isFinite(e.data.x) && Number.isFinite(e.data.y) ? document.elementFromPoint(e.data.x, e.data.y) : null;
       draw(pickable(hovered));
     }
     if (e.data.type === "pick") { if (e.data.on) cancelDebugPick(); elementTool = !e.data.tool || e.data.tool === "comment"; clearSelection(); set(!!e.data.on); }

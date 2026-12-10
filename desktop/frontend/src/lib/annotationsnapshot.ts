@@ -27,23 +27,38 @@ export async function nativeAnnotationSnapshot(page: NativeSessionPage, surface:
   const frame = surface.getBoundingClientRect();
   const crop = annotationCrop(frame, mark, scale, innerWidth, innerHeight, arrow ? "arrow" : "section");
   if (!(crop.w > 0 && crop.h > 0)) throw new Error("Preview capture is unavailable.");
-  const image = await page.snapshot();
+  // Fractions of the displayed viewport are independent of host zoom and
+  // device scale. Ask WebKit for only the pixels that will be attached.
+  const jpeg = await page.snapshot({
+    x: (crop.x - frame.left) / frame.width, y: (crop.y - frame.top) / frame.height,
+    w: crop.w / frame.width, h: crop.h / frame.height,
+  });
+  if (arrow?.kind !== "arrow") return jpeg;
+  const image = new Image();
+  image.src = "data:image/jpeg;base64," + jpeg;
+  await image.decode();
   const output = document.createElement("canvas");
-  const ratio = image.naturalWidth / frame.width;
-  output.width = Math.max(1, Math.round(crop.w * ratio));
-  output.height = Math.max(1, Math.round(crop.h * ratio));
+  output.width = image.naturalWidth;
+  output.height = image.naturalHeight;
   const ctx = output.getContext("2d");
   if (!ctx) throw new Error("Preview capture is unavailable.");
-  ctx.drawImage(image, (frame.left-crop.x)*ratio, (frame.top-crop.y)*ratio);
-  if (arrow?.kind === "arrow") {
-    const [x1,y1,x2,y2] = arrow.points;
-    ctx.translate((frame.left-crop.x+arrow.x*scale)*ratio, (frame.top-crop.y+arrow.y*scale)*ratio);
-    ctx.scale(scale*ratio, scale*ratio);
-    ctx.strokeStyle = ctx.fillStyle = getComputedStyle(surface).getPropertyValue("--preview-mark-color").trim();
-    ctx.lineWidth = 2.5;
-    ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
-    ctx.fill(new Path2D("M" + arrowHead(x1,y1,x2,y2,12) + "Z"));
-  }
-  return output.toDataURL("image/jpeg", .9).split(",")[1];
+  const ratio = image.naturalWidth / crop.w;
+  ctx.drawImage(image, 0, 0);
+  const [x1,y1,x2,y2] = arrow.points;
+  ctx.translate((frame.left-crop.x+arrow.x*scale)*ratio, (frame.top-crop.y+arrow.y*scale)*ratio);
+  ctx.scale(scale*ratio, scale*ratio);
+  ctx.strokeStyle = ctx.fillStyle = getComputedStyle(surface).getPropertyValue("--preview-mark-color").trim();
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  ctx.fill(new Path2D("M" + arrowHead(x1,y1,x2,y2,12) + "Z"));
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    output.toBlob(value => value ? resolve(value) : reject(new Error("Couldn’t encode the preview arrow.")), "image/jpeg", .9);
+  });
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
 }

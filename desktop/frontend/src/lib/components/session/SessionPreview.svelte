@@ -67,6 +67,7 @@
   let imageSeq = 0, commentSeq = $state(0);
   const dropId = $derived("preview-comment-" + commentId + "-" + commentSeq);
   const imagePaths = $derived(images.flatMap(im => im.path ? [im.path] : []));
+  let capturing = $state.raw<{ arrow?: PreviewMark; hostPixels: boolean }>();
   let screenshot = $state<string>();
   let mark = $state.raw<PreviewMark>();
   const editingLabel = $derived(!!picked && mark?.kind === "text");
@@ -78,7 +79,7 @@
   // Fit the editor at its placement point once. Scrolling the site then moves
   // the editor and its anchor together, including past the viewport edges.
   const labelShift = $derived({ x: Math.max(0, labelWidth - labelRoom.w), y: Math.max(0, labelHeight - labelRoom.h) });
-  const readyToSave = $derived((mark?.kind === "text" ? !!label.trim() : !!mark || !!note.trim() || images.length > 0) && images.every(im => im.path));
+  const readyToSave = $derived((mark?.kind === "text" ? !!label.trim() : !!mark || !!note.trim() || images.length > 0) && images.every(im => im.path) && !capturing);
   let editingDraft = $state.raw<ElementDraft>();
   const modified = $derived((!!editingDraft && screenshot !== editingDraft.screenshot) || (mark?.kind === "text" && label.trim() !== (editingDraft?.mark?.label ?? "")) || note.trim() !== (editingDraft?.note ?? "") ||
     images.length !== (editingDraft?.images?.length ?? 0) || images.some((im, i) => im.path !== editingDraft?.images?.[i]));
@@ -99,7 +100,9 @@
     return key === "c" ? "comment" : tools.find(t => t.key === key)?.id;
   }
   let pendingMark = $state.raw<PreviewMark>();
-  let capturing = $state.raw<{ overlay?: PreviewMark }>();
+  // Keep the released stroke visible while the page resolves its DOM anchor.
+  // An iframe screenshot includes the arrow but needs the unmarked section.
+  const pendingDrawing = $derived(capturing?.hostPixels ? capturing.arrow : !picked ? pendingMark : undefined);
   // Only a pick requested by the host drawing surface can start a screenshot.
   let requestedElement = false;
   let targets = $state.raw<string[]>([]);
@@ -132,7 +135,7 @@
     const tip = moved.kind === "arrow" ? { x: moved.points[2], y: moved.points[3] } : { x: 0, y: 0 };
     inspect({ x: moved.x + tip.x, y: moved.y + tip.y }, moved, draft);
   }
-  function hover(point: Point) {
+  function hover(point?: Point) {
     peer?.postMessage({target: PICKER_SOURCE, documentId, type: "hover-at", ...point}, frameOrigin);
   }
   type CommentRect = Rect & { number: number; originX?: number; originY?: number };
@@ -747,18 +750,39 @@
           arrow = { tail: evidence.tail.slice(0, 650), tip: evidence.tip.slice(0, 650) };
         }
         const captureArrow = !!arrow && evidence.embedded === true;
+        if (drawn && (!req || !r)) {
+          pendingEdit = undefined;
+          pendingMark = undefined;
+          return;
+        }
+        const placed = drawn && r ? { ...drawn, arrow, ...(drawn.kind === "text" && { page: undefined }), x: drawn.x - r.x, y: drawn.y - r.y } : undefined;
+        const enclosed = Array.isArray(e.data.targets)
+          ? e.data.targets.slice(0, 16).filter((t: unknown) => typeof t === "string").map((t: string) => t.slice(0, 256)) : [];
+        const opensComment = !editing && (!drawn || tool === "comment" || drawn.kind === "text");
+        const showEditor = () => {
+          openEditor(p, undefined, placed, bounds);
+          targets = enclosed;
+          moreTargets = e.data.moreTargets === true;
+        };
         const rect = drawn ?? r;
-        if (req && rect && (captureSection || captureArrow)) {
+        if (req && frame && rect && (captureSection || captureArrow)) {
           const doc = documentId, request = req, root = session?.attachmentRoot || session?.worktree || "";
-          const capture = { overlay: captureArrow ? drawn : undefined };
+          const capture = { arrow: captureArrow ? drawn : undefined, hostPixels: !native };
           const current = () => capturing === capture && active && canComment && frame?.isConnected &&
             doc === documentId && req === request && drawn === (editing ? pendingEdit?.mark : pendingMark);
           try {
             flushSync(() => { capturing = capture; });
-            const jpg = native
-              ? await nativeAnnotationSnapshot(native, frame!, rect, layout.scale, captureArrow ? drawn : undefined)
-              : await annotationSnapshot(frame!, rect, layout.scale, captureArrow ? "arrow" : "section");
+            // A native snapshot samples just the website. Start the attachment
+            // and hand focus to the editor in the same turn.
+            const pixels = native
+              ? nativeAnnotationSnapshot(native, frame, rect, layout.scale, captureArrow ? drawn : undefined)
+              : annotationSnapshot(frame, rect, layout.scale, captureArrow ? "arrow" : "section");
+            if (opensComment && native) showEditor();
+            const jpg = await pixels;
             if (current()) {
+              // The older iframe capture samples the host too. Its editor can
+              // appear as soon as the crop is taken, while the file is saved.
+              if (opensComment && !picked) showEditor();
               const path = await PreviewService.SaveAnnotationImage(root, jpg);
               if (captureArrow && arrow) arrow.snapshot = path;
               else sectionImage = path;
@@ -767,24 +791,23 @@
             if (current()) store.setFlash("Couldn’t attach the preview screenshot. You can still send the annotation.", "warn");
           }
           const valid = current();
-          if (capturing === capture) capturing = undefined;
-          if (!valid) {
-            if (pendingMark === drawn) pendingMark = undefined;
-            if (editing && pendingEdit === editing) pendingEdit = undefined;
-            return;
+          if (capturing === capture) {
+            capturing = undefined;
+            if (!valid) {
+              if (pendingMark === drawn) pendingMark = undefined;
+              if (pendingEdit === editing) pendingEdit = undefined;
+            }
           }
-        }
-        if (!drawn) {
-          openEditor(p, undefined, undefined, bounds);
-          screenshot = sectionImage;
-          return;
+          if (!valid) return;
         }
         pendingEdit = undefined;
         pendingMark = undefined;
-        if (!req || !r) return;
-        const placed = { ...drawn, arrow, ...(drawn.kind === "text" && { page: undefined }), x: drawn.x - r.x, y: drawn.y - r.y };
-        const enclosed = Array.isArray(e.data.targets)
-          ? e.data.targets.slice(0, 16).filter((t: unknown) => typeof t === "string").map((t: string) => t.slice(0, 256)) : [];
+        if (opensComment) {
+          if (!picked) showEditor();
+          screenshot = sectionImage;
+          return;
+        }
+        if (!req || !drawn || !r || !placed) return;
         if (editing) {
           const old = editing.previous;
           const anchor = elementDraft(p);
@@ -795,11 +818,6 @@
           commentRects = commentRects.map(box => box.number === number ? { number, x: drawn.x, y: drawn.y, w: drawn.w, h: drawn.h } : box);
           feedback.addElement(req.sessionId, updated, old);
           if (selectedDraft === old) selectedDraft = updated;
-        } else if (tool === "comment" || drawn.kind === "text") {
-          openEditor(p, undefined, placed, bounds);
-          screenshot = sectionImage;
-          targets = enclosed;
-          moreTargets = e.data.moreTargets === true;
         } else {
           try {
             feedback.addElement(req.sessionId, { ...elementDraft(p), screenshot: sectionImage, mark: placed, targets: enclosed, moreTargets: e.data.moreTargets === true });
@@ -814,14 +832,7 @@
     const onNative = (e: Event) => {
       const d = (e as CustomEvent).detail, page = native;
       if (!page || d.id !== page.id || d.instance !== page.instance) return;
-      if (d.type === "picker") {
-        if (d.message?.type === "backdrop-change") {
-          if (d.message.documentId === documentId) page.repaint?.();
-        } else {
-          if (d.message?.type === "ready" && page.repaint) page.watchBackdrop();
-          void receive({origin:page.origin, data:d.message});
-        }
-      }
+      if (d.type === "picker") void receive({origin:page.origin, data:d.message});
       if (d.type === "loaded") frameLoaded();
       if (d.type === "progress") loadingPage = d.loading === true;
       if (d.type === "location" && tab && typeof d.url === "string" && d.url) {
@@ -1073,11 +1084,11 @@
             {#if picking && commentAvailable}
               {#key tool}<PreviewDrawing {tool} style={layout.style} scale={layout.scale} place={inspect} {hover} cancel={() => tell(false)} />{/key}
             {/if}
-            {#if capturing?.overlay}
-              <div class="comment-layer" style={layout.style}><DrawnMark mark={capturing.overlay} rect={capturing.overlay}/></div>
+            {#if pendingDrawing}
+              <div class="comment-layer" style={layout.style}><DrawnMark mark={pendingDrawing} rect={pendingDrawing}/></div>
             {/if}
             {#if (commentRects.length || (picked && bounds)) && !preparing}
-              <div class="comment-layer" class:drawing-active={picking && (tool === "comment" || tool === "text")} style={layout.style} style:opacity={capturing ? 0 : undefined}>
+              <div class="comment-layer" class:drawing-active={picking && (tool === "comment" || tool === "text")} style={layout.style} style:opacity={capturing?.hostPixels && !picked ? 0 : undefined}>
                 {#if editingLabel && mark && labelPosition}
                   <div class="label-entry" style:font-size={(mark.fontSize ?? labelFontSize) + "px"}
                     style:left={labelPosition.x - labelShift.x + "px"}
@@ -1129,7 +1140,7 @@
             <p class="text-sm text-faint">Starting preview…</p>
           {/if}
         </div>
-        <div class="preview-actions" style:visibility={capturing ? "hidden" : undefined}>
+        <div class="preview-actions" style:visibility={capturing?.hostPixels && !picked ? "hidden" : undefined}>
         {#if picking && commentAvailable}
           <div class="tool-hint" role="status">
             {tool === "comment" ? "Click an element or drag a rectangle" : tool === "area" ? "Drag to draw a rectangle · Double-click a shape to comment" : tool === "arrow" ? "Drag to draw an arrow · Double-click a shape to comment" : tool === "pen" ? "Drag to draw · Double-click a shape to comment" : "Click to place text · Double-click a label to edit"}
@@ -1209,6 +1220,7 @@
               {:else}<p class="region-targets">No fully enclosed elements</p>{/if}
             {/if}
             <textarea id={commentId} rows="3" maxlength="2000" placeholder="What should change? Paste or drop images here." aria-label="Element comment" bind:value={note}></textarea>
+            {#if capturing}<p class="mb-2 text-xs text-faint" role="status">Attaching screenshot…</p>{/if}
             {#if screenshot || images.length}
               <ul class="comment-images" aria-label="Attached images">
                 {#if screenshot}
@@ -1253,9 +1265,7 @@
   .region-targets ul { max-height:6rem; overflow:auto; margin:4px 0; padding-left:16px; overflow-wrap:anywhere; }
 
   .preview-actions { position:absolute; z-index:4; inset:auto 10px 10px; display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:center; gap:6px; pointer-events:none; }
-  .native-page { display:grid; grid-template-rows:minmax(0,1fr) auto; }
-  .native-page .page-viewport { position:relative; }
-  .native-page .preview-actions { position:relative; inset:auto; padding:4px; background:var(--color-panel); }
+  .native-page .annotation-editor { animation:none; }
   .tool-hint { position:absolute; bottom:calc(100% + 6px); max-width:100%; border-radius:5px; padding:3px 8px; background:var(--color-panel); color:var(--color-ink-2); font-size:12px; box-shadow:0 1px 5px #0003; }
   .comment-pin:disabled, .comment-pin.uncommented:not(:focus-visible) { pointer-events:none; }
   .comment-pin.uncommented:not(:focus-visible) { opacity:0; }

@@ -4,6 +4,7 @@
   import Icon from "$lib/components/Icon.svelte";
   import type { IconName } from "$lib/icons";
   import { store } from "$lib/store.svelte";
+  import { overlapsNativePreview, trackToast, updateToastGeometry } from "$lib/previewtoast";
 
   // The transient action result ("Killed eng-123", "Config reloaded", an error).
   // It used to live in the footer, where a message appearing and vanishing made
@@ -44,17 +45,17 @@
   // is created or destroyed by an ancestor — the first toast and its exit
   // would just snap. A new message (key change) cross-fades the same way.
   // Rise + fade + a hint of scale on the way in; a quicker drop on the way out.
-  function enter(_node: Element) {
+  function enter(node: Element) {
     return {
-      duration: reduced ? 0 : 220,
+      duration: reduced || overlapsNativePreview(node) ? 0 : 220,
       easing: cubicOut,
       css: (t: number, u: number) =>
         `opacity:${t}; transform: translateY(${u * 14}px) scale(${0.96 + 0.04 * t});`,
     };
   }
-  function leave(_node: Element) {
+  function leave(node: Element) {
     return {
-      duration: reduced ? 0 : 160,
+      duration: reduced || overlapsNativePreview(node) ? 0 : 160,
       easing: cubicIn,
       css: (t: number, u: number) =>
         `opacity:${t}; transform: translateY(${u * 8}px) scale(${0.98 + 0.02 * t});`,
@@ -75,6 +76,8 @@
     {@const flash = store.flash}
     {#key flash}
       <div
+        use:trackToast
+        onintroend={updateToastGeometry}
         class="toast pointer-events-auto relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2.5 overflow-hidden rounded-lg border border-edge bg-panel py-2.5 pr-2 pl-4 text-sm text-ink"
         role="presentation"
         onmouseenter={() => store.holdFlash(true)}

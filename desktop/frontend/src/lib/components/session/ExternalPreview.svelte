@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { toastCutouts, watchPreviewToasts } from "$lib/previewtoast";
   import { previewIcon, type OpenPreviewTab } from "$lib/preview.svelte";
   import Button from "../Button.svelte";
   import PreviewLoadBar from "./PreviewLoadBar.svelte";
@@ -54,14 +55,22 @@
   $effect(() => {
     if (!bridge || !active || error) return;
     function place() {
-      const { x, y, width, height } = surface.getBoundingClientRect();
-      send("place", { x, y, width, height, viewport: window.innerWidth });
+      const rect = surface.getBoundingClientRect();
+      // AppKit clips external pages to the window. Measure the toast relative
+      // to that visible frame, including when a page edge is off-screen.
+      const x = Math.max(0, rect.x), y = Math.max(0, rect.y);
+      const width = Math.max(0, Math.min(innerWidth, rect.right) - x);
+      const height = Math.max(0, Math.min(innerHeight, rect.bottom) - y);
+      const holes = toastCutouts(new DOMRect(x, y, width, height));
+      send("place", { x, y, width, height, viewport: window.innerWidth, holes });
     }
+    const stopWatchingToasts = watchPreviewToasts(surface, place);
     const observer = new ResizeObserver(place);
     observer.observe(surface);
     window.addEventListener("resize", place);
     place();
     return () => {
+      stopWatchingToasts();
       observer.disconnect();
       window.removeEventListener("resize", place);
       send("hide");

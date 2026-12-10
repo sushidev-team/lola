@@ -487,6 +487,51 @@ it('sends a native page comment from its original URL and ignores a retired page
   } finally { refresh.mockRestore(); vi.unstubAllGlobals(); }
 });
 
+it('lets you type a native region comment while its screenshot is still being captured', async () => {
+  const url = 'http://localhost:3000', id = freshSession({ devUrls:[url], worktree:'/w' });
+  const image = '/w/.lola/images/paste-0123456789abcdef.jpg';
+  const postMessage = vi.fn();
+  let resolve!: (jpg: string) => void;
+  const snapshot = vi.fn(() => new Promise<string>(r => resolve = r));
+  vi.stubGlobal('webkit', { messageHandlers:{ lolaSessionPreview:{postMessage}, lolaSessionSnapshot:{postMessage:snapshot} } });
+  vi.mocked(PreviewService.OpenNative).mockResolvedValueOnce({url,port:'80',token:'dev'});
+  vi.mocked(PreviewService.SaveAnnotationImage).mockResolvedValueOnce(image);
+  render(SessionPreview, {inline:{sessionId:id,url}});
+  try {
+    const frame = await screen.findByLabelText('Preview of localhost:3000');
+    vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue(new DOMRect(0,0,320,200));
+    const page = postMessage.mock.calls.map(([m]) => m).find(m => m.action === 'load');
+    const say = (data: object) => fireEvent(window, new CustomEvent('lola-external-preview', {
+      detail:{id:page.id, instance:page.instance, type:'picker', message:{source:'lola-preview', documentId:'one', ...data}},
+    }));
+    await say({type:'ready', url});
+    await fireEvent.click(screen.getByRole('button', {name:'Comment on element'}));
+    await say({type:'mode', picking:true});
+    const surface = screen.getByRole('button', {name:'Place preview annotation'});
+    surface.setPointerCapture = vi.fn();
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue(new DOMRect(0,0,320,200));
+    const pointer = (type: string, x: number) => fireEvent(surface,
+      Object.assign(new MouseEvent(type, {bubbles:true, button:0, clientX:x, clientY:x}), {pointerId:1}));
+    await pointer('pointermove', 10);
+    await pointer('pointerdown', 10);
+    await pointer('pointermove', 80);
+    const hover = postMessage.mock.calls.map(([m]) => m.cmd).filter(cmd => cmd?.type === 'hover-at');
+    expect(hover.map(cmd => [cmd.x, cmd.y])).toEqual([[10,10], [undefined,undefined]]);
+    expect(snapshot).not.toHaveBeenCalled();
+    await pointer('pointerup', 80);
+    await say({type:'pick', url, selector:'#section', rect:{x:0,y:0,w:320,h:200}});
+    const field = screen.getByRole('textbox', {name:'Element comment'});
+    await fireEvent.input(field, {target:{value:'More room here'}});
+    expect(snapshot).toHaveBeenCalledExactlyOnceWith({id:page.id, instance:page.instance, crop:{x:10/320,y:10/200,w:70/320,h:70/200}});
+    expect(screen.getByRole('button', {name:'Save'})).toBeDisabled();
+    resolve('jpeg');
+    await screen.findByText('Selected section screenshot');
+    expect(field).toHaveValue('More room here');
+    await fireEvent.click(screen.getByRole('button', {name:'Save'}));
+    expect(feedback.elementsFor(id)).toMatchObject([{selector:'#section',note:'More room here',screenshot:image,mark:{kind:'area'}}]);
+  } finally { feedback.clear(id); vi.unstubAllGlobals(); }
+});
+
 it('keeps annotations after a failed launch and reuses a live agent tab on retry', async () => {
   const id = freshSession({ agentState: 'shell', canOpenAgentTab: true });
   const owner = store.sessions[0];

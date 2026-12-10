@@ -5,7 +5,7 @@
   import Mark from "./PreviewMark.svelte";
   let { tool, style, scale, place, hover, cancel }: {
     tool: PreviewTool; style: string; scale: number;
-    place: (point: Point, mark?: PreviewMark) => void; hover: (point: Point) => void; cancel: () => void;
+    place: (point: Point, mark?: PreviewMark) => void; hover: (point?: Point) => void; cancel: () => void;
   } = $props();
   let surface: HTMLButtonElement;
   onMount(() => surface.focus({ preventScroll: true }));
@@ -22,6 +22,7 @@
   function start(e: PointerEvent) {
     if (e.button !== 0 || pointer !== undefined) return;
     const p = point(e);
+    if (tool === "comment") hover();
     pointer = e.pointerId;
     path = [p.x, p.y];
     surface.setPointerCapture(pointer);

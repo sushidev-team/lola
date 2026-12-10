@@ -53,14 +53,110 @@ WKWebsiteDataStore *lolaSessionStore(NSDictionary *route) {
     return store;
 }
 
-@implementation LolaSessionPage
-- (BOOL)owns:(NSURL *)url {
-    return sameSite(self.site,url);
-}
+@interface LolaPreviewPage ()
+@property(nonatomic, copy) NSArray<NSValue *> *hostControls;
+@end
+
+@implementation LolaPreviewPage
 - (NSView *)hitTest:(NSPoint)point {
     NSPoint local = [self convertPoint:point fromView:self.superview];
-    for (NSValue *box in self.holes) if (NSPointInRect(local, box.rectValue)) return nil;
+    for (NSValue *box in self.hostControls) if (NSPointInRect(local, box.rectValue)) return nil;
     return [super hitTest:point];
+}
+- (void)setCutouts:(NSArray *)holes controls:(NSArray *)regions scale:(CGFloat)scale {
+    if (!holes.count && !regions.count) {
+        self.hostControls = nil;
+        self.layer.mask = nil;
+        return;
+    }
+    CGMutablePathRef cutouts = CGPathCreateMutable();
+    for (NSDictionary *r in holes) {
+        NSRect hole = NSMakeRect([r[@"x"] doubleValue]*scale, [r[@"y"] doubleValue]*scale,
+                                 [r[@"w"] doubleValue]*scale, [r[@"h"] doubleValue]*scale);
+        if (!self.isFlipped) hole.origin.y = NSHeight(self.bounds) - NSMaxY(hole);
+
+        CGFloat radius = MIN([r[@"radius"] doubleValue]*scale, MIN(NSWidth(hole), NSHeight(hole))/2);
+        CGPathAddRoundedRect(cutouts, NULL, hole, radius, radius);
+    }
+    NSMutableArray *controls = [NSMutableArray new];
+    for (NSDictionary *r in regions) {
+        NSRect hit = NSMakeRect([r[@"x"] doubleValue]*scale, [r[@"y"] doubleValue]*scale,
+                                [r[@"w"] doubleValue]*scale, [r[@"h"] doubleValue]*scale);
+        if (!self.isFlipped) hit.origin.y = NSHeight(self.bounds) - NSMaxY(hit);
+        [controls addObject:[NSValue valueWithRect:hit]];
+    }
+    self.hostControls = controls;
+    self.wantsLayer = YES;
+    CAShapeLayer *mask = [CAShapeLayer layer];
+    mask.frame = self.bounds;
+    CGPathRef bounds = CGPathCreateWithRect(self.bounds, NULL);
+    if (@available(macOS 14.0, *)) {
+        CGPathRef visible = CGPathCreateCopyBySubtractingPath(bounds, cutouts, false);
+        mask.path = visible;
+        if (visible) CGPathRelease(visible);
+    } else {
+        // Only external tabs run on older macOS, with disjoint toast cards.
+        CGPathAddRect(cutouts, NULL, self.bounds);
+        mask.fillRule = kCAFillRuleEvenOdd;
+        mask.path = cutouts;
+    }
+    CGPathRelease(bounds);
+    self.layer.mask = [holes count] ? mask : nil;
+    CGPathRelease(cutouts);
+}
+@end
+
+@interface LolaSessionPage ()
+@property(nonatomic, strong) CALayer *annotationLayer;
+@end
+
+@implementation LolaSessionPage
+
+// Vector annotations stay above WebKit's backing layers while its document
+// continues to paint and scroll at the window's native resolution.
+- (void)placeInk:(NSArray *)shapes scale:(CGFloat)scale {
+    if (!shapes.count) {
+        [self.annotationLayer removeFromSuperlayer];
+        self.annotationLayer = nil;
+        return;
+    }
+    if (!self.annotationLayer) {
+        self.annotationLayer = [CALayer layer];
+        self.annotationLayer.zPosition = 1;
+        self.annotationLayer.masksToBounds = YES;
+        [self.layer addSublayer:self.annotationLayer];
+    }
+    self.annotationLayer.frame = self.bounds;
+    // The host sends CSS points measured down from the viewport's top edge.
+    NSColor *color = [NSColor colorWithSRGBRed:124/255.0 green:92/255.0 blue:1 alpha:1];
+    NSMutableArray *layers = [NSMutableArray new];
+    for (NSDictionary *shape in shapes) {
+        NSArray *points = shape[@"points"];
+        CGMutablePathRef path = CGPathCreateMutable();
+        for (NSUInteger i = 0; i + 1 < points.count; i += 2) {
+            CGFloat x = [points[i] doubleValue]*scale, y = [points[i+1] doubleValue]*scale;
+            if (!self.isFlipped) y = NSHeight(self.bounds) - y;
+            if (i == 0) CGPathMoveToPoint(path, NULL, x, y);
+            else CGPathAddLineToPoint(path, NULL, x, y);
+        }
+        if ([shape[@"closed"] boolValue]) CGPathCloseSubpath(path);
+        CAShapeLayer *ink = [CAShapeLayer layer];
+        ink.frame = self.annotationLayer.bounds;
+        ink.contentsScale = self.window.backingScaleFactor;
+        ink.path = path;
+        ink.fillColor = [color colorWithAlphaComponent:[shape[@"fill"] doubleValue]].CGColor;
+        ink.lineWidth = [shape[@"stroke"] doubleValue]*scale;
+        ink.strokeColor = ink.lineWidth > 0 ? color.CGColor : NULL;
+        ink.lineJoin = kCALineJoinRound;
+        ink.lineCap = kCALineCapRound;
+        [layers addObject:ink];
+        CGPathRelease(path);
+    }
+    self.annotationLayer.sublayers = layers;
+}
+
+- (BOOL)owns:(NSURL *)url {
+    return sameSite(self.site,url);
 }
 - (void)placeIn:(WKWebView *)host geometry:(NSDictionary *)args {
     CGFloat viewport = [args[@"viewport"] doubleValue], logical = [args[@"logical"] doubleValue];
@@ -70,37 +166,16 @@ WKWebsiteDataStore *lolaSessionStore(NSDictionary *route) {
                              [args[@"width"] doubleValue]*scale, [args[@"height"] doubleValue]*scale);
     if (!host.isFlipped) rect.origin.y = NSHeight(host.bounds) - NSMaxY(rect);
     if (NSIsEmptyRect(rect)) { self.hidden = YES; return; }
-    self.frame = rect;
-    self.pageZoom = NSWidth(rect) / logical;
+    if (!NSEqualRects(self.frame, rect)) self.frame = rect;
+    CGFloat zoom = NSWidth(rect) / logical;
+    if (self.pageZoom != zoom) self.pageZoom = zoom;
 
-    CGMutablePathRef cutouts = CGPathCreateMutable();
-    for (NSDictionary *r in args[@"holes"]) {
-        NSRect hole = NSMakeRect([r[@"x"] doubleValue]*scale, [r[@"y"] doubleValue]*scale,
-                                 [r[@"w"] doubleValue]*scale, [r[@"h"] doubleValue]*scale);
-        if (!self.isFlipped) hole.origin.y = NSHeight(self.bounds) - NSMaxY(hole);
-
-        CGPathAddRect(cutouts, NULL, hole);
-    }
-    NSMutableArray *controls = [NSMutableArray new];
-    for (NSDictionary *r in args[@"controls"]) {
-        NSRect hit = NSMakeRect([r[@"x"] doubleValue]*scale, [r[@"y"] doubleValue]*scale,
-                                [r[@"w"] doubleValue]*scale, [r[@"h"] doubleValue]*scale);
-        if (!self.isFlipped) hit.origin.y = NSHeight(self.bounds) - NSMaxY(hit);
-        [controls addObject:[NSValue valueWithRect:hit]];
-    }
-    self.holes = controls;
     self.wantsLayer = YES;
-    CAShapeLayer *mask = [CAShapeLayer layer];
-    mask.frame = self.bounds;
-    CGPathRef bounds = CGPathCreateWithRect(self.bounds, NULL);
-    if (@available(macOS 14.0, *)) {
-        CGPathRef visible = CGPathCreateCopyBySubtractingPath(bounds, cutouts, false);
-        mask.path = visible;
-        if (visible) CGPathRelease(visible);
-    }
-    CGPathRelease(bounds);
-    self.layer.mask = [args[@"holes"] count] ? mask : nil;
-    CGPathRelease(cutouts);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [self setCutouts:args[@"holes"] controls:args[@"controls"] scale:scale];
+    [self placeInk:args[@"ink"] scale:scale];
+    [CATransaction commit];
     self.hidden = NO;
 }
 @end
