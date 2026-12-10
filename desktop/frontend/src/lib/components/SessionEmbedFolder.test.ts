@@ -199,6 +199,25 @@ it("opens and switches independent Conversation tabs on the same checkout", asyn
   } finally {open.mockRestore();}
 });
 
+it("offers an agent in a new worktree when the shell cannot host one", async () => {
+  const projects = store.projects;
+  store.projects = [{ name: "other", path: "/other" }, { name: "web", path: "/web", sandboxed: true }] as never;
+  store.sessions = [{ id: "s1", project: "web", location: "checkout", status: "shell", canOpenAgentTab: false }] as never;
+  try {
+    render(SessionEmbed, { sessionId: "s1" });
+    await fireEvent.click(screen.getByRole("button", { name: "Add tab" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "New agent session…" }));
+    expect(nav.overlay).toBe("newsession");
+    expect(nav.overlayProject).toBe("web");
+    expect(nav.sessionLocation).toBe("worktree");
+    expect(nav.sessionAgent).toBe(true);
+    expect(nav.focusedTerm).toBe("s1");
+  } finally {
+    nav.closeOverlay();
+    store.projects = projects;
+  }
+});
+
 it("keeps the dev shell and its first agent conversation reachable from each other", async () => {
   const owner = { id:"shell", project:"web", status:"shell", location:"main", canOpenAgentTab:true, devCommands:["vite"] };
   const child = { id:"child", project:"web", agent:"codex", agentTabParent:owner.id, worktree:"/checkout" };

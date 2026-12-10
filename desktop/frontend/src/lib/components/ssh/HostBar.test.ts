@@ -56,8 +56,23 @@ describe("HostBar", () => {
     v.shellConn = "s";
     v.narrow = "terminal";
     await fireEvent.click(await screen.findByRole("button", {name:"More host actions"}));
-    await fireEvent.click(screen.getByRole("menuitem", {name:"Close connection…"}));
+    await fireEvent.click(screen.getByRole("menuitem", {name:"Disconnect…"}));
     expect(confirm.request?.title).toContain("staging");
+  });
+  it("keeps a closed duplicate in history and removes only its selected record", async () => {
+    const v = show([{ ...prod, id: "old", state: "closed" }, prod, { ...stg, state: "authenticating" }]);
+    expect(radio(/prod-api 2/)).toBeEnabled();
+    expect(screen.queryByRole("radio", { name: /prod-api$/ })).toBeNull();
+    expect(radio(/staging/)).toBeEnabled();
+    await fireEvent.click(screen.getByRole("button", { name: "History" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "prod-api · Closed" }));
+    expect(v.scope).toBe("old");
+    await fireEvent.click(screen.getByRole("button", { name: "More host actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Disconnect…" })).toBeNull();
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Remove host and its record…" }));
+    expect(Trash).not.toHaveBeenCalled();
+    confirm.accept();
+    await vi.waitFor(() => expect(Trash).toHaveBeenCalledWith("old"));
   });
   it("band follows highest live tier", () => {
     expect(bandTier([stg, prod] as never, "")).toBe("production");

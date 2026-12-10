@@ -21,6 +21,7 @@
   const view = $derived(ssh.view(id));
   const parent = $derived(session.agentTabParent || id);
   const members = $derived(ssh.stripMembers(session));
+  const agentProject = $derived(store.projects.find(p => p.path && p.name === members[0].project) ?? store.projects.find(p => p.path));
   const tabs = $derived(ssh.stripTabs(session, members));
   const views = $derived(tabs.views);
   const hosts = $derived(tabs.hosts);
@@ -237,6 +238,8 @@
 {#snippet addItems()}
   {#if members[0].canOpenAgentTab}
     <MenuItem disabled={ssh.startingAgentTabs.has(parent)} title="Start an agent in this checkout" onclick={() => run(newAgent)}>New agent conversation</MenuItem>
+  {:else}
+    <MenuItem disabled={!agentProject} title={agentProject ? "Start an agent in a separate worktree" : "Add a project with a local folder to start an agent"} onclick={() => run(() => nav.newSession(agentProject?.name))}>New agent session…</MenuItem>
   {/if}
   <MenuItem trailing="⌘T" disabled={!session.worktree} title={session.worktree ? undefined : "This session has no folder"} onclick={() => run(() => terms.newShell(id, session.worktree))}>New shell</MenuItem>
   <MenuItem onclick={() => run(() => ssh.connectHost(id))}>{isAgentless(session) && !session.canOpenAgentTab ? "New SSH session…" : "Connect to host…"}</MenuItem>

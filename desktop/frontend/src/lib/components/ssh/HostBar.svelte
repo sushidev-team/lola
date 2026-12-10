@@ -40,7 +40,13 @@
   const hasAgent = $derived(!!session && !isAgentless(session));
   const agent = $derived(agentName(session?.agent));
   const tabs = $derived(sshTabs(view.connections));
-  const live = $derived(view.connections.filter((c) => c.state !== "denied" && !isEnded(c)));
+  function inHistory(c: SSHConnInfo) {
+    return c.state === "closed" || c.state === "disconnected" || c.state === "failed";
+  }
+  const currentTabs = $derived(tabs.filter(t => !inHistory(t.conn)));
+  const historyTabs = $derived(tabs.filter(t => inHistory(t.conn)));
+  const selectedHistory = $derived(historyTabs.find(t => t.conn.id === view.scope));
+  const live = $derived(view.connections.filter(c => !isEnded(c)));
   const scoped = $derived(view.connections.find((c) => c.id === view.scope));
   // Terminal controls follow the visible shell. In the timeline, All only targets a single live host.
   const target = $derived(view.narrow === "terminal" ? live.find(c => c.id === view.shellConn) : scoped ?? (live.length === 1 ? live[0] : undefined));
@@ -66,11 +72,11 @@
     }
   }
 
-  type Pop = { kind: "more" | "filter" | "scope"; x: number; y: number };
+  type Pop = { kind: "more" | "filter" | "scope" | "history"; x: number; y: number };
   let pop = $state<Pop | null>(null);
   function openPop(kind: Pop["kind"], e: MouseEvent, w = 224) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    pop = { kind, x: Math.max(4, Math.min(kind === "scope" ? r.left : r.right - w, window.innerWidth - w - 4)), y: r.bottom + 4 };
+    pop = { kind, x: Math.max(4, Math.min((kind === "scope" || kind === "history") ? r.left : r.right - w, window.innerWidth - w - 4)), y: r.bottom + 4 };
   }
   function run(fn: () => void) {
     pop = null;
@@ -101,7 +107,7 @@
     {:else}
       <div role="radiogroup" aria-label="Scope" class="flex min-w-0 items-center gap-1 overflow-hidden">
         <Button size="xs" role="radio" aria-checked={!scoped} class={!scoped ? "bg-sel! text-ink!" : ""} onclick={() => setScope("")}>All</Button>
-        {#each tabs as t (t.conn.id)}
+        {#each currentTabs as t (t.conn.id)}
           {@const on = scoped?.id === t.conn.id}
           {@const st = connView(t.conn)}
           <span class="group flex min-w-0 items-center rounded-md {on ? 'bg-sel' : ''}" data-host-chip={t.conn.id}>
@@ -117,6 +123,11 @@
             {/if}
           </span>
         {/each}
+        {#if historyTabs.length}
+          <Button size="xs" class="min-w-0 shrink! {selectedHistory ? 'bg-sel! text-ink!' : ''}" aria-haspopup="menu" aria-expanded={pop?.kind === "history"} onclick={(e) => openPop("history", e)}>
+            <span class="truncate">{selectedHistory ? `History · ${selectedHistory.label}` : "History"}</span><Chevron open />
+          </Button>
+        {/if}
         <Button size="xs" title="Connect this session to another host" onclick={() => ssh.connectHost(sessionId)}><span aria-hidden="true">+</span> Connect</Button>
       </div>
     {/if}
@@ -135,9 +146,9 @@
       </span>
     {/each}
     <Button size="xs" aria-haspopup="menu" aria-expanded={pop?.kind === "filter"} title="Filter the timeline (F)" onclick={(e) => openPop("filter", e)}>{filterLabel} <span class="text-faint"><Chevron open /></span></Button>
-    {#if hasAgent && wheelMine && target}
+    {#if hasAgent && target && !inHistory(target) && wheelMine}
       <Button size="xs" title="{agent} waits until you ask it something." onclick={() => ssh.openHandback(sessionId, target.id)}>Hand back</Button>
-    {:else if hasAgent && target && !isEnded(target)}
+    {:else if hasAgent && target && !inHistory(target)}
       <!-- Under All with several hosts there is nothing to take, and the bar itself says to pick. -->
       <Button
         size="xs"
@@ -153,19 +164,27 @@
 
 {#if pop}
   <div class="fixed inset-0 z-40" role="presentation" onclick={() => (pop = null)} oncontextmenu={(e) => { e.preventDefault(); pop = null; }}></div>
-  <div class="fixed z-50 w-56 rounded-lg border border-edge bg-panel p-1 shadow-xl" style="left:{pop.x}px;top:{pop.y}px" role="menu">
+  <div class="fixed z-50 max-h-[60vh] w-56 overflow-y-auto rounded-lg border border-edge bg-panel p-1 shadow-xl" style="left:{pop.x}px;top:{pop.y}px" role="menu">
     {#if pop.kind === "filter"}
       {#each FILTERS as f (f.id)}
         <MenuItem icon={view.filter === f.id ? "•" : ""} onclick={() => run(() => (view.filter = f.id))}>{f.label}</MenuItem>
       {/each}
-    {:else if pop.kind === "scope"}
-      <MenuItem icon={!scoped ? "•" : ""} onclick={() => run(() => setScope(""))}>All</MenuItem>
-      {#each tabs as t (t.conn.id)}
-        <MenuItem icon={scoped?.id === t.conn.id ? "•" : ""} onclick={() => run(() => setScope(t.conn.id))}>{t.label}</MenuItem>
-      {/each}
-      <div class="my-1 h-px bg-edge/60"></div>
-      <MenuItem icon="+" onclick={() => run(() => ssh.connectHost(sessionId))}>Connect</MenuItem>
-    {:else if target}
+    {:else if pop.kind === "scope" || pop.kind === "history"}
+      {#if pop.kind === "scope"}
+        <MenuItem icon={!scoped ? "•" : ""} onclick={() => run(() => setScope(""))}>All</MenuItem>
+        {#each currentTabs as t (t.conn.id)}
+          <MenuItem icon={scoped?.id === t.conn.id ? "•" : ""} onclick={() => run(() => setScope(t.conn.id))}>{t.label}</MenuItem>
+        {/each}
+        <div class="my-1 h-px bg-edge/60"></div>
+        <MenuItem icon="+" onclick={() => run(() => ssh.connectHost(sessionId))}>Connect</MenuItem>
+      {/if}
+      {#if historyTabs.length}
+        <div class="px-2 py-1 text-xs text-faint">Connection history</div>
+        {#each historyTabs as t (t.conn.id)}
+          <MenuItem icon={scoped?.id === t.conn.id ? "•" : ""} onclick={() => run(() => { setScope(t.conn.id); view.narrow = "stream"; })}>{t.label} · {connView(t.conn).word}</MenuItem>
+        {/each}
+      {/if}
+    {:else if pop.kind === "more" && target}
       {@const t = target}
       <div class="grid gap-0.5 px-2 py-1.5 text-sm" data-conn-facts>
         <span class="selectable truncate font-mono text-faint">{identity(t)}</span>
@@ -178,12 +197,12 @@
       {#if t.state === "connected" && !t.tabAlive}
         <MenuItem onclick={() => run(() => void ssh.terminal(sessionId, t.id))}>Open a new shell</MenuItem>
       {/if}
-      {#if hasAgent && !isEnded(t) && t.wheel === "human"}
+      {#if hasAgent && !inHistory(t) && t.wheel === "human"}
         <MenuItem onclick={() => run(() => void ssh.openHandback(sessionId, t.id))}>Hand back with a note…</MenuItem>
       {/if}
       <div class="my-1 h-px bg-edge/60"></div>
       {#if !isEnded(t)}
-        <MenuItem variant="danger" onclick={() => run(() => ssh.askClose(sessionId, t))}>Close connection…</MenuItem>
+        <MenuItem variant="danger" onclick={() => run(() => ssh.askClose(sessionId, t))}>Disconnect…</MenuItem>
       {/if}
       <MenuItem variant="danger" onclick={() => run(() => removeHost(t))}>Remove host and its record…</MenuItem>
     {/if}
