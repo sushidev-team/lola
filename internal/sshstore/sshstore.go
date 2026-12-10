@@ -683,20 +683,50 @@ func (st *State) NoteSent(b SentBatch) {
 // sessions does not bring every old store into memory. A store that cannot be read has
 // nothing to list.
 func ReadEnded(home, session string) *EndedInfo {
-	if !ValidSession(session) {
-		return nil
-	}
-	raw, err := os.ReadFile(statePath(filepath.Join(Root(home), session)))
-	if err != nil {
-		return nil
-	}
 	var st struct {
 		Ended *EndedInfo `json:"ended"`
 	}
-	if json.Unmarshal(raw, &st) != nil {
+	if !readHistory(home, session, &st) {
 		return nil
 	}
 	return st.Ended
+}
+
+// RecoveryHistory reads just the lifecycle evidence needed for a pane-less
+// checkout. A later start or turn invalidates an earlier agent exit.
+func RecoveryHistory(home, session string) (ended bool, exit time.Time) {
+	var st struct {
+		Ended *EndedInfo `json:"ended"`
+		Items []struct {
+			At     time.Time
+			Kind   string
+			System struct{ Kind string }
+		}
+	}
+	if !readHistory(home, session, &st) {
+		return false, time.Time{}
+	}
+	for i := len(st.Items) - 1; i >= 0; i-- {
+		item := st.Items[i]
+		if item.Kind != protocol.SSHItemSystem {
+			continue
+		}
+		switch item.System.Kind {
+		case protocol.SSHEventAgentExited:
+			return st.Ended != nil, item.At
+		case protocol.SSHEventSessionStarted, protocol.SSHEventCheckpoint, protocol.SSHEventHandoff, protocol.SSHEventStopped:
+			return st.Ended != nil, time.Time{}
+		}
+	}
+	return st.Ended != nil, time.Time{}
+}
+
+func readHistory(home, session string, v any) bool {
+	if !ValidSession(session) {
+		return false
+	}
+	raw, err := os.ReadFile(statePath(filepath.Join(Root(home), session)))
+	return err == nil && json.Unmarshal(raw, v) == nil
 }
 
 // Prune applies the retention caps. Call it inside Update, after adding items.

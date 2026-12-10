@@ -1472,6 +1472,35 @@ func (d *Daemon) sessionRecorded(id string) bool {
 	return ok
 }
 
+// A pane-less scan observes no new activity. Preserve the retention clock
+// and the first known exit, including an exit hook before tmux disappeared.
+func restoreExitTime(s, previous *session.Session, exists bool, recorded time.Time) {
+	s.LastSeen = time.Time{}
+	if exists {
+		if previous.AgentState != state.AgentDead && previous.AgentState != state.AgentExited {
+			return // the pane disappeared since the last observation
+		}
+		s.LastSeen = previous.LastSeen
+		if !previous.AgentStateSince.IsZero() {
+			s.AgentStateSince = previous.AgentStateSince
+		}
+		// Older daemons reinserted bare worktree records long after the
+		// agent exited. Only backdate those when no later agent ran.
+		if !previous.FirstSeen.After(recorded) || !previous.LastActivityAt.IsZero() || previous.Agent != "" || previous.IssueUUID != "" {
+			return
+		}
+	}
+	if recorded.IsZero() {
+		return
+	}
+	// A bare record first rediscovered after the retention window had
+	// already elapsed got a new retention clock from the old scan too.
+	if !exists || previous.FirstSeen.Sub(recorded) > sessionRetention {
+		s.LastSeen = recorded
+	}
+	s.AgentStateSince = recorded
+}
+
 // adoptNativeSessions is the restart-recovery scan (PLAN P2.15): findings from
 // runtime.Adopt are upserted into the session store — live pairs as
 // "working", worktrees without a pane as "dead", panes without a worktree as
@@ -1510,6 +1539,7 @@ func (d *Daemon) adoptNativeSessions(ctx context.Context) {
 		}
 		found = append(found, local)
 	}
+	missing := make(map[string]bool)
 	for _, scanned := range found {
 		s := scanned
 		// runtime.Adopt reports axis-bearing records; any other NativeAPI
@@ -1520,13 +1550,20 @@ func (d *Daemon) adoptNativeSessions(ctx context.Context) {
 		// when no pane survived, including ghosts persisted by older daemons.
 		// Live panes and unknown leftovers still recover normally; a genuine
 		// new launch clears Ended through recordSessionEvent.
-		if s.AgentState == state.AgentDead && sshstore.ReadEnded(d.home, session.BaseID(s.ID)) != nil {
-			d.sessions.Delete(s.ID)
-			d.logf("", "adopt: %s remains ended (kept worktree, no tmux session)", s.ID)
-			continue
+		var recordedExit time.Time
+		if s.AgentState == state.AgentDead {
+			ended, exit := sshstore.RecoveryHistory(d.home, session.BaseID(s.ID))
+			if ended {
+				d.sessions.Delete(s.ID)
+				d.logf("", "adopt: %s remains ended (kept worktree, no tmux session)", s.ID)
+				continue
+			}
+			recordedExit = exit
 		}
-		var adopted session.Session
-		d.sessions.Apply(s.ID, func(cur *session.Session, exists bool) bool {
+		adopted, committed := d.sessions.Adopt(s.ID, s.AgentState, func(cur *session.Session, exists bool) bool {
+			if s.AgentState == state.AgentDead {
+				restoreExitTime(&s, cur, exists, recordedExit)
+			}
 			if exists {
 				prev := *cur
 				s.FirstSeen = prev.FirstSeen // PR attribution uses the launch time across restarts.
@@ -1662,6 +1699,7 @@ func (d *Daemon) adoptNativeSessions(ctx context.Context) {
 				s.QueueHeld = prev.QueueHeld
 				s.LastReactedStatus = prev.LastReactedStatus
 				s.CIRetries = prev.CIRetries
+				s.CleanupFailures, s.CleanupRetryAt = prev.CleanupFailures, prev.CleanupRetryAt
 				s.Escalated = prev.Escalated
 				s.PendingReaction = prev.PendingReaction
 				// Interpreter overlay + cost fields ride along; the overlay's own
@@ -1716,19 +1754,33 @@ func (d *Daemon) adoptNativeSessions(ctx context.Context) {
 				s.TmuxName = s.ID // native sessions ARE tmux sessions
 			}
 			s.Reroll(time.Now())
-			adopted = s
+			if exists && s.AgentState == state.AgentDead && s.Status == cur.Status && !cur.StatusSince.IsZero() {
+				s.StatusSince = cur.StatusSince
+			}
 			*cur = s
 			return true
 		})
+		if !committed {
+			continue
+		}
 		// Both anomalies live on the AGENT axis; reading them off the rolled-up
 		// status hid an orphan behind any PR state its record still carried.
 		switch adopted.AgentState {
 		case state.AgentDead:
+			// A pending merged cleanup and shells with auxiliary terminals
+			// need the observer's own checks before they can age out.
+			if !adopted.IsAgentless() && adopted.Kind != session.KindLocal && !adopted.GoalManaged() &&
+				adopted.CleanupFailures == 0 && adopted.Delivery != state.DeliveryMerged {
+				missing[s.ID] = true
+			}
 			d.logf("", "adopt: %s has a worktree but no tmux session (dead; reconcile may revert its issue)", adopted.ID)
 		case state.AgentOrphaned:
 			d.logf("", "adopt: %s is a lola tmux session without a worktree (orphaned; kill candidate)", adopted.ID)
 		}
 	}
+	// Run after all live panes and their children have been recovered, and
+	// before rebuilding display caches can refresh an expired row's LastSeen.
+	d.sessions.PruneOlderThanAmong(sessionRetention, missing)
 	// Purge phantom shell-TAB records an OLDER daemon's Adopt created (it
 	// reported "<id>-shell-N" panes as orphaned sessions). The current Adopt
 	// filters them, but a persisted phantom would otherwise sit in the store

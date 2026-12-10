@@ -486,7 +486,11 @@ func (d *Daemon) observeNative(ctx context.Context) {
 			} else if !alive {
 				// A dead pane is terminal for the agent axis; the rollup still
 				// reads "merged" when the delivery axis says so (Rollup rule 1).
-				agentChanged = cur.SetAgentState(state.AgentDead, "", now)
+				goneAt := now
+				if cur.AgentState == state.AgentExited && !cur.AgentStateSince.IsZero() {
+					goneAt = cur.AgentStateSince
+				}
+				agentChanged = cur.SetAgentState(state.AgentDead, "", goneAt)
 			} else {
 				// Fresh pane output SUSTAINS a working/starting axis (refreshing
 				// the anti-false-working anchor before the guard below reads it)
@@ -611,10 +615,9 @@ func (d *Daemon) observeNative(ctx context.Context) {
 	// against the PR facts just fetched (it persists its own guards).
 	d.reconcileOverlaps(ctx)
 	d.runMergeQueue(ctx)
-	if !touched {
+	if d.sessions.PruneOlderThan(sessionRetention) == 0 && !touched {
 		return
 	}
-	d.sessions.PruneOlderThan(sessionRetention)
 	if err := d.sessions.Save(); err != nil {
 		d.logf("", "observe: persist sessions: %v", err)
 	}

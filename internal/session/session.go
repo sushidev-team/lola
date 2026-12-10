@@ -7,8 +7,10 @@ package session
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -962,9 +964,10 @@ func (s Session) OwnsBranch() bool {
 // file yields an empty store, never a fatal error — the poller repopulates
 // on the next observation pass.
 type Store struct {
-	mu       sync.Mutex
-	path     string
-	sessions map[string]Session
+	mu               sync.Mutex
+	path             string
+	sessions         map[string]Session
+	retiredWorktrees map[string]bool
 
 	// onTransition, when set, is invoked by Update AFTER it commits a mutation
 	// that CHANGED Status: from is the prior Status, s is the stored (new)
@@ -1039,11 +1042,19 @@ func (s *Store) OnTransition(fn func(from string, s Session)) {
 // existing snapshot. Corrupt or missing files are tolerated silently.
 func NewStore(dir string) *Store {
 	s := &Store{
-		path:     filepath.Join(dir, "sessions.json"),
-		sessions: make(map[string]Session),
+		path:             filepath.Join(dir, "sessions.json"),
+		sessions:         make(map[string]Session),
+		retiredWorktrees: make(map[string]bool),
 	}
 	s.load()
 	return s
+}
+
+// The optional ID-less entry keeps retention decisions atomic with removing
+// the corresponding session rows. Older readers skip entries without an ID.
+type snapshotEntry struct {
+	*Session
+	RetiredWorktrees []string `json:"retired_worktrees,omitempty"`
 }
 
 // load replaces the in-memory map with the on-disk snapshot. Any read or
@@ -1053,14 +1064,18 @@ func (s *Store) load() {
 	if err != nil {
 		return
 	}
-	var sessions []Session
+	var sessions []snapshotEntry
 	if err := json.Unmarshal(data, &sessions); err != nil {
 		return
 	}
-	for _, sess := range sessions {
-		if sess.ID == "" {
+	for _, entry := range sessions {
+		if entry.Session == nil || entry.ID == "" {
+			for _, id := range entry.RetiredWorktrees {
+				s.retiredWorktrees[id] = true
+			}
 			continue
 		}
+		sess := *entry.Session
 		// Backfill the discriminator for pre-Kind snapshots (fail-closed), so the
 		// in-memory record is authoritative and downstream code reads the fields
 		// directly. A legacy Manual record is a detached, agent-less shell.
@@ -1169,6 +1184,7 @@ func (s *Store) Upsert(sess Session) {
 	}
 	sess.EnsureAxes() // a legacy axis-less record gets axes on the way in
 	old, existed := s.sessions[sess.ID]
+	delete(s.retiredWorktrees, sess.ID)
 	s.sessions[sess.ID] = sess
 	if existed {
 		s.emitLocked(sess.ID, &old, &sess)
@@ -1265,6 +1281,16 @@ func (s *Store) updateLane(base, app string, fn func(sess *Session) bool) (Sessi
 // transition callback — a birth is recorded explicitly by its spawn/adopt
 // site, exactly as Upsert behaved).
 func (s *Store) Apply(id string, fn func(sess *Session, exists bool) bool) (Session, bool) {
+	return s.apply(id, "", fn)
+}
+
+// Adopt merges a restart scan. A missing pane cannot resurrect a pruned
+// worktree. A live pane can, even if the same ID was previously retired.
+func (s *Store) Adopt(id string, scanned state.AgentState, fn func(*Session, bool) bool) (Session, bool) {
+	return s.apply(id, scanned, fn)
+}
+
+func (s *Store) apply(id string, scanned state.AgentState, fn func(*Session, bool) bool) (Session, bool) {
 	if id == "" {
 		return Session{}, false
 	}
@@ -1275,6 +1301,9 @@ func (s *Store) Apply(id string, fn func(sess *Session, exists bool) bool) (Sess
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sess, existed := s.sessions[id]
+	if !existed && scanned == state.AgentDead && s.retiredWorktrees[id] {
+		return Session{}, false
+	}
 	oldStatus := sess.Status
 	prev := sess // the committed record, for onChange (unused on insert)
 	if sess.PR != nil {
@@ -1288,7 +1317,9 @@ func (s *Store) Apply(id string, fn func(sess *Session, exists bool) bool) (Sess
 		return sess, false
 	}
 	sess.ID = id // the key is immutable
-	sess.LastSeen = time.Now()
+	if scanned != state.AgentDead || sess.LastSeen.IsZero() {
+		sess.LastSeen = time.Now()
+	}
 	if sess.FirstSeen.IsZero() {
 		sess.FirstSeen = sess.LastSeen
 	}
@@ -1297,6 +1328,7 @@ func (s *Store) Apply(id string, fn func(sess *Session, exists bool) bool) (Sess
 		pr := *stored.PR
 		stored.PR = &pr
 	}
+	delete(s.retiredWorktrees, id)
 	s.sessions[id] = stored
 	if existed && s.onTransition != nil && stored.Status != oldStatus {
 		s.onTransition(oldStatus, stored)
@@ -1330,6 +1362,13 @@ func (s *Store) Delete(id string) bool {
 // PruneOlderThan drops sessions whose LastSeen is older than d and returns
 // how many were removed. Dead sessions age out of the snapshot this way.
 func (s *Store) PruneOlderThan(d time.Duration) int {
+	return s.PruneOlderThanAmong(d, nil)
+}
+
+// PruneOlderThanAmong restricts a retention pass to the supplied IDs. A
+// startup scan can only expire records whose missing pane it actually saw.
+// Children outside that set still protect their owner's checkout.
+func (s *Store) PruneOlderThanAmong(d time.Duration, candidates map[string]bool) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cutoff := time.Now().Add(-d)
@@ -1341,7 +1380,10 @@ func (s *Store) PruneOlderThan(d time.Duration) int {
 	}
 	n := 0
 	for id, sess := range s.sessions {
-		if !owners[id] && sess.LastSeen.Before(cutoff) {
+		if (candidates == nil || candidates[id]) && !owners[id] && sess.LastSeen.Before(cutoff) {
+			if sess.Source == "native" && sess.AgentState == state.AgentDead && sess.Kind != KindLocal && !sess.GoalManaged() && sess.AgentTabParent == "" {
+				s.retiredWorktrees[id] = true
+			}
 			delete(s.sessions, id)
 			s.emitLocked(id, &sess, nil)
 			n++
@@ -1357,7 +1399,15 @@ func (s *Store) Save() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	data, err := json.MarshalIndent(s.snapshotLocked(), "", "  ")
+	rows := s.snapshotLocked()
+	entries := make([]snapshotEntry, 0, len(rows)+1)
+	for i := range rows {
+		entries = append(entries, snapshotEntry{Session: &rows[i]})
+	}
+	if len(s.retiredWorktrees) > 0 {
+		entries = append(entries, snapshotEntry{RetiredWorktrees: slices.Sorted(maps.Keys(s.retiredWorktrees))})
+	}
+	data, err := json.MarshalIndent(entries, "", "  ")
 	if err != nil {
 		return err
 	}
