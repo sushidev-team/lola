@@ -42,10 +42,10 @@ func (d *Daemon) observeApps(ctx context.Context, s session.Session) []appFact {
 	for _, a := range s.Apps {
 		f := appFact{name: a.Name}
 		pr := a.PR
-		if a.Repo != "" && a.Branch != "" {
+		if a.Repo != "" && (a.Branch != "" || (filepath.IsAbs(a.Path) && filepath.IsAbs(a.Worktree))) {
 			f.fetched = true
 			cctx, cancel := context.WithTimeout(ctx, observeExecTimeout)
-			p, err := d.prForBranch(cctx, a.Repo, a.Branch)
+			p, err := d.prForCheckout(cctx, a.Repo, a.Branch, a.Path, a.Worktree)
 			cancel()
 			if err != nil {
 				d.logf("", "observe: PR check for %s app %s (branch %s in %s) failed: %v", s.ID, a.Name, a.Branch, a.Repo, err)

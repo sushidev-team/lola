@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -80,6 +81,43 @@ func TestObserveAppsRecoversReviewedPRAfterLegacyAdoption(t *testing.T) {
 	applyApps(&s, d.observeApps(context.Background(), s), time.Now())
 	if s.Apps[0].PR == nil || s.Apps[0].PR.Number != 472 || s.Apps[1].PR != nil {
 		t.Fatalf("unexpected app PR attribution: %+v", s.Apps)
+	}
+}
+
+func TestObserveAppsDiscoversPRsForAdoptedCheckouts(t *testing.T) {
+	d := newTestDaemon(t, nativeTestConfig(nativePoll("p1")), &linear.Fake{}, &fakeNative{})
+	s := stackSess("FE-1")
+	s.Kind, s.Branch = session.KindPR, ""
+	s.Worktree = filepath.Join(d.home, "worktrees", s.Project, s.ID)
+	for i := range s.Apps {
+		a := &s.Apps[i]
+		a.Branch, a.Path, a.Worktree = "", gitRepo(t), filepath.Join(s.Worktree, a.Name)
+		goalFixtureGit(t, a.Path, "worktree", "add", "-b", "feature/"+a.Name, a.Worktree)
+	}
+	d.changedFiles = nil
+	d.prForBranch = func(_ context.Context, repo, branch string) (*scm.PR, error) {
+		for i, a := range s.Apps {
+			if repo == a.Repo && branch == "feature/"+a.Name {
+				return &scm.PR{Number: 471 + i, State: "OPEN"}, nil
+			}
+		}
+		t.Fatalf("unexpected PR lookup for %s in %s", branch, repo)
+		return nil, nil
+	}
+	applyApps(&s, d.observeApps(t.Context(), s), time.Now())
+	for i, app := range d.appsInfo(d.cfg, s) {
+		if app.Number != 471+i || app.State != "OPEN" || s.Apps[i].Branch != "" {
+			t.Fatalf("unexpected Overview PR or branch ownership: %+v", app)
+		}
+	}
+
+	// A detached checkout has no branch PR. A failed registration lookup
+	// on its sibling preserves the previous observation until the next pass.
+	goalFixtureGit(t, s.Apps[0].Worktree, "checkout", "--detach")
+	s.Apps[1].Worktree = filepath.Join(s.Worktree, "unregistered")
+	applyApps(&s, d.observeApps(t.Context(), s), time.Now())
+	if s.Apps[0].PR != nil || s.Apps[1].PR == nil || s.Apps[1].PRFetchFailures != 1 {
+		t.Fatalf("unexpected PRs after checkout changes: %+v", s.Apps)
 	}
 }
 

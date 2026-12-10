@@ -7,12 +7,15 @@ package daemon
 
 import (
 	"context"
+	"errors"
+	"path/filepath"
 	"time"
 
 	"github.com/sushidev-team/lola/internal/agent"
 	"github.com/sushidev-team/lola/internal/agentlog"
 	"github.com/sushidev-team/lola/internal/attention"
 	"github.com/sushidev-team/lola/internal/linear"
+	"github.com/sushidev-team/lola/internal/projectgit"
 	"github.com/sushidev-team/lola/internal/scm"
 	"github.com/sushidev-team/lola/internal/session"
 	"github.com/sushidev-team/lola/internal/state"
@@ -155,9 +158,10 @@ func (d *Daemon) observe(ctx context.Context) {
 func (d *Daemon) observeNative(ctx context.Context) {
 	d.mu.Lock()
 	nat := d.native
-	repoByProject := make(map[string]string, len(d.cfg.Projects))
+	type repository struct{ slug, path string }
+	repoByProject := make(map[string]repository, len(d.cfg.Projects))
 	for _, p := range d.cfg.Projects {
-		repoByProject[p.Name] = p.Repo
+		repoByProject[p.Name] = repository{p.Repo, p.Path}
 	}
 	brainOn := d.brainSummarize != nil
 	bc := d.cfg.Brain
@@ -331,9 +335,10 @@ func (d *Daemon) observeNative(ctx context.Context) {
 			cancel()
 		}
 
+		projectRepo := repoByProject[s.Project]
 		repo := s.Repo
 		if repo == "" {
-			repo = repoByProject[s.Project]
+			repo = projectRepo.slug
 		}
 
 		// PR state, log-and-continue like the AO half: keep the last known
@@ -342,10 +347,11 @@ func (d *Daemon) observeNative(ctx context.Context) {
 		prKnown := false
 		// A STACK session has no PR of its own: each app has one (below), and
 		// the session's PR fields are their aggregate (apps.go).
-		prFetchAttempted := !s.Stack && s.Branch != "" && repo != ""
+		recoverBranch := s.Kind != session.KindLocal && s.AgentTabParent == "" && repo == projectRepo.slug && filepath.IsAbs(projectRepo.path)
+		prFetchAttempted := !s.Stack && repo != "" && (s.Branch != "" || recoverBranch)
 		if prFetchAttempted {
 			cctx, cancel := context.WithTimeout(ctx, observeExecTimeout)
-			p, err := d.prForBranch(cctx, repo, s.Branch)
+			p, err := d.prForCheckout(cctx, repo, s.Branch, projectRepo.path, sessionWorktree(d.home, s))
 			cancel()
 			if err != nil {
 				d.logf("", "observe: PR check for native %s (branch %s in %s) failed: %v", s.ID, s.Branch, repo, err)
@@ -612,6 +618,43 @@ func (d *Daemon) observeNative(ctx context.Context) {
 	if err := d.sessions.Save(); err != nil {
 		d.logf("", "observe: persist sessions: %v", err)
 	}
+}
+
+// prForCheckout also serves adopted records whose launch branch was lost.
+// Read the registration from the original repository. The observed head is
+// only a lookup key: storing it as Branch would give teardown ownership.
+func (d *Daemon) prForCheckout(ctx context.Context, repo, branch, root, worktree string) (*scm.PR, error) {
+	if branch != "" {
+		return d.prForBranch(ctx, repo, branch)
+	}
+	if !filepath.IsAbs(root) || !filepath.IsAbs(worktree) || d.projectGitBlocked(root) {
+		return nil, errors.New("cannot establish the checkout's repository")
+	}
+	// Git canonicalizes the worktree root at creation (e.g. /var on macOS).
+	// Preserve the session-relative suffix so a redirected app directory
+	// cannot match a different checkout.
+	managedRoot := filepath.Join(d.home, "worktrees")
+	relative, err := filepath.Rel(managedRoot, worktree)
+	if err != nil || !filepath.IsLocal(relative) {
+		return nil, errors.New("checkout is outside the managed worktrees")
+	}
+	want := filepath.Join(gitCanonical(managedRoot), relative)
+	if actual, err := filepath.EvalSymlinks(worktree); err != nil || actual != want {
+		return nil, errors.New("checkout moved or is unavailable")
+	}
+	trees, err := (projectgit.Client{}).Worktrees(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	for i, tree := range trees {
+		if i > 0 && tree.Path == want && !tree.Prunable {
+			if tree.Branch == "" {
+				return nil, nil // registered, detached checkout
+			}
+			return d.prForBranch(ctx, repo, tree.Branch)
+		}
+	}
+	return nil, errors.New("checkout is no longer registered in the repository")
 }
 
 // observeManualShell refreshes a manually-opened (`lola open`) session: it has

@@ -60,6 +60,23 @@ func findSession(t *testing.T, snap []session.Session, id string) session.Sessio
 	return session.Session{}
 }
 
+func TestObserveDiscoversPRForRecoveredSingleCheckout(t *testing.T) {
+	d := newTestDaemon(t, nativeTestConfig(nativePoll("p1")), &linear.Fake{}, &fakeNative{})
+	p := d.cfg.ProjectByName("p1")
+	p.Path, p.Repo = gitRepo(t), "acme/api"
+	s := nativeSess("FE-1", "dead")
+	s.Kind, s.Repo, s.Branch, s.Worktree = session.KindPR, "", "", ""
+	goalFixtureGit(t, p.Path, "worktree", "add", "-b", "feature/api", sessionWorktree(d.home, s))
+	d.sessions.Upsert(s)
+	seams := &fakeObsSeams{pr: &scm.PR{Number: 471, State: "OPEN"}}
+	seams.install(d)
+	d.observeNative(t.Context())
+	got, _ := d.sessions.Get(s.ID)
+	if len(seams.prCalls) != 1 || seams.prCalls[0] != "acme/api|feature/api" || got.PR == nil || got.PR.Number != 471 || got.Branch != "" {
+		t.Fatalf("lookup %v, PR %+v, stored branch %q", seams.prCalls, got.PR, got.Branch)
+	}
+}
+
 // --- Title backfill -----------------------------------------------------------
 
 // Sessions spawned before Session.Title existed carry no title; the observer
