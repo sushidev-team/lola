@@ -1,10 +1,8 @@
 import { DaemonService } from "@bindings/desktop";
 import type { WorktreeCandidate } from "@bindings/internal/protocol";
 import { store } from "./store.svelte";
-
-export function needsDiscard(row: WorktreeCandidate) {
-  return ["Changes", "Unverified", "Detached"].includes(row.reason);
-}
+import { needsDiscard } from "./projectgit";
+export { needsDiscard } from "./projectgit";
 
 // A confirmed batch continues when the user closes and reopens the dialog.
 class WorktreeRemoval {

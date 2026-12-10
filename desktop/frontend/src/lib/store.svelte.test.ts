@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // The bindings are the process boundary; stub them so the store's own logic —
 // specifically that destructive actions ASK before they act — is what's tested.
-const { Kill, StopDaemon, CloseSessionShells, Dev, SwitchAgent, OpenManual, OpenTicket, Sessions, Ended, RemoveEndedWorktree } = vi.hoisted(() => ({
+const { Kill, StopDaemon, CloseSessionShells, Dev, SwitchAgent, OpenManual, OpenTicket, Sessions, Ended, RemoveEndedWorktree, WorktreeCleanup, RemoveCleanupWorktree } = vi.hoisted(() => ({
   Kill: vi.fn(),
   StopDaemon: vi.fn(),
   CloseSessionShells: vi.fn(),
@@ -13,6 +13,8 @@ const { Kill, StopDaemon, CloseSessionShells, Dev, SwitchAgent, OpenManual, Open
   Sessions: vi.fn(),
   Ended: vi.fn(),
   RemoveEndedWorktree: vi.fn(),
+  WorktreeCleanup: vi.fn(),
+  RemoveCleanupWorktree: vi.fn(),
 }));
 
 vi.mock("@bindings/desktop", () => ({
@@ -28,6 +30,7 @@ vi.mock("@bindings/desktop", () => ({
     Alive: vi.fn().mockResolvedValue(false),
     Sessions: (...a: unknown[]) => Sessions(...a),
     RemoveEndedWorktree: (...a: unknown[]) => RemoveEndedWorktree(...a),
+    WorktreeCleanup, RemoveCleanupWorktree, OpenFolder: vi.fn(),
     Projects: vi.fn(),
     Status: vi.fn(),
   },
@@ -96,6 +99,7 @@ beforeEach(() => {
   OpenTicket.mockResolvedValue({ sessionID: "sess-ticket", identifier: "ENG-10" });
   Sessions.mockResolvedValue({ sessions: [] });
   Ended.mockResolvedValue({ sessions: [] });
+  WorktreeCleanup.mockResolvedValue({ running: false, items: [] });
   RemoveEndedWorktree.mockResolvedValue({ removed: true });
   confirm.cancel();
   store.sessions = [];
@@ -219,6 +223,37 @@ describe("destructive actions ask first", () => {
     await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledOnce());
     expect(RemoveEndedWorktree).toHaveBeenLastCalledWith("ended", "/managed", true);
     expect(Kill).not.toHaveBeenCalled();
+  });
+
+  it("uses the reviewed inventory token for a retained stack member", async () => {
+    const path = "/stack/lola-stack-ended/app";
+    Ended.mockResolvedValue({ sessions: [{ id: "lola-stack-ended", keptWorktree: "/stack/lola-stack-ended" }] });
+    WorktreeCleanup.mockResolvedValue({ running: false, items: [{ path, title: "topic", token: "member", reason: "Unverified" }] });
+    const onRemoved = vi.fn();
+    store.askRemoveManagedWorktree(path, { branch: "topic", onRemoved });
+    await vi.waitFor(() => expect(confirm.request?.confirmLabel).toBe("Discard files and remove"));
+    expect(confirm.request?.body).toBe(path);
+    expect(confirm.request?.detail).toContain("local branch topic");
+    expect(RemoveCleanupWorktree).not.toHaveBeenCalled();
+    RemoveCleanupWorktree.mockRejectedValueOnce(new Error("Worktree changed"));
+    confirm.accept();
+    await vi.waitFor(() => expect(store.flash?.text).toContain("Worktree changed"));
+    expect(onRemoved).not.toHaveBeenCalled();
+    store.askRemoveManagedWorktree(path, { branch: "topic", onRemoved });
+    await vi.waitFor(() => expect(confirm.request?.confirmLabel).toBe("Discard files and remove"));
+    confirm.accept();
+    await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledOnce());
+    expect(RemoveCleanupWorktree).toHaveBeenLastCalledWith("member", true);
+    expect(RemoveEndedWorktree).not.toHaveBeenCalled();
+    expect(Kill).not.toHaveBeenCalled();
+  });
+
+  it("offers to inspect an unmatched checkout after a completed lookup", async () => {
+    store.askRemoveManagedWorktree("/protected");
+    await vi.waitFor(() => expect(confirm.request?.confirmLabel).toBe("Open folder"));
+    confirm.accept();
+    expect(DaemonService.OpenFolder).toHaveBeenCalledWith("/protected");
+    expect(RemoveCleanupWorktree).not.toHaveBeenCalled();
   });
 
   it.each(["cancel", "replace"])("does not reopen an ownership lookup after %s", async action => {

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sushidev-team/lola/internal/config"
 	"github.com/sushidev-team/lola/internal/tmux"
 )
 
@@ -81,6 +82,73 @@ func TestWorktreeInventoryRevalidatesBeforeRemoval(t *testing.T) {
 	}
 	if _, err = os.Stat(filepath.Join(merged.Path, "draft")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestWorktreeInventoryRemovesOnlyTheReviewedStackMember(t *testing.T) {
+	for _, history := range []bool{false, true} {
+		name := "expired history"
+		if history {
+			name = "ended stack"
+		}
+		t.Run(name, func(t *testing.T) {
+			d, _ := talkFakeDaemon(t)
+			ctx := context.Background()
+			d.cfg.ProjectByName("p1").Kind = config.ProjectKindStack
+			member := config.Project{Name: "app", Stack: "p1", Path: gitRepo(t), DefaultBranch: "main"}
+			d.cfg.Projects = append(d.cfg.Projects, member)
+			s := nativeSess("CE-104", "merged")
+			s.Stack = true
+			s.Worktree = filepath.Join(d.home, "worktrees", "p1", s.ID)
+			path := filepath.Join(s.Worktree, member.Name)
+			goalFixtureGit(t, member.Path, "worktree", "add", "-b", "topic", path)
+			sibling := filepath.Join(s.Worktree, "other")
+			if err := os.Mkdir(sibling, 0700); err != nil {
+				t.Fatal(err)
+			}
+			var panes []tmux.Session
+			d.listTmuxSessions = func(context.Context) ([]tmux.Session, error) { return panes, nil }
+			if history {
+				d.recordEnded(s)
+			} else {
+				if items, err := d.scanWorktrees(ctx); err != nil || len(items) != 0 {
+					t.Fatalf("fresh unrecorded member: %+v %v", items, err)
+				}
+				old := time.Now().Add(-oldWorktreeAge - time.Hour)
+				if err := os.Chtimes(path, old, old); err != nil {
+					t.Fatal(err)
+				}
+			}
+			items, err := d.scanWorktrees(ctx)
+			if err != nil || len(items) != 1 || items[0].Path != path || items[0].Reason != "Unverified" || items[0].ended != history {
+				t.Fatalf("scan: %+v %v", items, err)
+			}
+			item := items[0]
+			d.cleanup.items = items
+			if err := d.removeCleanupWorktree(ctx, item.Token, false); err == nil {
+				t.Fatal("discard confirmation required")
+			}
+			panes = []tmux.Session{{Name: s.ID + "-dev-1"}}
+			if err := d.removeCleanupWorktree(ctx, item.Token, true); err == nil {
+				t.Fatal("removed a stack with a live terminal")
+			}
+			panes = nil
+			d.sessions.Upsert(s)
+			if err := d.removeCleanupWorktree(ctx, item.Token, true); err == nil {
+				t.Fatal("removed a reopened stack")
+			}
+			d.sessions.Delete(s.ID)
+			if err := d.removeCleanupWorktree(ctx, item.Token, true); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Fatalf("member remained: %v", err)
+			}
+			if _, err := os.Stat(sibling); err != nil {
+				t.Fatal(err)
+			}
+			goalFixtureGit(t, member.Path, "show-ref", "--verify", "refs/heads/topic")
+		})
 	}
 }
 

@@ -31,6 +31,8 @@ type cleanupEntry struct {
 	tree        projectgit.Worktree
 	repo        string
 	projectName string
+	sessionID   string
+	stackMember bool
 	ended       bool
 }
 
@@ -92,7 +94,7 @@ func (d *Daemon) worktreeCleanupData() protocol.WorktreeCleanupData {
 	return protocol.WorktreeCleanupData{Running: c.running, Items: items, Error: c.err}
 }
 
-// Collect only direct, nonsymlinked children of the project's managed folder.
+// Inspect managed session checkouts and registered members of stack sessions.
 // Older, expired history requires independent registration in the original repo.
 func (d *Daemon) scanWorktrees(ctx context.Context) ([]cleanupEntry, error) {
 	d.mu.Lock()
@@ -113,12 +115,35 @@ func (d *Daemon) scanWorktrees(ctx context.Context) ([]cleanupEntry, error) {
 		if p.IsStack() {
 			continue
 		}
-		folder := filepath.Join(d.home, "worktrees", p.Name)
-		dirs, err := os.ReadDir(folder)
-		if os.IsNotExist(err) || err == nil && len(dirs) == 0 {
+		// A member can also have standalone checkouts from before it joined
+		// the stack. Inspect both layouts against the member's original repo.
+		type target struct {
+			id     string
+			member bool
+		}
+		var targets []target
+		for _, owner := range []string{p.Name, p.Stack} {
+			if owner == "" {
+				continue
+			}
+			dirs, err := os.ReadDir(filepath.Join(d.home, "worktrees", owner))
+			if os.IsNotExist(err) {
+				continue
+			}
+			if err != nil {
+				skipped = append(skipped, p.DisplayName())
+				continue
+			}
+			for _, dir := range dirs {
+				if dir.IsDir() {
+					targets = append(targets, target{id: dir.Name(), member: owner == p.Stack})
+				}
+			}
+		}
+		if len(targets) == 0 {
 			continue
 		}
-		if err != nil || !filepath.IsAbs(p.Path) || d.projectGitBlocked(p.Path) {
+		if !filepath.IsAbs(p.Path) || d.projectGitBlocked(p.Path) {
 			skipped = append(skipped, p.DisplayName())
 			continue
 		}
@@ -129,15 +154,12 @@ func (d *Daemon) scanWorktrees(ctx context.Context) ([]cleanupEntry, error) {
 			skipped = append(skipped, p.DisplayName())
 			continue
 		}
-		for _, dir := range dirs {
+		for _, target := range targets {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			if !dir.IsDir() {
-				continue
-			}
 			probe, cancel := context.WithTimeout(ctx, 15*time.Second)
-			item := d.inspectCleanupEntry(probe, p, dir.Name(), trees, names)
+			item := d.inspectCleanupEntry(probe, p, target.id, target.member, trees, names)
 			cancel()
 			if item == nil {
 				continue
@@ -168,21 +190,30 @@ func worktreeDiskBytes(ctx context.Context, path string) int64 {
 	return kb * 1024
 }
 
-func (d *Daemon) inspectCleanupEntry(ctx context.Context, p config.Project, id string, trees []projectgit.Worktree, names []string) *cleanupEntry {
-	if p.IsStack() || !sshstore.ValidSession(id) || !strings.HasPrefix(id, "lola-"+p.Name+"-") {
+func (d *Daemon) inspectCleanupEntry(ctx context.Context, p config.Project, id string, member bool, trees []projectgit.Worktree, names []string) *cleanupEntry {
+	owner := p.Name
+	if member {
+		owner = p.Stack
+	}
+	if !sshstore.ValidSession(owner) || !sshstore.ValidSession(p.Name) || p.IsStack() || !sshstore.ValidSession(id) || !strings.HasPrefix(id, "lola-"+owner+"-") {
 		return nil
 	}
-	path := filepath.Join(d.home, "worktrees", p.Name, id)
+	relative := filepath.Join(owner, id)
+	sessionDir := filepath.Join(d.home, "worktrees", relative)
+	if member {
+		relative = filepath.Join(relative, p.Name)
+	}
+	path := filepath.Join(d.home, "worktrees", relative)
 	root, err := filepath.EvalSymlinks(filepath.Join(d.home, "worktrees"))
 	if err != nil {
 		return nil
 	}
 	actual, err := filepath.EvalSymlinks(path)
-	if err != nil || actual != filepath.Join(root, p.Name, id) || filepath.Dir(filepath.Dir(actual)) != root {
+	if err != nil || actual != filepath.Join(root, relative) {
 		return nil
 	}
 	info, err := os.Lstat(path)
-	if err != nil || !info.IsDir() || d.cleanupInUse(actual, id, names) {
+	if err != nil || !info.IsDir() || d.cleanupInUse(filepath.Join(root, owner, id), id, names) {
 		return nil
 	}
 	var tree projectgit.Worktree
@@ -198,17 +229,17 @@ func (d *Daemon) inspectCleanupEntry(ctx context.Context, p config.Project, id s
 		}
 	}
 	ended := sshstore.ReadEnded(d.home, id)
-	if ended != nil && (ended.ID != id || ended.Project != p.Name || ended.KeptWorktree != path) {
+	if ended != nil && (ended.ID != id || ended.Project != owner || ended.KeptWorktree != sessionDir) {
 		return nil
 	}
-	if ended == nil && tree.Path == "" {
+	if (member || ended == nil) && tree.Path == "" {
 		return nil
 	}
 	old := time.Since(info.ModTime()) >= oldWorktreeAge
 	merged := tree.Head != "" && (projectgit.Client{}).HeadInDefault(ctx, p.Path, tree.Head, p.DefaultBranch)
 	title := tree.Branch
 	if title == "" {
-		title = strings.TrimPrefix(id, "lola-"+p.Name+"-")
+		title = strings.TrimPrefix(id, "lola-"+owner+"-")
 	}
 	if ended != nil {
 		old = time.Since(ended.EndedAt) >= oldWorktreeAge
@@ -226,7 +257,7 @@ func (d *Daemon) inspectCleanupEntry(ctx context.Context, p config.Project, id s
 	}
 	reason := "Unverified"
 	verifiable := false
-	if tree.Path != "" && ended != nil {
+	if !member && tree.Path != "" && ended != nil {
 		_, verifiable = endedGitIsolation(path, ended)
 	}
 	if verifiable {
@@ -243,7 +274,7 @@ func (d *Daemon) inspectCleanupEntry(ctx context.Context, p config.Project, id s
 			reason = "Unmerged"
 		}
 	}
-	return &cleanupEntry{WorktreeCandidate: protocol.WorktreeCandidate{Path: path, Project: p.DisplayName(), Title: title, Reason: reason}, info: info, repo: p.Path, projectName: p.Name, tree: tree, ended: ended != nil}
+	return &cleanupEntry{WorktreeCandidate: protocol.WorktreeCandidate{Path: path, Project: p.DisplayName(), Title: title, Reason: reason}, info: info, repo: p.Path, projectName: p.Name, sessionID: id, stackMember: member, tree: tree, ended: ended != nil}
 }
 
 func (d *Daemon) cleanupInUse(path, id string, names []string) bool {
@@ -311,19 +342,19 @@ func (d *Daemon) removeCleanupWorktree(ctx context.Context, token string, discar
 	if err != nil {
 		return err
 	}
-	id := filepath.Base(item.Path)
-	now := d.inspectCleanupEntry(ctx, *p, id, trees, names)
+	id := item.sessionID
+	now := d.inspectCleanupEntry(ctx, *p, id, item.stackMember, trees, names)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if now == nil || now.tree != item.tree || !os.SameFile(now.info, item.info) || now.ended != item.ended || now.Reason != item.Reason {
+	if now == nil || now.Path != item.Path || now.tree != item.tree || !os.SameFile(now.info, item.info) || now.ended != item.ended || now.Reason != item.Reason {
 		return errors.New("The worktree changed or is in use. Scan again.")
 	}
 	needsDiscard := item.Reason == "Unverified" || item.Reason == "Changes" || item.Reason == "Detached"
 	if needsDiscard && !discard {
 		return errors.New("Confirm discarding local work before removing this checkout.")
 	}
-	if item.ended {
+	if item.ended && !item.stackMember {
 		// Detached commits need explicit consent, but the files were clean at
 		// review. Keep the runtime's dirty check for this and every clean row.
 		force := discard && (item.Reason == "Changes" || item.Reason == "Unverified")

@@ -1,3 +1,9 @@
+import type { WorktreeCandidate } from "@bindings/internal/protocol";
+
+export function needsDiscard(row: WorktreeCandidate) {
+  return ["Changes", "Unverified", "Detached"].includes(row.reason);
+}
+
 export type GitCommit = { sha: string; parents: string[]; subject: string; author: string; email: string; date: string; refs: string[] };
 export type GitRef = { name: string; fullName: string; sha: string; remote: boolean; current: boolean; upstream?: string; ahead?: number; behind?: number };
 export type GitRemote = { name: string; host: string; owner: string; repo: string; avatarUrl: string };

@@ -6,7 +6,7 @@
 import { Events } from "@wailsio/runtime";
 import { SvelteMap } from "svelte/reactivity";
 import { removeListedProjects } from "./projectlists.svelte";
-import type { GitWorktree } from "./projectgit";
+import { needsDiscard, type GitWorktree } from "./projectgit";
 import { sandboxLogin } from "$lib/sandboxlogin.svelte";
 import { DaemonService, ConfigService, TermService, TalkService, type ProjectLayoutDTO, type StackFolderAppDTO } from "@bindings/desktop";
 import type {
@@ -917,9 +917,46 @@ class Store {
         this.askRemoveEndedWorktree(matches[0], path, followup);
         return;
       }
-      if (request) request.detail = claimed
-        ? "More than one current session claims this checkout. Refresh the sessions before removing it."
-        : "No matching current or ended session was found. Refresh sessions to check again. The checkout is kept until its ownership can be verified.";
+      if (!request) return;
+      if (claimed || matches.length > 1) {
+        request.detail = "More than one session claims this checkout. Refresh the sessions before removing it.";
+        return;
+      }
+      const inventory = await DaemonService.WorktreeCleanup(false);
+      if (confirm.request !== request) return;
+      const row = inventory.items?.find(item => item.path === path);
+      if (inventory.running || (!row && inventory.error)) {
+        request.detail = inventory.running ? "Lola is checking retained worktrees." : inventory.error;
+        request.confirmLabel = "View worktree scan";
+        request.onConfirm = () => nav.openOverlay("worktree-cleanup");
+      } else if (row) {
+        const discard = needsDiscard(row);
+        confirm.ask({
+          title: discard ? "Discard retained worktree files?" : "Remove leftover worktree?",
+          subject: row.title,
+          body: path,
+          detail: [
+            discard ? "Removing this checkout permanently discards local files and can leave detached commits unreachable." : "Remove this retained checkout.",
+            followup?.branch ? `Also deletes local branch ${followup.branch} if Git allows it.` : "Local branches are kept.",
+          ].join(" "),
+          confirmLabel: discard ? "Discard files and remove" : "Remove worktree",
+          alternative: { label: "Open folder", onConfirm: () => void this.openFolder(path) },
+          onConfirm: async () => {
+            try {
+              await DaemonService.RemoveCleanupWorktree(row.token, discard);
+              await followup?.onRemoved();
+              this.setFlash("Retained worktree removed", "good");
+              void this.refresh();
+            } catch (err) {
+              this.setFlash(String(err), "bad");
+            }
+          },
+        });
+      } else {
+        request.detail = "Lola could not verify this checkout for removal. Open the folder to inspect the files.";
+        request.confirmLabel = "Open folder";
+        request.onConfirm = () => void this.openFolder(path);
+      }
     } catch (err) {
       if (confirm.request === request && request) request.detail = `Could not check worktree ownership: ${String(err)}. Refresh sessions to try again.`;
     }
