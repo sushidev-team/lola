@@ -4,8 +4,10 @@ import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/sv
 vi.mock("./LiveTerminal.svelte", async () => ({ default: (await import("./ssh/TerminalStub.test.svelte")).default }));
 
 const OpenFolder = vi.fn();
+const closePrimary = vi.fn();
 vi.mock("@bindings/desktop", () => ({
   DaemonService: {
+    ClosePrimaryShell: (id: string) => closePrimary(id),
     Diff: vi.fn().mockResolvedValue({ session: "s1", base: "main", mergeBase: "abc", files: [] }),
     OpenFolder: (...args: unknown[]) => OpenFolder(...args),
   },
@@ -69,7 +71,7 @@ it("offers Connect from the strip's +, on every kind of session that can have a 
   }
 });
 
-it("gives each live host one `$` cell with no ×, and a click leaves the scope alone", async () => {
+it("gives each live host one `$` cell with a close action, and a click leaves the scope alone", async () => {
   const { ssh } = await import("$lib/ssh.svelte");
   const a = { id: "c1", host: "dev", label: "Dev", state: "connected" };
   const b = { id: "c2", host: "dev", label: "Dev", state: "closed" };
@@ -81,11 +83,27 @@ it("gives each live host one `$` cell with no ×, and a click leaves the scope a
   const cells = [...document.querySelectorAll("[data-strip-cell]")].map((t) => t.getAttribute("data-strip-cell"));
   expect(cells).toEqual(["conversation", "host:c1", "host:c3"]);
   const cell = document.querySelector('[data-strip-cell="host:c3"]') as HTMLElement;
-  expect(cell.parentElement?.querySelector('[aria-label*="close"]')).toBeNull();
+  expect(screen.getByRole("button", {name:"Close connection to API"})).toBeInTheDocument();
   await fireEvent.click(cell);
   expect(ssh.view("s1").shellConn).toBe("c3");
   expect(ssh.view("s1").scope).toBe("");
   expect(terms.activeTab("s1")).toBe(SSH);
+});
+
+it("opens a legacy shell-owned SSH tab and offers to close that connection", async () => {
+  const { ssh } = await import("$lib/ssh.svelte");
+  const connection = { id:"legacy", host:"dev", label:"Dev", state:"connected", tab:"s1-ssh-1", tabAlive:true };
+  store.sessions = [{ id:"s1", status:"shell", location:"main", ssh:{connections:[connection]} }] as never;
+  terms.select("s1", "agent");
+  render(SessionEmbed, {sessionId:"s1"});
+  await fireEvent.click(screen.getByRole("tab", {name:"$ Dev"}));
+  expect(terms.activeTab("s1")).toBe(SSH);
+  expect(ssh.currentCell(store.sessions[0])).toBe("host:legacy");
+  const close = vi.spyOn(ssh, "askClose").mockImplementation(() => {});
+  try {
+    await fireEvent.click(screen.getByRole("button", {name:"Close connection to Dev"}));
+    expect(close).toHaveBeenCalledWith("s1", expect.objectContaining({id:"legacy"}));
+  } finally { close.mockRestore(); }
 });
 
 it("falls back to the terminal when the conversation it was showing is no longer offered", () => {
@@ -93,7 +111,7 @@ it("falls back to the terminal when the conversation it was showing is no longer
   terms.select("s1", "ssh");
   render(SessionEmbed, { sessionId: "s1" });
   expect(document.querySelector("[data-ssh-workspace]")).toBeNull();
-  // Agentless with one terminal: no strip at all, and the terminal is what is on show.
+  // A lone shell gets a closable terminal and no conversation.
   expect(screen.queryByRole("tab", { name: "Conversation" })).toBeNull();
   expect(terms.activeTab("s1")).toBe("agent");
 });
@@ -198,4 +216,30 @@ it("keeps the dev shell and its first agent conversation reachable from each oth
   await fireEvent.click(screen.getByRole("tab", {name:"Shell"}));
   expect(nav.focusedTerm).toBe(owner.id);
   expect(terms.activeTab(owner.id)).toBe("agent");
+});
+
+
+it("closes the original shell from its menu and lands on the agent sharing its checkout", async () => {
+  const { confirm } = await import("$lib/confirm.svelte");
+  const { AGENT } = await import("$lib/terms.svelte");
+  const owner = {id:"s1", location:"main", status:"shell", tmuxName:"s1", canOpenAgentTab:true};
+  const child = {id:"child", agentTabParent:"s1", agent:"claude", tmuxName:"child"};
+  store.sessions = [owner, child] as never;
+  terms.select("s1", AGENT);
+  closePrimary.mockReset().mockResolvedValue({removed:false});
+  const refresh = vi.spyOn(store,"refresh").mockResolvedValue(undefined);
+  try {
+    render(SessionEmbed, {sessionId:"s1"});
+    await fireEvent.contextMenu(screen.getByRole("tab",{name:"Shell"}));
+    await fireEvent.click(screen.getByRole("menuitem",{name:"Close shell"}));
+    expect(closePrimary).not.toHaveBeenCalled();
+    confirm.cancel();
+    await fireEvent.click(screen.getByRole("button",{name:"Close original shell"}));
+    confirm.accept();
+    await waitFor(() => expect(nav.focusedTerm).toBe("child"));
+    expect(closePrimary).toHaveBeenCalledWith("s1");
+    expect(store.sessionById("s1")?.primaryShellClosed).toBe(true);
+    expect(screen.queryByRole("tab",{name:"Shell"})).toBeNull();
+    expect(terms.activeTab("child")).toBe(SSH);
+  } finally { refresh.mockRestore(); confirm.cancel(); }
 });

@@ -658,6 +658,11 @@ type sshPicker struct {
 	// session is the selected session a host can be connected to with c, "" when
 	// there is none or it is itself a direct session.
 	session string
+	project string
+}
+
+func (p *sshPicker) canConnect(h *protocol.SSHHostInfo) bool {
+	return p.session != "" && h != nil && (config.SSHHost{Projects: h.Projects}).AllowsProject(p.project)
 }
 
 func (m *rootModel) openSSHPicker(host string) tea.Cmd {
@@ -779,7 +784,7 @@ func (m *rootModel) sshPickerKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		p.step = sshPickBrief
 	case "c":
 		h := p.host()
-		if h == nil || p.session == "" {
+		if !p.canConnect(h) {
 			return m, nil
 		}
 		p.sending, p.err = true, ""
@@ -985,7 +990,7 @@ func (m *rootModel) sshPickerView() []string {
 			hint = "j/k move · enter start another · o go to that session · esc close"
 		}
 	}
-	if p.session != "" && !p.sending && p.step == sshPickHost {
+	if p.canConnect(h) && !p.sending && p.step == sshPickHost {
 		hint = "c connect this session · " + hint
 	}
 	out = append(out, previewLine(faintText.Render(hint), w))

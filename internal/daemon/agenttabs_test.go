@@ -17,6 +17,49 @@ import (
 	"github.com/sushidev-team/lola/internal/usage"
 )
 
+func TestClosePrimaryShellKeepsCheckoutAndOtherTabs(t *testing.T) {
+	d := newTestDaemon(t, nativeTestConfig(nativePoll("p1")), &linear.Fake{}, &fakeNative{})
+	owner := session.Session{ID: "lola-local-shell", Source: "native", Location: "checkout", Kind: session.KindLocal, Worktree: t.TempDir(), Agentless: true}
+	child := session.Session{ID: "lola-local-agent", Source: "native", AgentTabParent: owner.ID}
+	tm := newFakeDevTmux(owner.ID, child.ID, owner.ID+"-ssh-1", owner.ID+"-shell-1")
+	d.devTmux = func() devTmux { return tm }
+	d.listTmuxSessions = tm.ListSessions
+	d.sessions.Upsert(owner)
+	d.sessions.Upsert(child)
+	if _, err := d.handleClosePrimaryShell(t.Context(), child.ID); err == nil || len(tm.tree) > 0 {
+		t.Fatal("agent accepted as original shell")
+	}
+	out, err := d.handleClosePrimaryShell(t.Context(), owner.ID)
+	if err != nil || out.Removed || !slices.Equal(tm.tree, []string{owner.ID}) {
+		t.Fatal(out, err, tm.tree)
+	}
+	if got, ok := d.sessions.Get(owner.ID); !ok || !got.PrimaryShellClosed || got.Worktree != owner.Worktree {
+		t.Fatal(got)
+	}
+	if _, err := os.Stat(owner.Worktree); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{child.ID, owner.ID + "-ssh-1", owner.ID + "-shell-1"} {
+		if !tm.Has(t.Context(), name) {
+			t.Fatalf("%s was closed", name)
+		}
+	}
+	d.sessions.Delete(child.ID)
+	out, err = d.handleCloseExitedTemporary(t.Context(), owner.ID)
+	if err != nil || out.Removed {
+		t.Fatal("remaining terminals lost", out, err)
+	}
+	delete(tm.sessions, owner.ID+"-shell-1")
+	delete(tm.sessions, owner.ID+"-ssh-1")
+	out, err = d.handleCloseExitedTemporary(t.Context(), owner.ID)
+	if err != nil || !out.Removed {
+		t.Fatal("empty shell session not retired", out, err)
+	}
+	if _, err := os.Stat(owner.Worktree); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAgentTabsShareCheckoutAndCloseIndependently(t *testing.T) {
 	nat := &fakeNative{}
 	d := newTestDaemon(t, nativeTestConfig(nativePoll("p1")), &linear.Fake{}, nat)

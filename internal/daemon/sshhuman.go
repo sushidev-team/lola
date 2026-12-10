@@ -28,7 +28,7 @@ func (d *Daemon) handleSSHHosts() protocol.SSHHostsData {
 	out := protocol.SSHHostsData{Hosts: []protocol.SSHHostInfo{}}
 	for _, h := range cfg.SSHHosts {
 		row := protocol.SSHHostInfo{
-			Name: h.ID(), Label: h.Label, Alias: h.Alias, User: h.User, Tier: h.EffectiveTier(),
+			Projects: h.Projects, Name: h.ID(), Label: h.Label, Alias: h.Alias, User: h.User, Tier: h.EffectiveTier(),
 			AllowUnsandboxed: h.AllowUnsandboxed, GrantMaxMinutes: h.EffectiveGrantMaxMinutes(),
 			DirectAgent: sshDirectAgent(cfg, h),
 		}
@@ -55,9 +55,13 @@ func sshDirectAgent(cfg *config.Config, h config.SSHHost) string {
 // decision, and a host removed or invalid does not connect.
 func (d *Daemon) sshHostForConn(c sshstore.Conn) (config.SSHHost, error) {
 	cfg := d.sshConfig()
-	h := cfg.SSHHostByName(c.Host)
+	s, ok := d.sessions.Get(c.Session)
+	if !ok {
+		return config.SSHHost{}, fmt.Errorf("session %s is gone", c.Session)
+	}
+	h := cfg.SSHHostForProject(c.Host, s.Project)
 	if h == nil {
-		return config.SSHHost{}, fmt.Errorf("host %s is no longer in the config", c.Host)
+		return config.SSHHost{}, fmt.Errorf("host %s is no longer available to this session", c.Host)
 	}
 	if err := cfg.SSHHostError(*h); err != nil {
 		return config.SSHHost{}, fmt.Errorf("host %s has an invalid configuration: %w", c.Host, err)
@@ -70,36 +74,23 @@ func (d *Daemon) handleSSHGo(ctx context.Context, a protocol.SSHGoArgs) (protoco
 	if err != nil {
 		return protocol.SSHConnInfo{}, err
 	}
-	c, ok := sshConnCopy(store, a.Conn)
-	if !ok {
-		return protocol.SSHConnInfo{}, fmt.Errorf("unknown connection %s", a.Conn)
-	}
-	h, err := d.sshHostForConn(c)
-	if err != nil {
-		return protocol.SSHConnInfo{}, err
-	}
-	s, known := d.sessions.Get(c.Session)
-	if !known {
-		return protocol.SSHConnInfo{}, fmt.Errorf("session %s is gone", c.Session)
-	}
-	if err := h.SSHAdmit(s.Sandbox != ""); err != nil {
-		return protocol.SSHConnInfo{}, err
-	}
-	return d.sshConnect(ctx, store, a.Conn, h)
+	return d.sshConnect(ctx, store, a.Conn)
 }
 
 // handleSSHConnect connects a session that already exists because a human asked,
 // with no request from its agent. The call is the go, and every other rule stands:
 // the production rule is checked here, and commands still follow the host's approval
-// policy. A live connection to the host is reused, a waiting request counts as
-// answered, and a dropped one reconnects.
+// policy. Each connect opens a tab or answers the agent's pending request.
 func (d *Daemon) handleSSHConnect(ctx context.Context, a protocol.SSHConnectArgs) (protocol.SSHConnectData, error) {
 	s, known := d.sessions.Get(a.Session)
 	if !known {
 		return protocol.SSHConnectData{}, fmt.Errorf("unknown session %s", sshClean(a.Session, 64))
 	}
 	cfg := d.sshConfig()
-	h := cfg.SSHHostByName(a.Host)
+	if s.IsAgentless() {
+		return protocol.SSHConnectData{}, errors.New("Open an agent conversation before connecting to a host.")
+	}
+	h := cfg.SSHHostForProject(a.Host, s.Project)
 	if h == nil {
 		return protocol.SSHConnectData{}, fmt.Errorf("no host named %q", sshClean(a.Host, 64))
 	}
@@ -152,7 +143,7 @@ func (d *Daemon) handleSSHConnect(ctx context.Context, a protocol.SSHConnectArgs
 	if created {
 		d.sshIndexConn(connID, s.ID)
 	}
-	info, err := d.sshConnect(ctx, store, connID, *h)
+	info, err := d.sshConnect(ctx, store, connID)
 	if err != nil {
 		return protocol.SSHConnectData{}, err
 	}
@@ -775,6 +766,10 @@ func (d *Daemon) handleSSHTerminal(ctx context.Context, a protocol.SSHConnArgs) 
 	if !ok {
 		return protocol.SSHConnInfo{}, fmt.Errorf("unknown connection %s", a.Conn)
 	}
+	h, err := d.sshHostForConn(c)
+	if err != nil {
+		return protocol.SSHConnInfo{}, err
+	}
 	if alive, known := d.sshTabFacts(ctx, c.Tab); known && alive && c.Tab != "" {
 		return sshConnInfo(store, a.Conn), nil
 	}
@@ -786,23 +781,24 @@ func (d *Daemon) handleSSHTerminal(ctx context.Context, a protocol.SSHConnArgs) 
 		return protocol.SSHConnInfo{}, errors.New("tmux is not available")
 	}
 	args := sshconn.ReopenArgs(sshTarget(c))
-	if h, herr := d.sshHostForConn(c); herr == nil {
-		args = d.sshShellArgs(store, a.Conn, h, tm, args)
-	}
+	args = d.sshShellArgs(store, a.Conn, h, tm, args)
 	d.sshStopTap(a.Conn)
 	tab, err := d.sshOpenTab(ctx, tm, c, args)
 	if err != nil {
 		return protocol.SSHConnInfo{}, fmt.Errorf("open a terminal: %w", err)
 	}
 	err = store.Update(func(st *sshstore.State) error {
-		if p := st.Conn(a.Conn); p != nil {
-			p.Tab, p.TabAlive, p.TabN = tab.name, true, tab.n
-			st.TouchConn()
+		p := st.Conn(a.Conn)
+		if p == nil || p.Terminal() {
+			return errors.New("the connection was closed while its terminal was opening")
 		}
+		p.Tab, p.TabAlive, p.TabN = tab.name, true, tab.n
+		st.TouchConn()
 		return nil
 	})
 	if err != nil {
-		d.logf("", "ssh: record tab of %s: %v", a.Conn, err)
+		_ = tm.KillSessionTree(ctx, tab.name)
+		return protocol.SSHConnInfo{}, err
 	}
 	d.sshStartMonitor(store, a.Conn)
 	d.sshEnsureTap(store, a.Conn)
@@ -967,6 +963,7 @@ func (d *Daemon) handleSSHProposal(ctx context.Context, a protocol.SSHProposalAr
 		return protocol.SSHProposalData{}, err
 	}
 	cfg := d.sshConfig()
+	owner, known := d.sessions.Get(a.Session)
 	now := d.ssh.now()
 	reason := sshelement.Para(a.Reason, sshReasonRunes)
 	var out protocol.SSHProposalData
@@ -1009,9 +1006,9 @@ func (d *Daemon) handleSSHProposal(ctx context.Context, a protocol.SSHProposalAr
 		if c.State != protocol.SSHConnConnected {
 			return fmt.Errorf("the connection to %s is %s, so nothing ran", c.Host, c.State)
 		}
-		h := cfg.SSHHostByName(c.Host)
-		if h == nil {
-			return fmt.Errorf("host %s is no longer in the config", c.Host)
+		h := cfg.SSHHostForProject(c.Host, owner.Project)
+		if !known || h == nil {
+			return fmt.Errorf("host %s is no longer available to this session", c.Host)
 		}
 		cwd := e.Cwd
 		if cwd == "" {

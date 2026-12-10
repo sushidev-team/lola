@@ -50,6 +50,15 @@ describe("HostBar", () => {
     expect(v.scope).toBe("s");
     expect(v.shellConn).toBe("s");
   });
+  it("targets the visible terminal even when the timeline is scoped to another host", async () => {
+    const v = show();
+    v.scope = "p";
+    v.shellConn = "s";
+    v.narrow = "terminal";
+    await fireEvent.click(await screen.findByRole("button", {name:"More host actions"}));
+    await fireEvent.click(screen.getByRole("menuitem", {name:"Close connection…"}));
+    expect(confirm.request?.title).toContain("staging");
+  });
   it("band follows highest live tier", () => {
     expect(bandTier([stg, prod] as never, "")).toBe("production");
     expect(bandTier([stg, { ...prod, state: "closed" }] as never, "")).toBe("staging");

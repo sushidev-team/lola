@@ -1213,6 +1213,7 @@ func (s *ConfigService) RemoveProject(name string) error {
 		}
 	}
 	cfg.Projects = out
+	cfg.UpdateSSHProject(name, "")
 	// Removing a STACK sets its members free rather than leaving them naming a
 	// stack that is gone (which Validate rejects): they get their own Linear
 	// and agent settings back, exactly as when dragged out one by one. Their

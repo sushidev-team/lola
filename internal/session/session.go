@@ -103,8 +103,11 @@ type Session struct {
 	// findings do not wake the agent repeatedly. Replaced, never mutated in place.
 	PRCommentGuards map[string]string `json:"pr_comment_guards,omitempty"`
 
-	AgentTabParent string `json:"agent_tab_parent,omitempty"`
-	AgentCWD       string `json:"agent_cwd,omitempty"` // private launch directory when the checkout is shared
+	// PrimaryShellClosed records an explicitly closed original shell. The checkout
+	// can still own agent tabs, SSH connections and auxiliary terminals.
+	PrimaryShellClosed bool   `json:"primary_shell_closed,omitempty"`
+	AgentTabParent     string `json:"agent_tab_parent,omitempty"`
+	AgentCWD           string `json:"agent_cwd,omitempty"` // private launch directory when the checkout is shared
 
 	Name      string `json:"name,omitempty"`
 	Location  string `json:"location,omitempty"` // main | checkout | temporary | ssh | agent-tab; empty for owned worktrees

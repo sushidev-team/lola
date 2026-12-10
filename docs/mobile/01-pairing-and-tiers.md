@@ -1083,10 +1083,10 @@ resolved from `internal/protocol`): 166 case labels today, minus the deleted
 `pairReject`, `devices`, `revokeDevice`, `setDeviceTiers`, `sessionTimeline`; `pairBegin` already
 exists) = 172, plus spec 02's two handled commands `attachImage` and `attachmentImage` (`d.handle`
 cases reached through `Options.Handle` with the peer in the context) = 174, plus spec 03's
-`relayCred` = 176, plus the desktop-only `askMerge` and `addApps` = 178, plus the plan gate's `planSubmit`, `planDecide`, `planGate` = 181, plus desktop-only `removeEndedWorktree` = 182, plus the phone Git client's `projectGit`, `projectGitAct`, `projectGitDiscard` = 185, plus the five team-sharing commands = 190, plus two desktop worktree cleanup commands = **192 handled**. Plus `TransportCommands` (`watch`, `unwatch`), answered by
+`relayCred` = 176, plus the desktop-only `askMerge` and `addApps` = 178, plus the plan gate's `planSubmit`, `planDecide`, `planGate` = 181, plus desktop-only `removeEndedWorktree` = 182, plus the phone Git client's `projectGit`, `projectGitAct`, `projectGitDiscard` = 185, plus the five team-sharing commands = 190, plus two desktop worktree cleanup commands and `closePrimaryShell` = **193 handled**. Plus `TransportCommands` (`watch`, `unwatch`), answered by
 `internal/remote`, and `remote.pair`, consumed by `Authenticate`.
 
-Split of the 192: read 25, answer 12, control 25, destructive 4, shell 6, never 120.
+Split of the 193: read 25, answer 12, control 25, destructive 4, shell 6, never 121.
 (Coverage was checked mechanically against `server.go` while writing this spec.)
 
 **read** (25 handled; plus `watch`, `unwatch` from `TransportCommands`)
@@ -1146,7 +1146,7 @@ No other config write may join a tier (§10.1).
 browser helper from the agent-writable `node_modules`, against any http(s) URL the caller
 names). Frame-level: `pty` with `action:"write"`.
 
-**never** — unreachable whatever the device holds (120)
+**never** — unreachable whatever the device holds (121)
 
 | Group | Commands |
 |---|---|
@@ -1156,7 +1156,7 @@ names). Frame-level: `pty` with `action:"write"`.
 | Transport-internal | `remote.pair` (and every `remote.*`), `""` |
 | Branch graph (Mac only) | `askMerge` (asks a session's agent to merge a branch picked in the Mac's branch graph), `removeEndedWorktree` (explicit cleanup of a retained checkout through its ended history; may discard unverifiable files) |
 | Worktree cleanup (Mac only) | `worktreeCleanup` (read or start the local scan), `removeCleanupWorktree` (remove a reviewed checkout) |
-| Session menu (Mac only) | `addApps` (checks further members of its stack out into a running stack session; it can restart a sandboxed agent, and a phone has no such menu) |
+| Session menu (Mac only) | `closePrimaryShell` (close the original shell tab), `addApps` (checks further members of its stack out into a running stack session; it can restart a sandboxed agent, and a phone has no such menu) |
 | Host browser | `openURL` (opens a URL on the Mac; the phone opens dev URLs itself — §12 item 3) |
 | Hub human (`protocol.HubHumanCommands`, 13) | `hubJoin`, `hubLeave`, `hubBoard`, `hubOrg`, `hubClaim`, `hubRelease`, `hubSync`, `hubStats`, `hubCreateTeam`, `hubInvite`, `hubTeamSettings`, `hubRevoke`, `hubProbe` |
 | SSH agent (`protocol.SSHAgentCommands`, 6) | `sshAgentHosts`, `sshAgentRequest`, `sshAgentRun`, `sshAgentPoll`, `sshAgentCancel`, `sshAgentPost` |

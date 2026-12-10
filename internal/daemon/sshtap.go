@@ -232,6 +232,9 @@ func (d *Daemon) handleSSHTerminalCd(ctx context.Context, a protocol.SSHConnArgs
 	if !ok {
 		return protocol.SSHConnInfo{}, errors.New("unknown connection")
 	}
+	if _, err := d.sshHostForConn(c); err != nil {
+		return protocol.SSHConnInfo{}, err
+	}
 	if c.Cwd == "" || c.Tab == "" || !c.TabAlive {
 		return protocol.SSHConnInfo{}, errors.New("there is no shell to move")
 	}

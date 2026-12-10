@@ -11,7 +11,7 @@
   import { store } from "$lib/store.svelte";
   import { ssh } from "$lib/ssh.svelte";
   import { nav } from "$lib/nav.svelte";
-  import { stateGlyph } from "$lib/sessionview";
+  import { isAgentless, stateGlyph } from "$lib/sessionview";
   import Button from "../Button.svelte";
   import StateGlyph from "../StateGlyph.svelte";
   import FirstOpen from "./FirstOpen.svelte";
@@ -51,7 +51,7 @@
       <SSHHandback {sessionId} />
     {:else if noneLeft}
       <SSHEnded {sessionId} />
-    {:else}
+    {:else if !session || !isAgentless(session)}
       {#if outlives}<p class="text-sm text-faint" data-ended-note>{SSH_ENDED_OUTLIVES}</p>{/if}
       <FirstOpen {sessionId} {covered} />
       <QueueRows {sessionId} />

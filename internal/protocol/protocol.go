@@ -454,8 +454,9 @@ type SessionApp struct {
 // SessionInfo is one observed session, flattened to render-ready strings and
 // ints so the TUI never needs scm/session imports or re-derivation.
 type SessionInfo struct {
-	AgentTabParent  string `json:"agentTabParent,omitempty"`
-	CanOpenAgentTab bool   `json:"canOpenAgentTab,omitempty"`
+	PrimaryShellClosed bool   `json:"primaryShellClosed,omitempty"`
+	AgentTabParent     string `json:"agentTabParent,omitempty"`
+	CanOpenAgentTab    bool   `json:"canOpenAgentTab,omitempty"`
 
 	Location  string `json:"location,omitempty"`
 	GoalID    string `json:"goalId,omitempty"`

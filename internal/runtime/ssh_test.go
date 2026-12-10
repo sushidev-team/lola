@@ -36,15 +36,18 @@ func TestSSHTabIsAuxAndAnchored(t *testing.T) {
 
 func TestWithSSHBriefingOnlyWhenHostsAreConfigured(t *testing.T) {
 	n, _ := sshNative(t, &config.Config{})
-	if got := n.withSSHBriefing([]byte("x")); string(got) != "x" {
+	if got := n.withSSHBriefing("", []byte("x")); string(got) != "x" {
 		t.Fatalf("a machine with no hosts reads about ssh: %q", got)
 	}
-	n, _ = sshNative(t, &config.Config{SSHHosts: []config.SSHHost{{Alias: "web"}, {Alias: "db"}}})
-	got := string(n.withSSHBriefing([]byte("x")))
-	for _, want := range []string{"db, web", "ssh run", "--why", "--cwd", "241", "243", "untrusted", "post narration", "post proposal", "post question", "--evidence", "model provider", "Do not run ssh yourself"} {
+	n, _ = sshNative(t, &config.Config{SSHHosts: []config.SSHHost{{Alias: "web", AgentNote: "Check checkout logs"}, {Alias: "db"}, {Alias: "private", AgentNote: "Private host guidance", Projects: &[]string{"other"}}}})
+	got := string(n.withSSHBriefing("", []byte("x")))
+	for _, want := range []string{"db, web", "Check checkout logs", "ssh run", "--why", "--cwd", "241", "243", "untrusted", "post narration", "post proposal", "post question", "--evidence", "model provider", "Do not run ssh yourself"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("briefing misses %q", want)
 		}
+	}
+	if strings.Contains(got, "Private host guidance") {
+		t.Fatal("briefing disclosed a restricted note")
 	}
 	// Parity across agents is that it is a plain shell command: nothing per-agent.
 	if strings.Contains(got, "claude") || strings.Contains(got, "codex") {

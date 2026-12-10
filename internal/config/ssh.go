@@ -6,6 +6,7 @@ import (
 	"net"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -68,12 +69,18 @@ const (
 // SSHHost is one [[ssh_host]] entry. It is written and read as-is, with no
 // pointer mirror: zero means "the default" for every knob.
 type SSHHost struct {
+	// Projects limits access to sessions owned by the named project or stack.
+	// Absent means workspace-wide. An explicit empty list grants no access.
+	Projects *[]string `toml:"projects"`
+
 	// Name is the id agents, the CLI and the UIs use. Empty means Alias.
 	Name string `toml:"name,omitempty"`
 	// Alias is what ssh is told to connect to, resolved by ~/.ssh/config. Required.
 	Alias string `toml:"alias"`
 	// Label is free display text.
 	Label string `toml:"label,omitempty"`
+	// AgentNote tells agents when this host is useful.
+	AgentNote string `toml:"agent_note,omitempty"`
 	// User is an optional RESTRICTED remote user. This is the real limit on what a
 	// command can do: lola does not filter commands. Empty leaves it to ssh config.
 	User         string `toml:"user,omitempty"`
@@ -219,6 +226,36 @@ func (c *Config) SSHHostByName(name string) *SSHHost {
 	return nil
 }
 
+// AllowsProject uses the owning project ID. The empty ID is a standalone session.
+func (h SSHHost) AllowsProject(project string) bool {
+	return h.Projects == nil || project != "" && slices.Contains(*h.Projects, project)
+}
+
+func (c *Config) SSHHostForProject(name, project string) *SSHHost {
+	if h := c.SSHHostByName(name); h != nil && h.AllowsProject(project) {
+		return h
+	}
+	return nil
+}
+
+// UpdateSSHProject moves a grant with a rename, or revokes it on removal.
+func (c *Config) UpdateSSHProject(from, to string) {
+	for _, h := range c.SSHHosts {
+		if h.Projects == nil {
+			continue
+		}
+		if to == "" {
+			*h.Projects = slices.DeleteFunc(*h.Projects, func(p string) bool { return p == from })
+			continue
+		}
+		for i, p := range *h.Projects {
+			if p == from {
+				(*h.Projects)[i] = to
+			}
+		}
+	}
+}
+
 // ErrSSHUnsandboxedProduction is why an unsandboxed agent is refused on a
 // production host. Wrapped with the host's name and the two ways out.
 var ErrSSHUnsandboxedProduction = errors.New("production hosts refuse unsandboxed agents")
@@ -246,6 +283,16 @@ func (h SSHHost) SSHAdmit(sandboxed bool) error {
 //
 // It returns SandboxDocker or SandboxNone, or an error for the human to read.
 func (c *Config) SSHDirectSandbox(h SSHHost) (string, error) {
+	if h.Projects != nil {
+		if len(*h.Projects) == 0 {
+			return "", errors.New("No projects have access to this host.")
+		}
+		names := make([]string, 0, len(*h.Projects))
+		for _, id := range *h.Projects {
+			names = append(names, c.DisplayNameFor(id))
+		}
+		return "", fmt.Errorf("Connect from a conversation in %s.", strings.Join(names, ", "))
+	}
 	switch h.Sandbox {
 	case SandboxDocker:
 		return SandboxDocker, nil
@@ -293,7 +340,7 @@ func ValidSSHUser(s string) bool { return sshUserRe.MatchString(s) }
 // SSHHostError is the one host's validation result. Validation errors do not stop
 // a daemon, so the runtime refuses a host that fails this by name.
 func (c *Config) SSHHostError(h SSHHost) error {
-	one := Config{SSHHosts: []SSHHost{h}, Sandbox: c.Sandbox}
+	one := Config{Projects: c.Projects, SSHHosts: []SSHHost{h}, Sandbox: c.Sandbox}
 	return errors.Join(one.validateSSHHosts()...)
 }
 
@@ -310,6 +357,13 @@ func (c *Config) validateSSHHosts() []error {
 		id := fmt.Sprintf("ssh_host %q", h.ID())
 		if h.ID() == "" {
 			id = fmt.Sprintf("ssh_host[%d]", i)
+		}
+		if h.Projects != nil {
+			for _, project := range *h.Projects {
+				if project == "" || c.ProjectByName(project) == nil {
+					errs = append(errs, fmt.Errorf("%s: unknown project %q", id, project))
+				}
+			}
 		}
 		if h.Alias == "" {
 			errs = append(errs, fmt.Errorf("%s: alias is required", id))
@@ -329,6 +383,9 @@ func (c *Config) validateSSHHosts() []error {
 			}
 			seen[h.ID()] = true
 		}
+		if strings.IndexFunc(h.AgentNote, unicode.IsControl) >= 0 || len([]rune(h.AgentNote)) > 240 {
+			errs = append(errs, fmt.Errorf("%s: agent_note must be one line of up to 240 characters", id))
+		}
 		if strings.IndexFunc(h.Label, unicode.IsControl) >= 0 {
 			errs = append(errs, fmt.Errorf("%s: label has control characters", id))
 		}
@@ -343,7 +400,7 @@ func (c *Config) validateSSHHosts() []error {
 		switch h.Sandbox {
 		case "":
 		case SandboxNone:
-			if err := h.SSHAdmit(false); err != nil {
+			if err := h.SSHAdmit(false); h.Projects == nil && err != nil {
 				errs = append(errs, fmt.Errorf("%s: sandbox = %q on a production host needs allow_unsandboxed = true", id, SandboxNone))
 			}
 		case SandboxDocker:

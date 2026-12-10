@@ -155,6 +155,13 @@ export function CloseExitedTemporary(id: string): $CancellablePromise<protocol$0
 }
 
 /**
+ * ClosePrimaryShell ends the original terminal of a shell-only session.
+ */
+export function ClosePrimaryShell(id: string): $CancellablePromise<protocol$0.KillData> {
+    return $Call.ByID(728312459, id);
+}
+
+/**
  * CodeRabbit forces the PR-comment watch for one session now (the coderabbit-watch alias).
  */
 export function CodeRabbit(session: string): $CancellablePromise<protocol$0.CodeRabbitData> {

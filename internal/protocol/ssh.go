@@ -273,6 +273,8 @@ const (
 // SSHHostInfo is one [[ssh_host]] resolved for display. The Direct* fields answer
 // "what would starting an agent-assisted session here do".
 type SSHHostInfo struct {
+	Projects *[]string `json:"projects,omitempty"`
+
 	Name             string `json:"name"`
 	Label            string `json:"label,omitempty"`
 	Alias            string `json:"alias"`
@@ -301,14 +303,15 @@ type SSHAgentHostsArgs struct {
 
 // SSHAgentHost is one host as an agent sees it, with this session's standing.
 type SSHAgentHost struct {
-	Name    string `json:"name"`
-	Tier    string `json:"tier"`
-	User    string `json:"user,omitempty"`
-	Allowed bool   `json:"allowed"`           // false: Refused says why
-	Refused string `json:"refused,omitempty"` // e.g. production refuses an unsandboxed session
-	Conn    string `json:"conn,omitempty"`
-	State   string `json:"state,omitempty"` // connection state, "" when none
-	Wheel   string `json:"wheel,omitempty"`
+	AgentNote string `json:"agentNote,omitempty"`
+	Name      string `json:"name"`
+	Tier      string `json:"tier"`
+	User      string `json:"user,omitempty"`
+	Allowed   bool   `json:"allowed"`           // false: Refused says why
+	Refused   string `json:"refused,omitempty"` // e.g. production refuses an unsandboxed session
+	Conn      string `json:"conn,omitempty"`
+	State     string `json:"state,omitempty"` // connection state, "" when none
+	Wheel     string `json:"wheel,omitempty"`
 	// Reason is the human's deny reason, when State is denied.
 	Reason string `json:"reason,omitempty"`
 }

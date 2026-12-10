@@ -353,6 +353,12 @@ func (d *Daemon) handle(ctx context.Context, req protocol.Request) protocol.Resp
 			return protocol.Response{OK: false, Error: err.Error()}
 		}
 		return dataResponse(data)
+	case "closePrimaryShell":
+		data, err := d.handleClosePrimaryShell(ctx, req.Session)
+		if err != nil {
+			return protocol.Response{OK: false, Error: err.Error()}
+		}
+		return dataResponse(data)
 	case "closeExitedTemporary":
 		data, err := d.handleCloseExitedTemporary(ctx, req.Session)
 		if err != nil {
@@ -952,13 +958,14 @@ func (d *Daemon) sessionsData() protocol.SessionsData {
 	for _, s := range snap {
 		si := protocol.SessionInfo{
 			GoalID: s.GoalID, TaskID: s.TaskID, AttemptID: s.AttemptID,
-			ID:              s.ID,
-			Project:         s.Project,
-			Issue:           s.Issue,
-			Title:           s.DisplayTitle(),
-			Location:        s.Location,
-			AgentTabParent:  s.AgentTabParent,
-			CanOpenAgentTab: agentTabKind(s, cfg) != "",
+			ID:                 s.ID,
+			Project:            s.Project,
+			Issue:              s.Issue,
+			Title:              s.DisplayTitle(),
+			Location:           s.Location,
+			AgentTabParent:     s.AgentTabParent,
+			PrimaryShellClosed: s.PrimaryShellClosed,
+			CanOpenAgentTab:    agentTabKind(s, cfg) != "",
 
 			Branch:    s.Branch,
 			Agent:     agent.Parse(s.Agent).String(), // "" (legacy) reads as claude

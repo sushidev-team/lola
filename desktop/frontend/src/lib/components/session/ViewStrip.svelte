@@ -8,7 +8,7 @@
   import { ssh } from "$lib/ssh.svelte";
   import { OVERVIEW_PANEL, widgetTabLabel } from "$lib/sessionpanels";
   import { groupOf } from "$lib/docklayout";
-  import { terms } from "$lib/terms.svelte";
+  import { AGENT, terms } from "$lib/terms.svelte";
   import { reviewWorkspace } from "$lib/reviewworkspace.svelte";
   import { sshNeedsHuman } from "$lib/ssh";
   import { isAgentless, changesOffered } from "$lib/sessionview";
@@ -239,9 +239,7 @@
     <MenuItem disabled={ssh.startingAgentTabs.has(parent)} title="Start an agent in this checkout" onclick={() => run(newAgent)}>New agent conversation</MenuItem>
   {/if}
   <MenuItem trailing="⌘T" disabled={!session.worktree} title={session.worktree ? undefined : "This session has no folder"} onclick={() => run(() => terms.newShell(id, session.worktree))}>New shell</MenuItem>
-  {#if session.location !== "temporary"}
-    <MenuItem onclick={() => run(() => ssh.connectHost(id))}>Connect to host…</MenuItem>
-  {/if}
+  <MenuItem onclick={() => run(() => ssh.connectHost(id))}>{isAgentless(session) && !session.canOpenAgentTab ? "New SSH session…" : "Connect to host…"}</MenuItem>
   {#if session.devCommands?.length}
     <MenuItem onclick={() => run(() => store.dev(id, !session.devActive))}>{session.devActive ? "Stop dev commands" : "Dev commands"}</MenuItem>
   {/if}
@@ -261,6 +259,7 @@
             tabindex={on ? 0 : -1}
             class="{cellText} {on ? 'font-medium text-ink' : 'text-faint hover:text-ink'}"
             data-strip-cell={c.cell.key}
+            oncontextmenu={(e) => { if (c.cell.kind === "terminal") openTabMenu(c.owner, AGENT, e); }}
             onclick={() => pick(c)}
             onkeydown={(e) => cellKey(e, c)}
           >
@@ -268,7 +267,9 @@
             {#if c.owner === id && c.cell.kind === "conversation" && waitsElsewhere}<span class="text-orange" aria-label="A card is waiting"><Icon name="circle-alert" size={14} /></span>{/if}
             {@render underline(on)}
           </button>
-          {#if c.cell.kind === "conversation" && c.owner !== parent}
+          {#if c.cell.kind === "terminal"}
+            <Button variant="bare" size="xs" icon class="h-4! w-4! opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" title="Close shell" aria-label="Close original shell" onclick={() => ssh.askClosePrimaryShell(c.owner)}><Icon name="x" size={14} /></Button>
+          {:else if c.cell.kind === "conversation" && c.owner !== parent}
             <Button variant="bare" size="xs" icon class="h-4! w-4! opacity-0 group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Close ${c.label}`} onclick={() => ssh.closeConversation(c.owner)}><Icon name="x" size={14} /></Button>
           {/if}
         </div>
@@ -279,6 +280,7 @@
       <div class="flex shrink-0 items-stretch gap-3 font-mono text-sm" data-strip-machines>
         {#each hosts as c (c.key)}
           {@const on = activeKey === c.key}
+          <div class="group flex shrink-0 items-center gap-0.5">
           <button
             bind:this={refs[c.key]}
             type="button"
@@ -293,6 +295,11 @@
             {c.label}
             {@render underline(on)}
           </button>
+          {#if c.cell.kind === "host"}
+            {@const connection = c.cell.conn}
+            <Button variant="bare" size="xs" icon class="h-4! w-4! opacity-0 group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Close connection to ${c.cell.label}`} onclick={() => ssh.askClose(c.owner, connection)}><Icon name="x" size={14} /></Button>
+          {/if}
+          </div>
         {/each}
         {#each terminals as c, i (c.key)}
             {@const sh = c.cell.name}
@@ -400,16 +407,19 @@
     </form>
   {:else}
     <div bind:this={menuEl} class="fixed z-50 min-w-[10rem] rounded-lg border border-edge bg-panel p-1 shadow-xl" style="left:{tabMenu.x}px;top:{tabMenu.y}px" role="menu">
-      <div class="label truncate px-2 pt-1 pb-1.5 text-faint">{terms.labelFor(tabMenu.owner, tabMenu.tab)}</div>
+      <div class="label truncate px-2 pt-1 pb-1.5 text-faint">{tabMenu.tab === AGENT ? "Shell" : terms.labelFor(tabMenu.owner, tabMenu.tab)}</div>
+      {#if tabMenu.tab !== AGENT}
       <MenuItem icon="✎" onclick={() => tabMenu && startRename(tabMenu.owner, tabMenu.tab)}>Rename…</MenuItem>
       <div class="my-1 h-px bg-edge/60"></div>
+      {/if}
       <MenuItem
         variant="danger"
         icon="×"
         onclick={() => {
           const menu = tabMenu;
           tabMenu = null;
-          if (menu) terms.closeShell(menu.owner, menu.tab);
+          if (menu?.tab === AGENT) ssh.askClosePrimaryShell(menu.owner);
+          else if (menu) terms.closeShell(menu.owner, menu.tab);
         }}
       >
         {terms.isReviewTab(tabMenu.tab) ? "Close review" : "Close shell"}

@@ -81,6 +81,14 @@ command approval still applies.
   agent parks on the workspace-trust dialog. Its current guard skips anything
   outside `~/.lola/worktrees`, so `trustAgentDir` needs this one exception.
 
+**Connect from a checkout.** In an agent conversation, **Connect to host** attaches
+the new connection to that conversation. From its plain shell, Lola uses a live
+conversation sharing the checkout, or starts one when the human confirms the host.
+If the shell cannot host an agent, **New SSH session** opens the standalone flow.
+Shell-owned connections saved by earlier versions retain their terminal and history
+in **SSH activity**. The close button on a host tab ends that connection and keeps
+its history. Removing its record is a separate action in the host menu.
+
 ### 1.2 The production rule for a checkout-less session
 
 **Decision: it is made possible.** A direct session's agent can run in a container,
@@ -1187,3 +1195,20 @@ settings. The preview uses `ssh -G` locally and also works with the daemon stopp
 Choose **Custom connection…** to enter a hostname or IP address, optional port,
 remote user and key-file path. These are saved in Lola's `[[ssh_host]]` entry;
 Lola does not modify `~/.ssh/config`. Empty overrides retain SSH defaults.
+
+
+The **Label** appears in Lola. Under **Advanced settings**, **Host ID** defaults to
+the SSH alias and identifies the host in agent requests and CLI commands. Use
+**When to use** (`agent_note`) for a short description of what this host is useful
+for. Sessions with project access see it in the agent briefing and in
+`lola ssh hosts`.
+
+### Project access
+
+Under **Settings → SSH hosts → Project access**, choose **Selected projects and
+stacks** to limit a host. The `projects` field on `[[ssh_host]]` holds the
+owning project IDs, for example `projects = ["web", "payments-stack"]`. A stack
+and each of its members have separate identities. An omitted field grants
+workspace-wide access, including standalone SSH sessions. An explicit empty
+list grants no access. The daemon checks the session's recorded project and
+closes live connections whose access is revoked on reload.

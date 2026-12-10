@@ -74,7 +74,7 @@
       a("ssh", "server", "New SSH session…", "an agent and a terminal on a host", () => ssh.newSession()),
       ...(current && current.location !== "ssh" ? [a("ssh-connect", "server", "Connect this session to a host…", current.title || current.id.slice(0, 8), () => { nav.openSession(current.id); ssh.connectHost(current.id); })] : []),
       ...(current && current.location !== "ssh" && current.prNumber > 0 ? [a("coderabbit-poll", "git-pull-request", "Poll CodeRabbit reviews", current.issue || current.title || current.id, () => { void store.coderabbit(current.id); })] : []),
-      ...ssh.hosts.map((h) => a(`ssh:${h.name}`, "server", `SSH to ${h.label || h.name}`, h.tier, () => ssh.newSession(h.name))),
+      ...ssh.hosts.filter(h => !h.directRefused).map((h) => a(`ssh:${h.name}`, "server", `SSH to ${h.label || h.name}`, h.tier, () => ssh.newSession(h.name))),
       a("activity", "activity", "View all activity", "", () => nav.openOverlay("activity")),
       ...(hub.joined ? hub.needs : []).slice(0, 5).map((n) => a(`team-needs:${n.id}`, "users", `Team: ${n.title}`, `Needs you · ${n.why}`, () => { hub.focus(n.id); nav.goTeam(); })),
       a("team-sync", "refresh-cw", "Team: Sync now", "ask the team hub for news", () => { void syncTeam(); }),

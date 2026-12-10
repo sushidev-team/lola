@@ -4,7 +4,7 @@
   import ConnectSSHHost from "$lib/components/ssh/ConnectSSHHost.svelte";
   import { ssh } from "$lib/ssh.svelte";
   import { talk } from "$lib/talk.svelte";
-  import { changesOffered, conversationOffered } from "$lib/sessionview";
+  import { changesOffered, conversationOffered, isAgentless } from "$lib/sessionview";
   import RenameSession from "$lib/components/RenameSession.svelte";
   import CommandPalette from "$lib/components/CommandPalette.svelte";
   import ActivityFeed from "$lib/components/ActivityFeed.svelte";
@@ -167,7 +167,11 @@
     if (action === "previous") { ssh.nextWaiting(-1); return; }
     if (action === "close-tab") {
       if (nav.view === "cockpit" && nav.focusedTerm) {
-        if (sel?.agentTabParent && ssh.currentCell(sel) === "conversation") ssh.closeConversation(sel.id);
+        const cell = sel && ssh.currentCell(sel);
+        const host = sel?.ssh?.connections?.find(c => cell === `host:${c.id}`);
+        if (sel && host) ssh.askClose(sel.id, host);
+        else if (sel && isAgentless(sel) && cell === "terminal") ssh.askClosePrimaryShell(sel.id);
+        else if (sel?.agentTabParent && cell === "conversation") ssh.closeConversation(sel.id);
         else void terms.closeActiveTab(nav.focusedTerm);
       }
       return;

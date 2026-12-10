@@ -255,7 +255,7 @@ func (n *Native) sshPrompt(sp SSHOpenSpec) []byte {
 	} else {
 		fmt.Fprintf(&b, "## Before you start\n\nThe human has not asked for anything yet. Do not run commands on your own initiative. Post one narration saying you are ready (`%s ssh post narration \"Ready. What should I look at?\"`), then wait for them.\n", n.lolaCmd())
 	}
-	return n.withSSHBriefing(n.withTalkBriefing([]byte(b.String())))
+	return n.withSSHBriefing("", n.withTalkBriefing([]byte(b.String())))
 }
 
 func (n *Native) lolaCmd() string {
@@ -295,14 +295,23 @@ func (n *Native) withTalkBriefing(prompt []byte) []byte {
 // codex and opencode parity: every verb is an ordinary command with an exit code.
 // Added whenever a host is configured, and left out otherwise, so a machine not
 // using the feature reads nothing about it.
-func (n *Native) withSSHBriefing(prompt []byte) []byte {
+func (n *Native) withSSHBriefing(project string, prompt []byte) []byte {
 	if n.Cfg == nil || len(n.Cfg.SSHHosts) == 0 {
 		return prompt
 	}
 	bin := n.lolaCmd()
 	names := make([]string, 0, len(n.Cfg.SSHHosts))
+	var notes strings.Builder
 	for _, h := range n.Cfg.SSHHosts {
-		names = append(names, h.ID())
+		if h.AllowsProject(project) {
+			names = append(names, h.ID())
+			if h.AgentNote != "" {
+				fmt.Fprintf(&notes, "Host %s — usage note: %q\n", h.ID(), h.AgentNote)
+			}
+		}
+	}
+	if len(names) == 0 {
+		return prompt
 	}
 	slices.Sort(names)
 	var b strings.Builder
@@ -312,6 +321,7 @@ func (n *Native) withSSHBriefing(prompt []byte) []byte {
 	}
 	b.WriteString("\n## Remote hosts over ssh\n\n")
 	b.WriteString("You can debug on configured servers (" + strings.Join(names, ", ") + ") with nothing installed on them. You do not hold a key or a connection: lola does, and runs each command for you, recording it where the human can see it. Do not run ssh yourself and do not read keys.\n\n")
+	b.WriteString(notes.String())
 	b.WriteString("```sh\n")
 	b.WriteString(bin + " ssh hosts                                     # what you may use, and its state\n")
 	b.WriteString(bin + " ssh request prod-api --why \"checking the 502s\" --scope \"read logs, no changes\"   # waits for the human's go\n")

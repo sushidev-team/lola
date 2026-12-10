@@ -20,6 +20,7 @@
     label,
     tags,
     suggestions,
+    onlySuggestions = false,
     placeholder = "",
     error = "",
     onAdd,
@@ -28,6 +29,7 @@
     label: string;
     tags: Tag[];
     suggestions: Suggestion[];
+    onlySuggestions?: boolean;
     placeholder?: string;
     error?: string;
     /** Returns false when the text was refused (the field keeps it). */
@@ -43,7 +45,8 @@
 
   const shown = $derived.by(() => {
     const q = query.trim().toLowerCase();
-    return suggestions.filter((s) => !q || s.label.toLowerCase().includes(q) || s.value.toLowerCase().includes(q)).slice(0, 8);
+    const matches = suggestions.filter((s) => !q || s.label.toLowerCase().includes(q) || s.value.toLowerCase().includes(q));
+    return onlySuggestions ? matches : matches.slice(0, 8);
   });
 
   function add(text: string) {
@@ -77,7 +80,10 @@
       move(e.key === "Home" ? 0 : shown.length - 1);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      add(open && active >= 0 && shown[active] ? shown[active].value : query);
+      const choice = open ? shown[active] : undefined;
+      if (choice) add(choice.value);
+      else if (!onlySuggestions) add(query);
+      else if (open && query.trim() && shown.length) add(shown[0].value);
     } else if (e.key === "Escape") {
       if (open) {
         e.stopPropagation();
@@ -115,9 +121,10 @@
       autocomplete="off"
       {placeholder}
       bind:value={query}
-      oninput={() => { open = true; active = -1; }}
+      oninput={() => { open = true; active = onlySuggestions ? 0 : -1; }}
+      onclick={() => (open = true)}
       onfocus={() => (open = true)}
-      onblur={() => setTimeout(() => (open = false), 120)}
+      onblur={() => { open = false; active = -1; }}
       {onkeydown}
     />
   </div>
@@ -141,6 +148,9 @@
         </li>
       {/each}
     </ul>
+  {/if}
+  {#if onlySuggestions && open && !shown.length}
+    <p role="status" class="text-sm text-faint">{query ? "No matches" : "No more options"}</p>
   {/if}
   {#if error}<p role="alert" class="text-sm text-bad">{error}</p>{/if}
 </div>

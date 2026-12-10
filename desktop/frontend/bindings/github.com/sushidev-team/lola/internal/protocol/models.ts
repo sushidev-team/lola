@@ -2874,6 +2874,7 @@ export interface SSHHandbackPreviewData {
  * "what would starting an agent-assisted session here do".
  */
 export interface SSHHostInfo {
+    "projects"?: string[] | null;
     "name": string;
     "label"?: string;
     "alias": string;
@@ -3408,6 +3409,7 @@ export interface SessionApp {
  * ints so the TUI never needs scm/session imports or re-derivation.
  */
 export interface SessionInfo {
+    "primaryShellClosed"?: boolean;
     "agentTabParent"?: string;
     "canOpenAgentTab"?: boolean;
     "location"?: string;

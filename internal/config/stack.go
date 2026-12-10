@@ -179,9 +179,8 @@ func (c *Config) RemoveStack(stack string, keep []string) error {
 	out := c.Projects[:0]
 	for _, p := range c.Projects {
 		switch {
-		case p.Name == stack:
-			continue
-		case p.Stack == stack && !kept[p.Name]:
+		case p.Name == stack || p.Stack == stack && !kept[p.Name]:
+			c.UpdateSSHProject(p.Name, "")
 			continue
 		case p.Stack == stack:
 			p.Stack = ""

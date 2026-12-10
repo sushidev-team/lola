@@ -16,9 +16,12 @@ import (
 // zero meaning "the default", exactly as config.SSHHost holds them. It carries no
 // key contents: entries reference an SSH alias or hostname and optional key path.
 type SSHHostDTO struct {
+	Projects *[]string `json:"projects,omitempty"`
+
 	Name                     string `json:"name"`
 	Alias                    string `json:"alias"`
 	Label                    string `json:"label"`
+	AgentNote                string `json:"agentNote,omitempty"`
 	User                     string `json:"user"`
 	Port                     int    `json:"port"`
 	IdentityFile             string `json:"identityFile"`
@@ -62,11 +65,13 @@ type SSHHostPreviewDTO struct {
 
 func sshHostDTO(h config.SSHHost) SSHHostDTO {
 	return SSHHostDTO{
-		Name:  h.Name,
-		Alias: h.Alias,
-		Label: h.Label,
-		User:  h.User,
-		Port:  h.Port, IdentityFile: h.IdentityFile,
+		Projects:  h.Projects,
+		Name:      h.Name,
+		Alias:     h.Alias,
+		Label:     h.Label,
+		AgentNote: h.AgentNote,
+		User:      h.User,
+		Port:      h.Port, IdentityFile: h.IdentityFile,
 		Tier:                     h.Tier,
 		AllowUnsandboxed:         h.AllowUnsandboxed,
 		Sandbox:                  h.Sandbox,
@@ -87,11 +92,13 @@ func sshHostFromDTO(d SSHHostDTO) config.SSHHost {
 	// one. The field is hidden there, so a value left over from before the tier
 	// changed must not make the form unsaveable.
 	h := config.SSHHost{
-		Name:  strings.TrimSpace(d.Name),
-		Alias: strings.TrimSpace(d.Alias),
-		Label: strings.TrimSpace(d.Label),
-		User:  strings.TrimSpace(d.User),
-		Port:  d.Port, IdentityFile: strings.TrimSpace(d.IdentityFile),
+		Projects:  d.Projects,
+		Name:      strings.TrimSpace(d.Name),
+		Alias:     strings.TrimSpace(d.Alias),
+		Label:     strings.TrimSpace(d.Label),
+		AgentNote: strings.TrimSpace(d.AgentNote),
+		User:      strings.TrimSpace(d.User),
+		Port:      d.Port, IdentityFile: strings.TrimSpace(d.IdentityFile),
 		Tier:                     strings.TrimSpace(d.Tier),
 		AllowUnsandboxed:         d.AllowUnsandboxed,
 		Sandbox:                  strings.TrimSpace(d.Sandbox),
@@ -109,6 +116,19 @@ func sshHostFromDTO(d SSHHostDTO) config.SSHHost {
 		h.GrantMaxMinutes = 0
 	}
 	return h
+}
+
+// SSHProjectChoices reads the same config as the host editor, including when offline.
+func (s *ConfigService) SSHProjectChoices() (map[string]string, error) {
+	cfg, _, err := loadConfig()
+	if err != nil {
+		return nil, err
+	}
+	choices := make(map[string]string, len(cfg.Projects))
+	for _, p := range cfg.Projects {
+		choices[p.Name] = p.DisplayName()
+	}
+	return choices, nil
 }
 
 // SSHHostForms lists the catalog exactly as written, in file order. It reads the
@@ -190,6 +210,7 @@ func (s *ConfigService) SaveSSHHost(original string, d SSHHostDTO) error {
 	if original != "" {
 		for i := range cfg.SSHHosts {
 			if cfg.SSHHosts[i].ID() == original {
+				h.TerminalCapture = cfg.SSHHosts[i].TerminalCapture // file-only setting
 				cfg.SSHHosts[i] = h
 				return saveConfig(cfg, path)
 			}

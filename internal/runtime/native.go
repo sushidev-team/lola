@@ -476,7 +476,7 @@ func (n *Native) SpawnWith(ctx context.Context, p config.Project, issue linear.I
 	if bestOf {
 		brief = withBestOfBriefing(brief, o.Attempt, o.Of)
 	}
-	prompt := n.withReportBriefing(n.withKnowledge(p.Name, id, withContextBriefing(brief, ctxDir)))
+	prompt := n.withReportBriefing(p.Name, n.withKnowledge(p.Name, id, withContextBriefing(brief, ctxDir)))
 	if p.RequirePlan {
 		prompt = n.withPlanBriefing(prompt)
 	}
@@ -775,7 +775,7 @@ func (n *Native) finishAgentLaunch(ctx context.Context, p config.Project, id, di
 	}
 	n.pruneCheckpoints(ctx, dir, id) // a fresh session starts with no history
 	ctxDir := n.setupContext(dir, p.Name, ctxKey)
-	if err := os.WriteFile(filepath.Join(dir, lolaDir, "prompt.md"), n.withReportBriefing(n.withKnowledge(p.Name, id, withContextBriefing([]byte(prompt), ctxDir))), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, lolaDir, "prompt.md"), n.withReportBriefing(p.Name, n.withKnowledge(p.Name, id, withContextBriefing([]byte(prompt), ctxDir))), 0o600); err != nil {
 		return nil, rb("write prompt.md", err)
 	}
 	if err := n.writeAgentArtifacts(dir, kind, ctxDir); err != nil {
@@ -1250,7 +1250,7 @@ func promptMD(p config.Project, issue linear.Issue, branch string) []byte {
 //
 // Kept short on purpose: it is read on every launch, and the cadence advice is
 // what keeps the agent from spending a tool call per keystroke on it.
-func (n *Native) withReportBriefing(prompt []byte) []byte {
+func (n *Native) withReportBriefing(project string, prompt []byte) []byte {
 	bin := "lola"
 	if lb := n.lolaBin(); lb != "" && lb != "lola" {
 		bin = shQuote(lb)
@@ -1282,7 +1282,7 @@ func (n *Native) withReportBriefing(prompt []byte) []byte {
 	// behind a `check … pass`; saying so up front is what makes an honest agent
 	// run the suite in a shape whose exit status is its own.
 	b.WriteString("\nA `check … pass` is compared with the commands you actually ran: report one only after running that check, and run it unpiped (`go test ./...`, not `go test ./... | tail`) so its exit status is visible. A claim with no matching run is flagged to the humans.\n")
-	return n.withSSHBriefing(n.withTalkBriefing([]byte(b.String())))
+	return n.withSSHBriefing(project, n.withTalkBriefing([]byte(b.String())))
 }
 
 // withPlanBriefing appends the plan-approval section for a project with

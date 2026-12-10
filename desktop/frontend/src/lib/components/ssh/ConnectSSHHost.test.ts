@@ -62,6 +62,42 @@ describe("ConnectSSHHost", () => {
     await waitFor(() => expect(nav.overlay).toBe(null));
   });
 
+  it("starts one checkout conversation on submit and retries the connection there", async () => {
+    svc.Hosts.mockResolvedValue({hosts:[{...dev, projects:["web"]}, {...prod, projects:["other"]}]});
+    seed({status:"shell", project:"web", canOpenAgentTab:true});
+    const open = vi.spyOn(store,"openManual").mockResolvedValue({sessionId:"child"} as never);
+    svc.Connect.mockRejectedValueOnce(new Error("tmux unavailable"));
+    render(ConnectSSHHost);
+    expect(open).not.toHaveBeenCalled();
+    await fireEvent.click(await screen.findByRole("button", {name:"Start agent and connect to dev"}));
+    expect(await screen.findByRole("alert")).toHaveTextContent("tmux unavailable");
+    expect(screen.queryByRole("radio", {name:/prod/})).toBeNull();
+    await fireEvent.click(screen.getByRole("button", {name:"Connect to dev"}));
+    await waitFor(() => expect(nav.focusedTerm).toBe("child"));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(svc.Connect.mock.calls).toEqual([[{session:"child",host:"dev"}],[{session:"child",host:"dev"}]]);
+  });
+
+  it("targets the checkout's running conversation when connecting from its shell", async () => {
+    const {ssh} = await import("$lib/ssh.svelte");
+    seed({status:"shell",project:"web",canOpenAgentTab:true});
+    store.sessions = [...store.sessions,{id:"child",agentTabParent:"s1",project:"web",agentState:"idle"} as never];
+    ssh.connectHost("s1");
+    expect(nav.overlayProject).toBe("child");
+    svc.Hosts.mockResolvedValue({hosts:[dev]});
+    render(ConnectSSHHost);
+    await fireEvent.click(await screen.findByRole("button",{name:"Connect to dev"}));
+    await waitFor(() => expect(svc.Connect).toHaveBeenCalledWith({session:"child",host:"dev"}));
+  });
+
+  it("uses the standalone agent launcher for a temporary shell", async () => {
+    const {ssh} = await import("$lib/ssh.svelte");
+    seed({status:"shell",location:"temporary"});
+    ssh.connectHost("s1");
+    expect(nav.overlay).toBe("sshsession");
+    expect(svc.Connect).not.toHaveBeenCalled();
+  });
+
   it("asks only one short thing of an unsandboxed session, and nothing of a sandboxed one", async () => {
     svc.Hosts.mockResolvedValue({ hosts: [dev] });
     seed({});

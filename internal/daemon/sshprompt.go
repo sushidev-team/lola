@@ -331,6 +331,9 @@ func (d *Daemon) handleSSHPromptAnswer(ctx context.Context, a protocol.SSHPrompt
 	if !ok {
 		return protocol.SSHPromptAnswerData{}, sshPromptGone
 	}
+	if _, err := d.sshHostForConn(c); err != nil {
+		return protocol.SSHPromptAnswerData{}, err
+	}
 	pr, ok := d.sshTmuxClient().(sshPrompter)
 	if !ok || c.Tab == "" {
 		return protocol.SSHPromptAnswerData{}, sshPromptGone

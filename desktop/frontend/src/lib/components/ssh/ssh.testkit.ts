@@ -47,6 +47,7 @@ vi.mock("@bindings/desktop", () => ({
   ConfigService: {
     SSHConfigAliases: vi.fn().mockResolvedValue([]),
     ResolveSSHHost: vi.fn().mockResolvedValue({ hostname: "web-1", user: "deploy", port: "22" }),
+    SSHProjectChoices: vi.fn().mockResolvedValue({web:"Web", suite:"Full stack"}),
     SSHHostForms: vi.fn().mockResolvedValue([]),
     SSHHostPreview: vi.fn().mockResolvedValue({ directLine: "" }),
     SaveSSHHost: vi.fn().mockResolvedValue(undefined),

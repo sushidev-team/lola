@@ -585,6 +585,10 @@ func (d *Daemon) sshResumeConns(store *sshstore.Store) {
 // mid-authentication stays that way, because a human may be typing an MFA code into
 // a tab that outlived the daemon.
 func (d *Daemon) sshResumeConn(store *sshstore.Store, c sshstore.Conn) {
+	if _, err := d.sshHostForConn(c); err != nil {
+		d.sshCloseConn(d.ssh.ctx, store, c.ID, err.Error())
+		return
+	}
 	if c.Sock != "" {
 		err := d.ssh.client.Check(d.ssh.ctx, sshTarget(c))
 		switch {
@@ -628,8 +632,9 @@ func (d *Daemon) sshSweep(ctx context.Context) {
 		var expired bool
 		var closeIDs []string
 		var closeWhy = map[string]string{}
+		store.View(func(st *sshstore.State) { session = st.Session })
+		owner, known := d.sessions.Get(session)
 		store.View(func(st *sshstore.State) {
-			session = st.Session
 			for _, it := range st.Items {
 				if it.Kind == protocol.SSHItemBlock && it.Block.Status == protocol.SSHBlockPendingApproval &&
 					!it.Block.ApprovalExpiresAt.IsZero() && now.After(it.Block.ApprovalExpiresAt) {
@@ -643,22 +648,21 @@ func (d *Daemon) sshSweep(ctx context.Context) {
 				if c.Terminal() {
 					continue
 				}
-				if cfg.SSHHostByName(c.Host) == nil {
-					closeIDs = append(closeIDs, c.ID)
-					closeWhy[c.ID] = "This host was removed from the config."
+				var why string
+				switch h := cfg.SSHHostByName(c.Host); {
+				case h == nil:
+					why = "This host was removed from the config."
+				case !known:
+					why = "Its session is gone."
+				case !h.AllowsProject(owner.Project):
+					why = "This session no longer has access to this host."
+				default:
+					continue
 				}
+				closeIDs = append(closeIDs, c.ID)
+				closeWhy[c.ID] = why
 			}
 		})
-		if _, ok := d.sessions.Get(session); !ok {
-			store.View(func(st *sshstore.State) {
-				for _, c := range st.LiveConns() {
-					if closeWhy[c.ID] == "" {
-						closeIDs = append(closeIDs, c.ID)
-						closeWhy[c.ID] = "Its session is gone."
-					}
-				}
-			})
-		}
 		if expired {
 			d.sshExpire(store, now)
 		}

@@ -23,7 +23,7 @@ type Shape = Partial<SessionInfo>;
 
 /** No agent runs here: a temporary folder, or a shell in a project. */
 export function isAgentless(s: Shape): boolean {
-  return s.location === "temporary" || s.status === "shell" || s.agentState === "shell";
+  return !!s.primaryShellClosed || s.location === "temporary" || s.status === "shell" || s.agentState === "shell";
 }
 
 /**
@@ -43,7 +43,9 @@ export function hasConnections(s: Shape): boolean {
 }
 
 export function conversationOffered(s: Shape, forAll: boolean = CONVERSATION_FOR_ALL): boolean {
-  if (isAgentless(s)) return false;
+  // Older daemons allowed shells to own SSH connections. Keep their history,
+  // authentication prompts and terminal controls reachable until removed.
+  if (isAgentless(s)) return !!s.ssh?.connections?.some(c => c.state !== "denied");
   return s.location === "ssh" || hasConnections(s) || forAll;
 }
 
@@ -113,7 +115,7 @@ export type StripCell =
 export function stripCells(s: Shape, shells: string[], forAll: boolean = CONVERSATION_FOR_ALL): { views: StripCell[]; machines: StripCell[] } {
   const views: StripCell[] = [];
   if (conversationOffered(s, forAll)) views.push({ key: "conversation", kind: "conversation" });
-  views.push({ key: "terminal", kind: "terminal" });
+  if (!s.primaryShellClosed) views.push({ key: "terminal", kind: "terminal" });
   const machines: StripCell[] = [];
   for (const t of sshTabs(s.ssh?.connections)) {
     if (!isEnded(t.conn)) machines.push({ key: `host:${t.conn.id}`, kind: "host", conn: t.conn, label: t.label });
@@ -127,7 +129,7 @@ export function stripCells(s: Shape, shells: string[], forAll: boolean = CONVERS
 }
 
 export function stripShown(s: Shape, machines: number): boolean {
-  return !isAgentless(s) || !!s.canOpenAgentTab || machines > 0;
+  return !s.primaryShellClosed || conversationOffered(s) || !!s.canOpenAgentTab || machines > 0;
 }
 
 // --- the state vocabulary ------------------------------------------------------

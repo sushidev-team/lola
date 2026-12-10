@@ -91,7 +91,7 @@ describe("stripCells", () => {
   it("gives a goal and a direct session no Changes, and hides an agentless strip with one terminal", () => {
     expect(stripCells({ ...claude, worktree: "/w", goalId: "g" }, []).views.map((c) => c.key)).toEqual(["conversation", "terminal"]);
     expect(stripCells({ location: "ssh", worktree: "/w" }, []).views.map((c) => c.key)).toEqual(["conversation", "terminal"]);
-    expect(stripShown({ status: "shell" }, 0)).toBe(false);
+    expect(stripShown({ status: "shell" }, 0)).toBe(true);
     expect(stripShown({ status: "shell" }, 1)).toBe(true);
   });
 });

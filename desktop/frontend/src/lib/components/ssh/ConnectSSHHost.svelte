@@ -5,6 +5,7 @@
   // choose, so this goes straight to host settings.
   import { onMount, tick } from "svelte";
   import { SSHService } from "@bindings/desktop";
+  import { isAgentless } from "$lib/sessionview";
   import { overlayClose } from "$lib/overlayClose";
   import { nav } from "$lib/nav.svelte";
   import { store } from "$lib/store.svelte";
@@ -19,7 +20,9 @@
   import SSHTierTag from "./SSHTierTag.svelte";
 
   const sessionId = nav.overlayProject;
-  const session = $derived(store.sessionById(sessionId));
+  let agentSessionId = $state("");
+  const session = $derived(store.sessionById(agentSessionId) ?? store.sessionById(sessionId));
+  const needsAgent = $derived(!agentSessionId && !!session && isAgentless(session));
   const rows = $derived(connectRows(ssh.hosts, session));
   const agent = $derived(agentName(session?.agent));
 
@@ -46,7 +49,7 @@
   // what turns "predates" into a host list, or into no hosts at all.
   $effect(() => {
     if (!ready || ssh.hostsError || host) return;
-    if (rows.length === 0) {
+    if (ssh.hosts.length === 0) {
       nav.openOverlay("settings", "", "sshhosts");
       return;
     }
@@ -54,22 +57,30 @@
     if (host) void tick().then(() => document.getElementById(`ssh-connect-${host}`)?.focus());
   });
 
-  function land(conn: string) {
+  function land(owner: string, conn: string) {
     nav.closeOverlay();
-    ssh.open(sessionId, { conn });
-    void ssh.view(sessionId).fetch();
+    ssh.open(owner, { conn });
+    void ssh.view(owner).fetch();
   }
 
   async function connect() {
-    if (!picked || picked.refused || busy) return;
+    if (!picked || picked.refused || busy || !ready || ssh.hostsError) return;
+    const selectedHost = picked.host.name;
     busy = true;
     error = "";
     try {
-      const r = await SSHService.Connect({ session: sessionId, host });
+      if (!session && !agentSessionId) throw new Error("This session has ended.");
+      if (needsAgent && session) {
+        const owner = await ssh.startAgentTab(session);
+        if (!owner) throw new Error("The agent conversation did not start.");
+        agentSessionId = owner;
+      }
+      const owner = agentSessionId || sessionId;
+      const r = await SSHService.Connect({ session: owner, host: selectedHost });
       await store.refresh();
       busy = false;
       await tick();
-      land(r.conn.id);
+      land(owner, r.conn.id);
     } catch (err) {
       busy = false;
       error = String(err);
@@ -108,7 +119,7 @@
               id="ssh-connect-{r.host.name}"
               role="radio"
               aria-checked={host === r.host.name}
-              disabled={!!r.refused}
+              disabled={busy || !!r.refused}
               tabindex={host === r.host.name ? 0 : -1}
               class="grid grid-cols-[14px_auto_minmax(0,1fr)_auto] items-center gap-2 rounded-md border px-2 py-1.5 text-left transition-colors disabled:cursor-not-allowed {host === r.host.name
                 ? 'border-accent bg-sel/40'
@@ -130,6 +141,13 @@
         </div>
       </div>
 
+      {#if ready && !rows.length && ssh.hosts.length}
+        <p class="text-sm text-faint">No SSH hosts are available to this session.</p>
+        <Button size="sm" onclick={() => nav.openOverlay("settings", "", "sshhosts")}>Open SSH host settings</Button>
+      {/if}
+      {#if needsAgent}
+        <p class="text-sm text-ink">Connecting starts an agent conversation in this checkout.</p>
+      {/if}
       {#if picked && !picked.live && !picked.refused && !session?.sandbox}
         <p class="text-sm text-warn" title={SSH_UNSANDBOXED_NOTE} data-unsandboxed>{agent} runs unsandboxed on this Mac.</p>
       {/if}
@@ -138,7 +156,7 @@
 
       <div class="dialog-actions">
         <Button class="cancel" size="md" onclick={close} disabled={busy}>Cancel</Button>
-        <Button variant="primary" size="md" type="submit" loading={busy} disabled={busy || !picked || !!picked.refused}>Connect to {picked?.name ?? "host"}</Button>
+        <Button variant="primary" size="md" type="submit" loading={busy} disabled={!ready || busy || !picked || !!picked.refused}>{needsAgent ? "Start agent and connect to" : "Connect to"} {picked?.name ?? "host"}</Button>
       </div>
     </form>
   {/if}

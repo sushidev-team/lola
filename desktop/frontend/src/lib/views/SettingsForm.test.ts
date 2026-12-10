@@ -70,6 +70,7 @@ const {
   GetSettings,
   PickFolder,
   SaveSettings,
+  SaveSSHHost,
   PrioritySortKeys,
   RemoteBinds,
   ReviewKinds,
@@ -95,6 +96,7 @@ const {
   GetSettings: vi.fn(),
   PickFolder: vi.fn(),
   SaveSettings: vi.fn(),
+  SaveSSHHost: vi.fn(),
   PrioritySortKeys: vi.fn(),
   RemoteBinds: vi.fn(),
   ReviewKinds: vi.fn(),
@@ -121,6 +123,12 @@ const {
 vi.mock("@bindings/desktop", () => ({
   ConfigService: {
     GetSettings: () => GetSettings(),
+    SSHHostForms: async () => [{ alias: "web", name: "ops", label: "Web host" }],
+    SSHProjectChoices: async () => ({}),
+    SSHHostPreview: async () => ({}),
+    SSHConfigAliases: async () => ["web"],
+    ResolveSSHHost: async () => ({}),
+    SaveSSHHost,
     PickFolder: (start: string) => PickFolder(start),
     SaveSettings: (dto: unknown) => SaveSettings(dto),
     PrioritySortKeys: () => PrioritySortKeys(),
@@ -144,6 +152,7 @@ vi.mock("@bindings/desktop", () => ({
     TeamLimits: () => TeamLimits(),
     SaveTeamLimits: (d: unknown) => SaveTeamLimits(d),
   },
+  SSHService: { Hosts: async () => ({ hosts: [] }) },
   HubService: {
     Status: () => HubStatus(),
     DefaultDeviceName: () => Promise.resolve("studio-mac"),
@@ -166,7 +175,7 @@ vi.mock("@bindings/desktop", () => ({
     Teams: vi.fn(),
   },
 }));
-vi.mock("$lib/store.svelte", () => ({ store: { setFlash, reload } }));
+vi.mock("$lib/store.svelte", () => ({ store: { setFlash, reload, refresh: vi.fn() } }));
 vi.mock("$lib/nav.svelte", () => ({ nav: { closeOverlay, overlayTab: "" } }));
 
 import SettingsForm from "./SettingsForm.svelte";
@@ -306,6 +315,23 @@ describe("SettingsForm", () => {
     // the next test. Reset it to the persisted-default state the app boots in.
     appearance.preview({ theme: DEFAULT_THEME_ID, followSystem: false, lightTheme: "github-light", darkTheme: DEFAULT_THEME_ID });
     appearance.paint();
+  });
+
+  it("saves the SSH host draft from the footer across tabs and keeps it editable on failure", async () => {
+    SaveSSHHost.mockReset().mockRejectedValueOnce(new Error("Could not save this host")).mockResolvedValue(undefined);
+    render(SettingsForm);
+    await fireEvent.click(await screen.findByRole("tab", { name: "SSH hosts" }));
+    await fireEvent.click(await screen.findByRole("button", { name: /Web host/ }));
+    await fireEvent.input(screen.getByLabelText("When to use"), { target: { value: "Inspect web logs" } });
+    await fireEvent.click(screen.getByRole("tab", { name: "General" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not save this host");
+    expect(screen.getByLabelText("When to use")).toHaveValue("Inspect web logs");
+    expect(closeOverlay).not.toHaveBeenCalled();
+    await fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(closeOverlay).toHaveBeenCalled());
+    expect(SaveSSHHost).toHaveBeenLastCalledWith("ops", expect.objectContaining({ name: "ops", agentNote: "Inspect web logs" }));
+    expect(SaveSettings).toHaveBeenCalledTimes(1);
   });
 
   it("shows the team's concurrency ceiling as a hint and keeps the cap editable", async () => {

@@ -522,6 +522,7 @@ func (m *rootModel) removeProject(name string) tea.Cmd {
 	}
 
 	// Removing the project removes its polling config too (they're one struct now).
+	m.cfg.UpdateSSHProject(name, "")
 	m.cfg.Projects = append(m.cfg.Projects[:idx], m.cfg.Projects[idx+1:]...)
 
 	if err := m.cfg.Save(m.cfgPath); err != nil {

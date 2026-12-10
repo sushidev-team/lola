@@ -98,9 +98,11 @@
       <p class="copy text-ink">This daemon predates SSH sessions. Restart it to use them.</p>
       <Button variant="secondary" size="sm" onclick={() => ssh.restartDaemon()}>Restart daemon</Button>
     </div>
+  {:else if ssh.hostsError}
+    <p class="copy py-2 text-bad" role="alert">Could not read your hosts: {ssh.hostsError}</p>
   {:else if ssh.hostsLoaded && rows.length === 0}
     <div class="grid justify-items-start gap-2 py-2">
-      <p class="copy"><span class="font-medium text-ink">No hosts yet.</span> <span class="text-ink-2">Add one in Settings, using an alias from your ssh config. Lola holds no address and no key.</span></p>
+      <p class="copy"><span class="font-medium text-ink">No hosts yet.</span> <span class="text-ink-2">Add an SSH alias or a custom connection in Settings.</span></p>
       <Button variant="secondary" size="sm" onclick={() => nav.openOverlay("settings", "", "sshhosts")}>Open SSH host settings</Button>
     </div>
   {:else}

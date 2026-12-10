@@ -72,7 +72,7 @@ func buildCommandTiers() map[string]string {
 		// Asked from the Mac's branch graph, which a phone does not have.
 		"askMerge", "removeEndedWorktree", "worktreeCleanup", "removeCleanupWorktree",
 		// Asked from the Mac's session menu; it can restart a sandboxed agent.
-		"addApps",
+		"addApps", "closePrimaryShell",
 		// Transport-internal, and the host browser.
 		protocol.CmdRemotePair, "openURL",
 		// Planning, goals, profiles, knowledge, comparison: not a phone's work.

@@ -47,6 +47,11 @@ func (d *Daemon) sshDispatch(store *sshstore.Store, connID string) {
 	d.ssh.mu.Lock()
 	stopping := d.ssh.stopped
 	d.ssh.mu.Unlock()
+	conn, found := sshConnCopy(store, connID)
+	if !found {
+		return
+	}
+	_, hostErr := d.sshHostForConn(conn)
 	err := store.Update(func(st *sshstore.State) error {
 		c := st.Conn(connID)
 		if c == nil {
@@ -65,6 +70,11 @@ func (d *Daemon) sshDispatch(store *sshstore.Store, connID string) {
 			b := it.Block
 			if stopping {
 				sshRefuseBlock(st, it, protocol.SSHRefuseNotConnected, sshNotRunStop, now)
+				refused = append(refused, b.ID)
+				continue
+			}
+			if hostErr != nil {
+				sshRefuseBlock(st, it, protocol.SSHRefuseUnknownHost, hostErr.Error(), now)
 				refused = append(refused, b.ID)
 				continue
 			}

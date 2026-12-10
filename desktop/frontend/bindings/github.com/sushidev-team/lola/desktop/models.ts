@@ -727,9 +727,11 @@ export interface ReviewProviderDTO {
  * key contents: entries reference an SSH alias or hostname and optional key path.
  */
 export interface SSHHostDTO {
+    "projects"?: string[] | null;
     "name": string;
     "alias": string;
     "label": string;
+    "agentNote"?: string;
     "user": string;
     "port": number;
     "identityFile": string;

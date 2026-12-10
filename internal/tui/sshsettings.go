@@ -47,14 +47,25 @@ func (f *settingsForm) sshFields(serial int, h config.SSHHost) []setField {
 	num := func(key, label string, v int, help string) setField {
 		return setField{key: key, label: label, kind: sfInt, text: itoaOrBlank(v), help: help}
 	}
+	var projects []string
+	if h.Projects != nil {
+		projects = slices.Clone(*h.Projects)
+	}
+	var choices []setPickOpt
+	for _, p := range f.cfg.Projects {
+		choices = append(choices, setPickOpt{p.Name, p.DisplayName()})
+	}
 	fields := []setField{
 		{key: "alias", label: "SSH alias", kind: sfText, text: h.Alias, subsection: title, help: "An SSH config alias, hostname or IP address."},
 		{key: "means", label: "What it means", kind: sfAction, help: "enter reads it from your ssh config. Nothing connects."},
 		{key: "label", label: "Label", kind: sfText, text: h.Label, help: "Shown in Lola. Defaults to the name."},
-		{key: "name", label: "Name", kind: sfText, text: h.Name, help: "Agents and the CLI use this. Letters, digits, dots, dashes."},
+		{key: "agent_note", label: "When to use", kind: sfText, text: h.AgentNote, help: "Shown to agents that can access this host."},
+		{key: "name", label: "Host ID", kind: sfText, text: h.Name, help: "Agents and the CLI use this. Letters, digits, dots, dashes."},
 		{key: "user", label: "Remote user", kind: sfText, text: h.User, help: "A restricted user is the real limit on what a command can do. Lola does not filter commands."},
 		num("port", "Port", h.Port, "Blank uses SSH settings (normally 22)."),
 		{key: "identity_file", label: "Identity file", kind: sfText, text: h.IdentityFile, help: "Optional absolute or ~/ key-file path. Contents stay with SSH."},
+		{key: "restricted", label: "Limit to selected projects", kind: sfBool, b: h.Projects != nil, help: "Restrict this host to the selected projects and stacks. Standalone SSH sessions cannot use it."},
+		{key: "projects", label: "Selected projects", kind: sfList, choices: choices, lines: projects, help: "Applies when project access is limited. An empty selection grants no access."},
 		{key: "tier", label: "Tier", kind: sfEnum, text: h.EffectiveTier(), options: config.SSHTiers},
 		{key: "sandbox", label: "Direct session agent", kind: sfEnum, text: h.Sandbox, options: []string{"", config.SandboxDocker, config.SandboxNone}},
 		{key: "allow_unsandboxed", label: "Allow unsandboxed", kind: sfBool, b: h.AllowUnsandboxed, help: "Production only. Lets an agent that runs as you work here. It could read your keys or talk to Lola directly, so the approval gate would stop accidents and well-behaved agents, not a determined one. Leave off unless you accept that for this host."},
@@ -267,9 +278,15 @@ func (f *settingsForm) sshHostFromFields(serial int) config.SSHHost {
 		v, _ := strconv.Atoi(text(field))
 		return v
 	}
+	var projects *[]string
+	if f.field(sshHostKey(serial, "restricted")).b {
+		selected := append([]string{}, f.field(sshHostKey(serial, "projects")).lines...)
+		projects = &selected
+	}
 	return config.SSHHost{
-		Port: n("port"), IdentityFile: text("identity_file"),
-		Alias: text("alias"), Label: text("label"), Name: text("name"), User: text("user"),
+		Projects: projects,
+		Port:     n("port"), IdentityFile: text("identity_file"),
+		Alias: text("alias"), AgentNote: text("agent_note"), Label: text("label"), Name: text("name"), User: text("user"),
 		Tier: text("tier"), Sandbox: text("sandbox"), Agent: text("agent"), DefaultCwd: text("default_cwd"),
 		AllowUnsandboxed:         f.field(sshHostKey(serial, "allow_unsandboxed")).b,
 		GrantMaxMinutes:          n("grant_max"),
@@ -293,7 +310,7 @@ func (f *settingsForm) buildSSHHosts() ([]config.SSHHost, error) {
 			}
 		}
 		h := f.sshHostFromFields(serial)
-		if h.Alias == "" && h.Label == "" && h.Name == "" && h.User == "" && h.Port == 0 && h.IdentityFile == "" {
+		if h.Alias == "" && h.Label == "" && h.AgentNote == "" && h.Name == "" && h.User == "" && h.Port == 0 && h.IdentityFile == "" {
 			continue
 		}
 		hosts = append(hosts, h)

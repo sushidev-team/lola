@@ -1062,6 +1062,10 @@ on_sent_set_label = "label_sent0000-1111-2222-3333-444455556666"
 # # name: the id agents and the CLI use (default: alias). label: free display text.
 # name = "prod-web"
 # label = "Production web 1"
+# agent_note = "Check the web service logs here when investigating checkout errors."
+# # Optional owning project and stack IDs. Omit for workspace-wide access.
+# # An empty list grants no access. Scoped hosts require a project conversation.
+# projects = ["web", "payments-stack"]
 # # user: an optional restricted remote user (default: whatever ssh config says).
 # user = "lola-ro"
 # # tier: production | staging | dev. Empty or unknown reads as production.

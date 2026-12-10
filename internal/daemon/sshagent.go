@@ -28,6 +28,9 @@ func (d *Daemon) sshAgentSession(id string) (session.Session, error) {
 	if !ok {
 		return session.Session{}, fmt.Errorf("unknown session %s", id)
 	}
+	if s.IsAgentless() {
+		return session.Session{}, errors.New("this session has no agent conversation")
+	}
 	return s, nil
 }
 
@@ -46,14 +49,16 @@ func refusal(code, msg string) *protocol.SSHRefusal {
 	return &protocol.SSHRefusal{Code: code, Message: msg}
 }
 
-func sshUnknownHost(cfg *config.Config, name string) *protocol.SSHRefusal {
+func sshUnknownHost(cfg *config.Config, name, project string) *protocol.SSHRefusal {
 	names := make([]string, 0, len(cfg.SSHHosts))
 	for _, h := range cfg.SSHHosts {
-		names = append(names, h.ID())
+		if h.AllowsProject(project) {
+			names = append(names, h.ID())
+		}
 	}
 	slices.Sort(names)
 	if len(names) == 0 {
-		return refusal(protocol.SSHRefuseUnknownHost, "No hosts are configured. A human adds them as [[ssh_host]] in lola's config.")
+		return refusal(protocol.SSHRefuseUnknownHost, "No hosts are available to this session.")
 	}
 	return refusal(protocol.SSHRefuseUnknownHost, fmt.Sprintf("No host named %q. Configured hosts: %s.", sshClean(name, 64), strings.Join(names, ", ")))
 }
@@ -79,14 +84,17 @@ func (d *Daemon) handleSSHAgentHosts(id string, a protocol.SSHAgentHostsArgs) (p
 	d.sshNotePoll(s.ID)
 	out := protocol.SSHAgentHostsData{Hosts: []protocol.SSHAgentHost{}}
 	for _, h := range cfg.SSHHosts {
-		if a.Host != "" && a.Host != h.ID() {
+		if !h.AllowsProject(s.Project) || a.Host != "" && a.Host != h.ID() {
 			continue
 		}
 		row := protocol.SSHAgentHost{Name: h.ID(), Tier: h.EffectiveTier(), User: h.User, Allowed: true}
 		if err := cfg.SSHHostError(h); err != nil {
 			row.Allowed, row.Refused = false, "This host's configuration is invalid: "+err.Error()
-		} else if err := h.SSHAdmit(s.Sandbox != ""); err != nil {
-			row.Allowed, row.Refused = false, err.Error()
+		} else {
+			row.AgentNote = h.AgentNote
+			if err := h.SSHAdmit(s.Sandbox != ""); err != nil {
+				row.Allowed, row.Refused = false, err.Error()
+			}
 		}
 		if store != nil {
 			store.View(func(st *sshstore.State) {
@@ -126,9 +134,9 @@ func (d *Daemon) handleSSHAgentRequest(id string, a protocol.SSHAgentRequestArgs
 		return protocol.SSHAgentRequestData{Refusal: r, Inbox: d.sshInbox(s.ID)}, nil
 	}
 	cfg := d.sshConfig()
-	h := cfg.SSHHostByName(a.Host)
+	h := cfg.SSHHostForProject(a.Host, s.Project)
 	if h == nil {
-		return reply(sshUnknownHost(cfg, a.Host))
+		return reply(sshUnknownHost(cfg, a.Host, s.Project))
 	}
 	if err := cfg.SSHHostError(*h); err != nil {
 		return reply(refusal(protocol.SSHRefuseUnknownHost, "This host's configuration is invalid: "+err.Error()))
@@ -196,9 +204,9 @@ func (d *Daemon) handleSSHAgentRun(id string, a protocol.SSHAgentRunArgs) (proto
 	}
 	cfg := d.sshConfig()
 	// 1. The catalog.
-	h := cfg.SSHHostByName(a.Host)
+	h := cfg.SSHHostForProject(a.Host, s.Project)
 	if h == nil {
-		return reply(nil, sshUnknownHost(cfg, a.Host))
+		return reply(nil, sshUnknownHost(cfg, a.Host, s.Project))
 	}
 	if err := cfg.SSHHostError(*h); err != nil {
 		return reply(nil, refusal(protocol.SSHRefuseUnknownHost, "This host's configuration is invalid: "+err.Error()))
@@ -447,7 +455,7 @@ func (d *Daemon) handleSSHAgentPost(id string, a protocol.SSHAgentPostArgs) (pro
 		return protocol.SSHAgentPostData{}, err
 	}
 	cfg := d.sshConfig()
-	if p.Host != "" && cfg.SSHHostByName(p.Host) == nil {
+	if p.Host != "" && cfg.SSHHostForProject(p.Host, s.Project) == nil {
 		return protocol.SSHAgentPostData{}, fmt.Errorf("lola ssh post: no host named %q", p.Host)
 	}
 	store, err := d.sshStore(s.ID, true)

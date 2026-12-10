@@ -99,6 +99,13 @@ afterEach(() => {
 });
 
 describe("project workspace toolbar", () => {
+  it("routes Close Tab on the original shell to its confirmation", async () => {
+    await mount([plain(A, { status: "shell", agentState: "shell", location: "main" })]);
+    nav.openSession(A);
+    terms.select(A, AGENT);
+    chord("close-tab");
+    expect(confirm.request?.title).toBe("Close this shell?");
+  });
   it("opens the clicked notification's session on launch and while another session is open", async () => {
     takeNotification.mockResolvedValueOnce(B);
     await mount([plain(A), plain(B)]);

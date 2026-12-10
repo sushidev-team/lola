@@ -75,6 +75,15 @@ func runSSH(t *testing.T, f *fakeAgent, argv ...string) (code int, stdout, stder
 
 func exitPtr(n int) *int { return &n }
 
+func TestSSHHostsShowsAgentNoteAlongsideConnectionStatus(t *testing.T) {
+	hosts := protocol.SSHAgentHostsData{Hosts: []protocol.SSHAgentHost{{Name: "web", AgentNote: "Inspect checkout logs", Refused: "Needs a sandbox"}}}
+	f := &fakeAgent{replies: map[string][]any{protocol.CmdSSHAgentHosts: {hosts}}}
+	code, out, errOut := runSSH(t, f, "hosts")
+	if code != 0 || !strings.Contains(out, "Inspect checkout logs") || !strings.Contains(out, "Needs a sandbox") {
+		t.Fatalf("hosts: code %d, stdout %q, stderr %q", code, out, errOut)
+	}
+}
+
 func TestSSHRunStreamsAndExitsWithTheRemoteCode(t *testing.T) {
 	f := &fakeAgent{replies: map[string][]any{
 		protocol.CmdSSHAgentRun: {protocol.SSHAgentRunData{Block: &protocol.SSHBlock{ID: "b1", Status: protocol.SSHBlockPendingApproval}}},

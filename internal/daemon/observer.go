@@ -292,6 +292,25 @@ func (d *Daemon) observeNative(ctx context.Context) {
 					continue
 				}
 				alive = true // another terminal still belongs to this session
+			} else if !alive && s.PrimaryShellClosed {
+				// A managed checkout can also outlive its original shell.
+				if aliveByName == nil {
+					continue
+				}
+				alive = d.hasAgentTabs(s.ID)
+				for name := range aliveByName {
+					if d.paneBelongsTo(paneTarget(s), name) {
+						alive = true
+						break
+					}
+				}
+				if !alive {
+					keep, err := d.hasShellSSHHistory(s.ID)
+					if err != nil {
+						continue
+					}
+					alive = keep
+				}
 			}
 			if d.observeManualShell(s, alive) {
 				touched = true

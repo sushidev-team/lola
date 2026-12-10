@@ -107,6 +107,7 @@ func (d *Daemon) handleRevive(ctx context.Context, sessionID string) (protocol.R
 	if revived.IssueUUID != "" {
 		d.inflight.Add(revived.IssueUUID, revived.Issue)
 	}
+	revived.PrimaryShellClosed = false
 	d.sessions.Apply(revived.ID, func(cur *session.Session, exists bool) bool {
 		if !exists || cur.AgentState == state.AgentDead || cur.AgentState == "" {
 			*cur = revived
@@ -114,6 +115,7 @@ func (d *Daemon) handleRevive(ctx context.Context, sessionID string) (protocol.R
 		}
 		// A hook from the relaunched agent already moved the axis (it beat this
 		// write): keep the fresher axis, take only the relaunch bookkeeping.
+		cur.PrimaryShellClosed = false
 		cur.TmuxName = revived.TmuxName
 		cur.Sandbox = revived.Sandbox
 		return true

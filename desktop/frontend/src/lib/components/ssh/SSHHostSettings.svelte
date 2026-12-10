@@ -14,6 +14,7 @@
   import Button from "../Button.svelte";
   import Chevron from "../Chevron.svelte";
   import Checkbox from "../Checkbox.svelte";
+  import TagCombobox from "../TagCombobox.svelte";
   import Disclosure from "../Disclosure.svelte";
   import Select from "../Select.svelte";
   import PathInput from "../PathInput.svelte";
@@ -29,6 +30,7 @@
     name: "",
     alias: "",
     label: "",
+    agentNote: "",
     user: "",
     port: 0,
     identityFile: "",
@@ -53,12 +55,18 @@
   let resolveVersion = 0;
   let resolving = $state(false);
   let resolvedUser = $state("");
+  let projects = $state<Record<string, string | undefined>>({});
   let hosts = $state<SSHHostDTO[]>([]);
   let previews = $state<Record<string, SSHHostPreviewDTO>>({});
   let editing = $state<SSHHostDTO | null>(null);
   let original = $state("");
   let baseline = $state<SSHHostDTO | null>(null);
-  let nameTouched = $state(false);
+  const selectedIds = $derived(editing?.projects ?? []);
+  const projectTags = $derived(selectedIds.map(value => ({ value, label: projects[value] || value })));
+  const projectOptions = $derived(Object.entries(projects)
+    .filter(([id]) => !selectedIds.includes(id))
+    .map(([value, name]) => ({ value, label: name || value }))
+    .sort((a, b) => a.label.localeCompare(b.label)));
   let error = $state("");
   let saving = $state(false);
   let preview = $state<SSHHostPreviewDTO | null>(null);
@@ -74,7 +82,9 @@
 
   async function load() {
     try {
-      hosts = (await ConfigService.SSHHostForms()) ?? [];
+      const [catalog, choices] = await Promise.all([ConfigService.SSHHostForms(), ConfigService.SSHProjectChoices()]);
+      hosts = catalog ?? [];
+      projects = choices ?? {};
       const next: Record<string, SSHHostPreviewDTO> = {};
       for (const h of hosts) next[idOf(h)] = await ConfigService.SSHHostPreview(h);
       previews = next;
@@ -102,7 +112,6 @@
     resolveVersion++;
     baseline = $state.snapshot(editing) as SSHHostDTO;
     original = h ? idOf(h) : "";
-    nameTouched = !!h?.name;
     void refreshPreview();
     if (h) void resolve();
   }
@@ -160,8 +169,8 @@
     void refreshPreview();
   }
 
-  async function save() {
-    if (!editing || saving) return;
+  export async function saveHost() {
+    if (!editing || saving) return false;
     saving = true;
     error = "";
     try {
@@ -171,8 +180,10 @@
       await load();
       void ssh.loadHosts();
       void store.refresh();
+      return true;
     } catch (err) {
       error = String(err);
+      return false;
     } finally {
       saving = false;
     }
@@ -212,7 +223,6 @@
     resolveFailed = "";
     resolvedUser = "";
     resolving = false;
-    if (!nameTouched) editing.name = "";
   }
 
   function num(v: string): number {
@@ -263,8 +273,8 @@
             <span class="truncate text-ink">{h.label || idOf(h)}</span>
             <span class="truncate font-mono text-sm text-faint">{h.user ? `${h.user}@${h.alias}` : h.alias}</span>
           </span>
-          <span class="text-sm whitespace-nowrap text-faint">
-            {#if p?.directRefused}Direct: cannot start{:else if p?.directSandbox === "docker"}Direct: container{:else}Direct: this Mac{/if}
+          <span class="max-w-48 truncate text-sm text-faint">
+            {#if h.projects != null}{h.projects.length ? h.projects.map(id => projects[id] || id).join(", ") : "No project access"}{:else if p?.directRefused}Direct: cannot start{:else if p?.directSandbox === "docker"}Direct: container{:else}Direct: this Mac{/if}
           </span>
           <span class="text-faint"><Chevron /></span>
         </button>
@@ -333,14 +343,14 @@
         <span class="text-faint">Label</span>
         <span>
           <input class={inputCls} aria-label="Label" bind:value={editing.label} />
-          <span class={hintCls}>Shown in Lola. Defaults to the name.</span>
+          <span class={hintCls}>Shown in Lola. Defaults to the host ID.</span>
         </span>
       </label>
       <label class={rowCls}>
-        <span class="text-faint">Name</span>
+        <span class="text-faint">When to use</span>
         <span>
-          <input class="{inputCls} font-mono" aria-label="Name" placeholder={editing.alias} bind:value={editing.name} oninput={() => (nameTouched = true)} />
-          <span class={hintCls}>Agents and the CLI use this. Letters, digits, dots, dashes.</span>
+          <input class={inputCls} aria-label="When to use" maxlength="240" bind:value={editing.agentNote} placeholder="e.g. Check staging logs for checkout failures" />
+          <span class={hintCls}>Agents with access see this note when choosing a host.</span>
         </span>
       </label>
       <label class={rowCls}>
@@ -352,6 +362,30 @@
         </span>
       </label>
       <div class={rowCls}>
+        <span class="text-faint">Project access</span>
+        <div class="grid gap-2">
+          <Select aria-label="Project access" value={editing.projects == null ? "all" : "selected"} onchange={(e) => {
+            if (editing) editing.projects = e.currentTarget.value === "all" ? undefined : [];
+            void refreshPreview();
+          }}>
+            <option value="all">Workspace-wide</option>
+            <option value="selected">Selected projects and stacks</option>
+          </Select>
+          {#if editing.projects != null}
+            <TagCombobox label="Projects and stacks" placeholder="Find a project or stack…" tags={projectTags}
+              suggestions={projectOptions} onlySuggestions
+              onAdd={(id) => {
+                if (!editing?.projects || !projectOptions.some(option => option.value === id)) return false;
+                editing.projects = [...editing.projects, id];
+                return true;
+              }}
+              onRemove={(id) => { if (editing?.projects) editing.projects = editing.projects.filter(p => p !== id); }}
+            />
+            <span class={hintCls}>{editing.projects.length ? "Connect from a conversation in a selected project or stack." : "No project has access until you select one."}</span>
+          {/if}
+        </div>
+      </div>
+      <div class={rowCls}>
         <span class="text-faint">Tier</span>
         <span>
           <span class="flex items-center gap-0.5" role="radiogroup" aria-label="Tier">
@@ -362,6 +396,7 @@
           <span class={hintCls}>{tierHelp}</span>
         </span>
       </div>
+      {#if editing.projects == null}
       <label class={rowCls}>
         <span class="text-faint">Direct session agent runs</span>
         <span>
@@ -373,6 +408,7 @@
           {#if preview}<span class="mt-1 block text-sm {preview.directRefused ? 'text-warn' : 'text-faint'}">{preview.directRefused || preview.directLine}</span>{/if}
         </span>
       </label>
+      {/if}
       {#if tier === "production"}
         <div class={rowCls}>
           <span class="text-faint">Allow unsandboxed agents</span>
@@ -385,6 +421,7 @@
           </span>
         </div>
       {/if}
+      {#if editing.projects == null}
       <label class={rowCls}>
         <span class="text-faint">Agent</span>
         <Select aria-label="Agent" bind:value={editing.agent}>
@@ -394,6 +431,7 @@
           <option value="opencode">OpenCode</option>
         </Select>
       </label>
+      {/if}
       <label class={rowCls}>
         <span class="text-faint">Default directory</span>
         <span>
@@ -402,8 +440,15 @@
         </span>
       </label>
 
-      <Disclosure label="Limits">
+      <Disclosure label="Advanced settings">
         <div class="mt-3 grid gap-3">
+          <label class={rowCls}>
+            <span class="text-faint">Host ID</span>
+            <span>
+              <input class="{inputCls} font-mono" aria-label="Host ID" placeholder={editing.alias} bind:value={editing.name} />
+              <span class={hintCls}>Used in CLI commands. Leave blank to use the SSH alias, or set a unique ID for another profile on the same host.</span>
+            </span>
+          </label>
           {#if tier !== "production"}
             {@render limit("Longest grant", "The longest time a human may allow every command for.", "min", editing.grantMaxMinutes, preview?.grantMaxMinutes, (n) => { if (editing) editing.grantMaxMinutes = n; })}
           {/if}
@@ -422,7 +467,7 @@
         {#if original}<Button variant="danger" size="md" onclick={remove}>Remove host</Button>{/if}
         <span class="ml-auto flex gap-2">
           <Button size="md" onclick={() => { editing = null; baseline = null; error = ""; }}>Back</Button>
-          <Button variant="primary" size="md" loading={saving} disabled={saving || !editing.alias.trim()} onclick={save}>Save host</Button>
+          <Button variant="primary" size="md" loading={saving} disabled={saving || !editing.alias.trim()} onclick={saveHost}>Save host</Button>
         </span>
       </div>
     </div>

@@ -65,7 +65,12 @@
   // Attached only while on screen. Home and the project views are an opaque overlay on a mounted
   // cockpit, and a terminal left attached under one would defer every automated send.
   const onScreen = $derived(nav.view === "cockpit" && !preview.visible);
-  const agentPane = $derived(session?.tmuxName ?? "");
+  const agentPane = $derived(session?.primaryShellClosed ? "" : session?.tmuxName ?? "");
+  $effect(() => {
+    if (!open || !onScreen || !session?.primaryShellClosed || activeTab !== AGENT) return;
+    const next = ssh.remainingShellTab(session);
+    if (next) untrack(() => ssh.selectStripTab(id, next));
+  });
   const terminalName = $derived(!session || isViewTab(activeTab) || !onScreen ? "" : activeTab === AGENT ? agentPane : activeTab);
   const activeIsShell = $derived(activeTab !== AGENT && !isViewTab(activeTab));
   const covered = $derived(activeTab !== SSH);
@@ -75,7 +80,8 @@
 
   async function terminalExited(sid: string, name: string, closeSession: boolean, shellTab: boolean) {
     if (shellTab) terms.shellExited(sid, name);
-    if (!closeSession) return;
+    // A confirmed primary close handles its own cleanup and tab selection.
+    if (!closeSession || (!shellTab && ssh.closingPrimaryShells.has(sid))) return;
     const removed = await store.closeExitedTemporary(sid);
     if (removed) {
       // The user may have moved elsewhere while the liveness check ran.
@@ -251,8 +257,8 @@
       {#if noPane}
         <div class="grid min-h-0 place-items-center bg-panel text-faint" style={mainStyle}>
           <div class="grid justify-items-center gap-2 text-center">
-            <p>This session has no terminal. Its agent is gone.</p>
-            {#if session?.status === "dead" || session?.status === "session_ended"}
+            <p>{session?.primaryShellClosed ? "The original shell is closed." : "This session has no terminal. Its agent is gone."}</p>
+            {#if session?.primaryShellClosed || session?.status === "dead" || session?.status === "session_ended"}
               <Button variant="secondary" size="sm" onclick={() => session && store.revive(session.id)}>{session.location ? "Reopen" : "Revive"}</Button>
             {/if}
           </div>

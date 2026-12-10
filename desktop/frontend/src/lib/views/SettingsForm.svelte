@@ -70,8 +70,8 @@
   // on every close path (see previewTheme / revertTheme), so a theme-only preview
   // is not "unsaved changes" to guard.
   let loaded = $state<SettingsDTO | null>(null);
-  // The SSH host form saves on its own, with its own button, so it reports its own
-  // unsaved edits: a close must not silently drop them either.
+  // The footer also commits a pending host draft, including after switching tabs.
+  let sshEditor = $state<ReturnType<typeof SSHHostSettings>>();
   let sshHostDirty = $state(false);
   // The Team hub tab saves at once, but a trusted key being typed or a number
   // that is not valid yet is a DRAFT there: it reports itself here so a close
@@ -346,9 +346,11 @@
     tab = id;
     lazyLoadFor(id);
   }
+  let sshVisited = $state(false);
   let hubVisited = $state(false);
   $effect(() => {
     if (tab === "hub") hubVisited = true;
+    if (tab === "sshhosts") sshVisited = true;
   });
 
   const statusBinaries = new Map<string, string>();
@@ -485,6 +487,12 @@
     saving = true;
     saveErr = "";
     try {
+      if (sshHostDirty && !(await sshEditor?.saveHost())) {
+        tab = "sshhosts";
+        await tick();
+        document.querySelector("[data-ssh-form] [role=alert]")?.scrollIntoView?.({ block: "nearest" });
+        return;
+      }
       await ConfigService.SaveSettings({
         ...dto,
         symlinks: cleanLines(dto.symlinks),
@@ -1307,7 +1315,7 @@
           <SandboxSettings formId={`${formId}-sandbox`} />
         </section>
       {:else if tab === "sshhosts"}
-        <SSHHostSettings onDirty={(v) => (sshHostDirty = v)} />
+        <!-- The SSH editor stays mounted below so tab changes preserve its draft. -->
       {:else if tab === "remote"}
         <section>
           {@render head("Phones")}
@@ -1589,6 +1597,11 @@
             </div>
           </Disclosure>
         </div>
+      {/if}
+      {#if sshVisited}
+        <section hidden={tab !== "sshhosts"}>
+          <SSHHostSettings bind:this={sshEditor} onDirty={(v) => (sshHostDirty = v)} />
+        </section>
       {/if}
       <!-- The Team hub tab stays MOUNTED once visited: its drafts (a key being
            typed, a number not valid yet) must survive a look at another tab,

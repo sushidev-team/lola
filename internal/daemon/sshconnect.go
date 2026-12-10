@@ -14,7 +14,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/sushidev-team/lola/internal/config"
 	"github.com/sushidev-team/lola/internal/notify"
 	"github.com/sushidev-team/lola/internal/protocol"
 	"github.com/sushidev-team/lola/internal/sshconn"
@@ -28,11 +27,31 @@ func sshNewConnID() (string, error) { return sshconn.NewConnID() }
 // way into connecting, and only a human's go reaches it. The claim comes first, so
 // two clicks cannot open two tabs. What fails after that is the connection's state,
 // shown to the human, and an error only when lola itself could not try.
-func (d *Daemon) sshConnect(ctx context.Context, store *sshstore.Store, connID string, h config.SSHHost) (protocol.SSHConnInfo, error) {
+func (d *Daemon) sshConnect(ctx context.Context, store *sshstore.Store, connID string) (protocol.SSHConnInfo, error) {
+	// A direct agent launch can outlast a config reload. Resolve the host again
+	// once the owning session and connection both exist.
+	c, ok := sshConnCopy(store, connID)
+	if !ok {
+		return protocol.SSHConnInfo{}, fmt.Errorf("unknown connection %s", connID)
+	}
+	h, err := d.sshHostForConn(c)
+	if err != nil {
+		if !c.Terminal() {
+			d.sshCloseConn(ctx, store, connID, err.Error())
+		}
+		return sshConnInfo(store, connID), err
+	}
+	owner, known := d.sessions.Get(c.Session)
+	if !known {
+		return protocol.SSHConnInfo{}, fmt.Errorf("session %s is gone", c.Session)
+	}
+	if err := h.SSHAdmit(owner.Sandbox != ""); err != nil {
+		return protocol.SSHConnInfo{}, err
+	}
 	now := d.ssh.now()
 	wait := time.Duration(h.EffectiveConnectWait()) * time.Second
 	claimed := false
-	err := store.Update(func(st *sshstore.State) error {
+	err = store.Update(func(st *sshstore.State) error {
 		c := st.Conn(connID)
 		if c == nil {
 			return fmt.Errorf("unknown connection %s", connID)
@@ -74,7 +93,11 @@ func (d *Daemon) sshConnect(ctx context.Context, store *sshstore.Store, connID s
 		detail := "lola could not make a safe control socket: " + err.Error()
 		return fail(detail, errors.New(detail))
 	}
-	c, _ := sshConnCopy(store, connID)
+	ownSocket := sock
+	c, ok = sshConnCopy(store, connID)
+	if !ok || c.Terminal() {
+		return protocol.SSHConnInfo{}, errors.New("the connection was closed")
+	}
 	target := sshconn.Target{Sock: sock, Alias: h.Alias, User: h.User, Port: h.Port, IdentityFile: h.IdentityFile}
 	if err := target.Valid(); err != nil {
 		return fail(err.Error(), err)
@@ -105,8 +128,8 @@ func (d *Daemon) sshConnect(ctx context.Context, store *sshstore.Store, connID s
 	}
 	err = store.Update(func(st *sshstore.State) error {
 		p := st.Conn(connID)
-		if p == nil {
-			return nil
+		if p == nil || p.Terminal() {
+			return errors.New("the connection was closed while its terminal was opening")
 		}
 		p.Sock, p.Tab, p.TabAlive, p.TabN = sock, tab.name, true, tab.n
 		// What this master was dialed with, which a config edit since the request
@@ -118,7 +141,11 @@ func (d *Daemon) sshConnect(ctx context.Context, store *sshstore.Store, connID s
 		return nil
 	})
 	if err != nil {
-		d.logf("", "ssh: record %s: %v", connID, err)
+		_ = tm.KillSessionTree(ctx, tab.name)
+		if sock == ownSocket {
+			_ = d.ssh.client.Exit(ctx, target)
+		}
+		return fail("Could not keep the SSH terminal open.", err)
 	}
 	d.sshEnsureTap(store, connID)
 	d.sshStartMonitor(store, connID)

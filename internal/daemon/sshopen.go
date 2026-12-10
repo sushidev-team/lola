@@ -124,7 +124,7 @@ func (d *Daemon) handleSSHOpen(ctx context.Context, a protocol.SSHOpenArgs) (pro
 		return rollback(fmt.Errorf("record the connection: %w", err))
 	}
 	d.sshIndexConn(connID, id)
-	info, err := d.sshConnect(cctx, store, connID, *h)
+	info, err := d.sshConnect(cctx, store, connID)
 	if err != nil {
 		d.logf("", "ssh: %s: connect: %v", id, err)
 	}

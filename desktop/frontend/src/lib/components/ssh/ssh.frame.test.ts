@@ -231,9 +231,19 @@ describe("host settings", () => {
     await fireEvent.change(screen.getByLabelText("Connection"), { target: { value: "web-1" } });
     expect(await screen.findByText("deploy@web-1:22")).toBeInTheDocument();
     expect(screen.queryByLabelText("Hostname or IP")).toBeNull();
+    await fireEvent.change(screen.getByLabelText("Project access"), { target: { value: "selected" } });
+    const picker = screen.getByRole("combobox", { name: "Projects and stacks" });
+    await fireEvent.input(picker, { target: { value: "stack" } });
+    expect(screen.getAllByRole("option", { name: "Full stack" })).toHaveLength(1);
+    await fireEvent.keyDown(picker, { key: "Enter" });
+    expect(screen.getByRole("button", { name: "Remove Full stack" })).toBeInTheDocument();
+    await fireEvent.input(picker, { target: { value: "unknown" } });
+    await fireEvent.keyDown(picker, { key: "Enter" });
+    expect(screen.getByRole("status")).toHaveTextContent("No matches");
+    await fireEvent.input(screen.getByLabelText("When to use"), { target: { value: "Check staging logs" } });
     await fireEvent.input(screen.getByLabelText("Label"), { target: { value: "Web" } });
     await fireEvent.click(screen.getByRole("button", { name: "Save host" }));
-    await waitFor(() => expect(ConfigService.SaveSSHHost).toHaveBeenLastCalledWith("", expect.objectContaining({ alias:"web-1", label:"Web", user:"", port:0, identityFile:"" })));
+    await waitFor(() => expect(ConfigService.SaveSSHHost).toHaveBeenLastCalledWith("", expect.objectContaining({ alias:"web-1", projects:["suite"], agentNote:"Check staging logs", label:"Web", user:"", port:0, identityFile:"" })));
     expect(svc.Go).not.toHaveBeenCalled();
   });
 

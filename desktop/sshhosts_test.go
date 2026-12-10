@@ -124,7 +124,7 @@ func TestSSHHostPreviewShowsEffectiveDefaults(t *testing.T) {
 func TestSSHCustomHostSaveAndEdit(t *testing.T) {
 	writeTestConfig(t, minimalConfig)
 	svc := &ConfigService{}
-	want := SSHHostDTO{Name: "custom", Alias: "2001:db8::1", User: "deploy", Port: 2222, IdentityFile: "~/.ssh/custom key", Tier: "dev"}
+	want := SSHHostDTO{Name: "custom", AgentNote: "Check staging logs", Alias: "2001:db8::1", User: "deploy", Port: 2222, IdentityFile: "~/.ssh/custom key", Tier: "dev"}
 	if err := svc.SaveSSHHost("", want); err != nil {
 		t.Fatal(err)
 	}

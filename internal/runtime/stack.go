@@ -169,7 +169,7 @@ func (n *Native) spawnStack(ctx context.Context, p config.Project, issue linear.
 	ctxKey := contextKeyFor(issue.Identifier, id)
 	ctxDir := n.setupContext(dir, p.Name, ctxKey)
 	brief := withStackBriefing(n.issuePrompt(p, issue, branch), n.Cfg.StackMembers(p.Name), created)
-	prompt := n.withReportBriefing(n.withKnowledge(p.Name, id, withContextBriefing(brief, ctxDir)))
+	prompt := n.withReportBriefing(p.Name, n.withKnowledge(p.Name, id, withContextBriefing(brief, ctxDir)))
 	gate := session.PlanNone
 	if p.RequirePlan {
 		prompt = n.withPlanBriefing(prompt)

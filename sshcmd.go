@@ -556,13 +556,13 @@ func sshHostsVerb() *cobra.Command {
 					return sshExit(code)
 				}
 				sshPrintInbox(c.ErrOrStderr(), d.Inbox)
-				fmt.Fprintln(w, "HOST\tTIER\tUSER\tSTATE\tWHEEL\tNOTE")
+				fmt.Fprintln(w, "HOST\tTIER\tUSER\tSTATE\tWHEEL\tNOTE\tWHEN TO USE")
 				for _, h := range d.Hosts {
 					note := h.Refused
 					if note == "" {
 						note = h.Reason
 					}
-					fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", h.Name, h.Tier, dash(h.User), dash(h.State), dash(h.Wheel), note)
+					fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", h.Name, h.Tier, dash(h.User), dash(h.State), dash(h.Wheel), note, h.AgentNote)
 				}
 				return nil
 			}

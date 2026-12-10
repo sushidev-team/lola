@@ -315,6 +315,13 @@ func (s *DaemonService) Open(project, ref string) (protocol.OpenData, error) {
 	return d, err
 }
 
+// ClosePrimaryShell ends the original terminal of a shell-only session.
+func (s *DaemonService) ClosePrimaryShell(id string) (protocol.KillData, error) {
+	var data protocol.KillData
+	err := call(protocol.Request{Cmd: "closePrimaryShell", Session: id}, longTimeout, &data)
+	return data, err
+}
+
 // CloseExitedTemporary retires a local shell only once all its panes are gone.
 // The original binding name is retained for existing clients.
 func (s *DaemonService) CloseExitedTemporary(id string) (protocol.KillData, error) {

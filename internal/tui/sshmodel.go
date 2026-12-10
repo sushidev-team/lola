@@ -214,7 +214,8 @@ func (m *rootModel) openSSH() (tea.Model, tea.Cmd) {
 	sel := m.sessions.selected()
 	if sel == nil || sel.SSH == nil || len(sel.SSH.Connections) == 0 {
 		cmd := m.openSSHPicker("")
-		if sel != nil && sel.Location != "ssh" {
+		if sel != nil && sel.Location != "ssh" && sel.Location != "temporary" && sel.Status != "shell" && sel.AgentState != "shell" {
+			m.ssh.picker.project = sel.Project
 			m.ssh.picker.session = sel.ID
 		}
 		return m, cmd

@@ -11,6 +11,7 @@
   // A fixed 32px, one line, never a wrap: a host arriving must not reflow what is below.
   import { store } from "$lib/store.svelte";
   import { ssh, sshClock } from "$lib/ssh.svelte";
+  import { isAgentless } from "$lib/sessionview";
   import { confirm } from "$lib/confirm.svelte";
   import {
     FILTERS,
@@ -36,12 +37,13 @@
 
   const view = $derived(ssh.view(sessionId));
   const session = $derived(store.sessionById(sessionId));
+  const hasAgent = $derived(!!session && !isAgentless(session));
   const agent = $derived(agentName(session?.agent));
   const tabs = $derived(sshTabs(view.connections));
   const live = $derived(view.connections.filter((c) => c.state !== "denied" && !isEnded(c)));
   const scoped = $derived(view.connections.find((c) => c.id === view.scope));
-  // Under All the bar has a host to act on only when there is exactly one.
-  const target = $derived(scoped ?? (live.length === 1 ? live[0] : undefined));
+  // Terminal controls follow the visible shell. In the timeline, All only targets a single live host.
+  const target = $derived(view.narrow === "terminal" ? live.find(c => c.id === view.shellConn) : scoped ?? (live.length === 1 ? live[0] : undefined));
   const filterLabel = $derived(FILTERS.find((f) => f.id === view.filter)?.label ?? "Everything");
 
   // Any host's, not only the one in scope: under All an agent may be running anything on one of
@@ -133,9 +135,9 @@
       </span>
     {/each}
     <Button size="xs" aria-haspopup="menu" aria-expanded={pop?.kind === "filter"} title="Filter the timeline (F)" onclick={(e) => openPop("filter", e)}>{filterLabel} <span class="text-faint"><Chevron open /></span></Button>
-    {#if wheelMine && target}
+    {#if hasAgent && wheelMine && target}
       <Button size="xs" title="{agent} waits until you ask it something." onclick={() => ssh.openHandback(sessionId, target.id)}>Hand back</Button>
-    {:else if target && !isEnded(target)}
+    {:else if hasAgent && target && !isEnded(target)}
       <!-- Under All with several hosts there is nothing to take, and the bar itself says to pick. -->
       <Button
         size="xs"
@@ -176,7 +178,7 @@
       {#if t.state === "connected" && !t.tabAlive}
         <MenuItem onclick={() => run(() => void ssh.terminal(sessionId, t.id))}>Open a new shell</MenuItem>
       {/if}
-      {#if !isEnded(t) && t.wheel === "human"}
+      {#if hasAgent && !isEnded(t) && t.wheel === "human"}
         <MenuItem onclick={() => run(() => void ssh.openHandback(sessionId, t.id))}>Hand back with a note…</MenuItem>
       {/if}
       <div class="my-1 h-px bg-edge/60"></div>

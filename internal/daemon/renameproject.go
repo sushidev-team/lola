@@ -126,6 +126,7 @@ func (d *Daemon) handleRenameProject(ctx context.Context, raw json.RawMessage) (
 
 	// --- past every refusal: start writing -------------------------------
 	nc.Projects[idx].Name = to
+	nc.UpdateSSHProject(from, to)
 	// A stack's members name it: they follow the rename.
 	for i := range nc.Projects {
 		if nc.Projects[i].Stack == from {

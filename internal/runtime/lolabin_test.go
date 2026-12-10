@@ -66,14 +66,14 @@ func TestNativeWiresResolvedLolaBin(t *testing.T) {
 		ResolveLolaBin: func() string { return "/home/u/go/bin/lola" },
 		Logf:           func(f string, a ...any) { logged = append(logged, f) },
 	}
-	got := string(n.withReportBriefing([]byte("# task")))
+	got := string(n.withReportBriefing("", []byte("# task")))
 	if !strings.Contains(got, "/home/u/go/bin/lola report todo set") || strings.Contains(got, "/gone/lola") {
 		t.Fatalf("briefing must name the resolved binary:\n%s", got)
 	}
 	if len(logged) == 0 {
 		t.Fatal("a fallback must be logged")
 	}
-	if got := string((&Native{LolaBin: "/x/lola", ResolveLolaBin: func() string { return "lola" }}).withReportBriefing(nil)); !strings.Contains(got, "`lola report`") {
+	if got := string((&Native{LolaBin: "/x/lola", ResolveLolaBin: func() string { return "lola" }}).withReportBriefing("", nil)); !strings.Contains(got, "`lola report`") {
 		t.Fatalf("a bare-name fallback must not be quoted:\n%s", got)
 	}
 }

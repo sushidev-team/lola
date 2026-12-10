@@ -36,6 +36,65 @@ func isLocalShell(s session.Session) bool {
 		(s.Location == "temporary" || s.Location == "main" || s.Location == "checkout")
 }
 
+// The checkout record owns the other tabs. Closing its original shell only
+// targets that exact tmux session and runs under the same lock as revive.
+func (d *Daemon) handleClosePrimaryShell(ctx context.Context, id string) (protocol.KillData, error) {
+	lock := d.ckptLock(id)
+	lock.Lock()
+	defer lock.Unlock()
+	s, ok := d.sessions.Get(id)
+	if !ok {
+		return protocol.KillData{Removed: true}, nil
+	}
+	if !s.IsAgentless() || s.Source != "native" || s.AgentTabParent != "" || s.GoalManaged() {
+		return protocol.KillData{}, errors.New("only a shell-only session has an original shell to close")
+	}
+	target := paneTarget(s)
+	tm := d.devTmuxClient()
+	cctx, cancel := context.WithTimeout(ctx, reviveExecTimeout)
+	defer cancel()
+	if err := tm.KillSessionTree(cctx, target); err != nil {
+		return protocol.KillData{}, err
+	}
+	// KillSessionTree tolerates an already-exited shell. Confirm absence before
+	// publishing it: a failed tmux probe must not hide a still-running terminal.
+	live, err := tm.ListSessions(cctx)
+	if err != nil {
+		return protocol.KillData{}, err
+	}
+	for _, pane := range live {
+		if pane.Name == target {
+			return protocol.KillData{}, errors.New("the shell is still running")
+		}
+	}
+	d.sessions.Update(id, func(cur *session.Session) bool { cur.PrimaryShellClosed = true; return true })
+	if err := d.sessions.Save(); err != nil {
+		return protocol.KillData{}, err
+	}
+	if isLocalShell(s) {
+		return d.closeExitedLocalShell(ctx, id)
+	}
+	return protocol.KillData{}, nil
+}
+
+// A legacy local shell may own SSH activity even after its last tmux tab closes.
+func (d *Daemon) hasShellSSHHistory(id string) (bool, error) {
+	store, err := d.sshStore(id, false)
+	if err != nil || store == nil {
+		return false, err
+	}
+	var keep bool
+	store.View(func(st *sshstore.State) {
+		for _, conn := range st.Conns {
+			if conn.State != protocol.SSHConnDenied {
+				keep = true
+				break
+			}
+		}
+	})
+	return keep, nil
+}
+
 // A PTY EOF can mean a detached client, not an exited shell. Retire only a
 // borrowed-directory shell whose primary and auxiliary tmux sessions are ALL
 // gone. The command keeps its original name for existing clients.
@@ -46,6 +105,11 @@ func (d *Daemon) handleCloseExitedTemporary(ctx context.Context, id string) (pro
 		return protocol.KillData{Removed: false}, nil
 	}
 	defer lock.Unlock()
+	return d.closeExitedLocalShell(ctx, id)
+}
+
+// Caller holds the session lifecycle lock.
+func (d *Daemon) closeExitedLocalShell(ctx context.Context, id string) (protocol.KillData, error) {
 	s, ok := d.sessions.Get(id)
 	if !ok {
 		return protocol.KillData{Removed: true}, nil
@@ -56,6 +120,7 @@ func (d *Daemon) handleCloseExitedTemporary(ctx context.Context, id string) (pro
 	if d.hasAgentTabs(id) {
 		return protocol.KillData{Removed: false}, nil
 	}
+
 	d.mu.Lock()
 	nat, list := d.native, d.listTmuxSessions
 	d.mu.Unlock()
@@ -72,6 +137,12 @@ func (d *Daemon) handleCloseExitedTemporary(ctx context.Context, id string) (pro
 	for _, pane := range live {
 		if pane.Name == parent || strings.HasPrefix(pane.Name, parent+"-") {
 			return protocol.KillData{Removed: false}, nil
+		}
+	}
+	if s.PrimaryShellClosed {
+		keep, err := d.hasShellSSHHistory(id)
+		if err != nil || keep {
+			return protocol.KillData{}, err
 		}
 	}
 	d.sessions.Delete(id)

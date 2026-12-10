@@ -357,6 +357,13 @@ export function SSHHostPreview(d: $models.SSHHostDTO): $CancellablePromise<$mode
 }
 
 /**
+ * SSHProjectChoices reads the same config as the host editor, including when offline.
+ */
+export function SSHProjectChoices(): $CancellablePromise<{ [_ in string]?: string } | null> {
+    return $Call.ByID(2460799752);
+}
+
+/**
  * SandboxImageDefault is the image a project with no sandbox_image runs:
  * [sandbox].image, else lola's default. For the project form's placeholder.
  */

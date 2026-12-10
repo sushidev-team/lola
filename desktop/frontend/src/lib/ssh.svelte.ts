@@ -728,14 +728,17 @@ class SSHStore {
 
   stripTabs(s: SessionInfo, members: SessionInfo[]) {
     const views: { owner: string; cell: StripCell; label: string }[] = [];
+    let conversations = 0;
     for (const member of members) {
-      if (conversationOffered(member)) views.push({
+      if (!conversationOffered(member)) continue;
+      const number = isAgentless(member) ? 0 : ++conversations;
+      views.push({
         owner: member.id, cell: { kind: "conversation", key: "conversation" },
-        label: views.length ? `Conversation ${views.length + 1}` : "Conversation",
+        label: number === 0 ? "SSH activity" : number === 1 ? "Conversation" : `Conversation ${number}`,
       });
     }
     const owner = members[0] ?? s;
-    if (isAgentless(owner)) views.push({ owner: owner.id, cell: { kind: "terminal", key: "terminal" }, label: "Shell" });
+    if (isAgentless(owner) && !owner.primaryShellClosed) views.push({ owner: owner.id, cell: { kind: "terminal", key: "terminal" }, label: "Shell" });
 
     const machines = members.flatMap(member =>
       stripCells(member, terms.shellsFor(member.id)).machines.map(cell => ({
@@ -754,6 +757,43 @@ class SSHStore {
   selectStripTab(current: string, t: { owner: string; cell: StripCell }) {
     if (current !== t.owner) nav.openSession(t.owner);
     this.selectCell(t.owner, t.cell);
+  }
+
+  closingPrimaryShells = new SvelteSet<string>();
+
+  askClosePrimaryShell(id: string) {
+    const owner = store.sessionById(id);
+    if (!owner || !isAgentless(owner) || owner.primaryShellClosed) return;
+    confirm.ask({
+      title: "Close this shell?",
+      body: "This ends the local shell and the processes running in it.",
+      confirmLabel: "Close shell",
+      onConfirm: async () => {
+        if (this.closingPrimaryShells.has(id)) return;
+        this.closingPrimaryShells.add(id);
+        try {
+          const result = await DaemonService.ClosePrimaryShell(id);
+          if (result.removed) {
+            store.sessions = store.sessions.filter(s => s.id !== id);
+            if (nav.focusedTerm === id) { nav.goCockpit(nav.scoped ? nav.project : ""); nav.select(""); }
+          } else {
+            store.sessions = store.sessions.map(s => s.id === id ? { ...s, primaryShellClosed: true } : s);
+          }
+          await store.refresh();
+        } catch (err) {
+          store.setFlash(String(err), "bad");
+        } finally {
+          this.closingPrimaryShells.delete(id);
+        }
+      },
+    });
+  }
+
+  // A closed original shell may still own the checkout. On entry or close,
+  // put the user on a surviving tab, preferring an agent conversation.
+  remainingShellTab(s: SessionInfo) {
+    const { views, hosts, terminals } = this.stripTabs(s, this.stripMembers(s));
+    return views.find(t => t.owner !== s.id) ?? views[0] ?? hosts[0] ?? terminals[0];
   }
 
   closeConversation(id: string) {
@@ -967,6 +1007,13 @@ class SSHStore {
 
   /** Connect an existing session to a host: choose one, or set one up first. */
   connectHost(sessionId: string) {
+    const s = store.sessionById(sessionId);
+    if (s && isAgentless(s)) {
+      const existing = this.stripMembers(s).find(member => !isAgentless(member) &&
+        ["working", "idle", "needs_you"].includes(displayFor(member.agentState)));
+      if (existing) sessionId = existing.id;
+      else if (!s.canOpenAgentTab) { this.newSession(); return; }
+    }
     nav.openOverlay("sshconnect", sessionId);
   }
 

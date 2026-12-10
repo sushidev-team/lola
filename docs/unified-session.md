@@ -314,7 +314,7 @@ Conversation ◉  Terminal  Changes +84 −12 • 3    $ prod-api  zsh  review  
 - Active: `text-ink` plus a 2px `bg-ink` underline. Inactive: `text-faint`. Never colour alone.
 - 24px gap between groups, no rule. The second group is mono because those are machine things.
 - `◉` on Conversation only when a card waits and you are elsewhere.
-- `×` only on the second group, on hover or focus. A host's `$` cell has no ×. Removing a host and its record moves to the host chip's menu behind `confirm`.
+- A host tab’s `×` and ⌘W ask to close that connection. Its history stays available in SSH activity. The host menu offers a separate confirmation to remove the record.
 - `+` sits right after the tabs it adds to, and keeps its place when they scroll past the fade. It is a `MenuItem` list: New shell ⌘T, Connect to host…, Dev commands.
 - `<` `>` ring over every cell in visual order. Selection persists per session in `lola.tabs`. A host's `$` cell selects that shell (`view.shellConn`) and leaves the scope alone, so under All the story stays All. Picking a scope does move the shell to that host, and a command a person runs opens the shell of the host it ran on, because a shell looked at earlier must never be what takes the keyboard after a Run. New code reads `view.scope` and `view.shellConn`, never `view.active()`, which answers neither question.
 
@@ -610,7 +610,7 @@ Your message is neutral, never accent. Dev rail is neutral. `DockPanel:137-138` 
 | **Run under All** | One live host: Run targets it, named on the button. Several: Run is disabled, "Pick a host above". | Choosing a production target must be a human act. |
 | **Post scoping** | No `--host` and no evidence means `Conn == ""`. `TalkConn` still routes `ConnForHost`. | Narration must not die with a tab. |
 | **Goal sessions** | Open on Terminal. Conversation read-only. No composer, no Changes, no Stop. Link to the goal. `agentSay`, `agentStop`, `agentChoose` refuse. | observer `continue`s, `flushHandoffsOnStop` returns early, `handleDiff` refuses, no checkpoints. A queued Say would never flush, and the goal controller owns delivery. |
-| **Temporary and shell-only** | Terminal body. No Conversation, no composer, strip only with several terminals, footer strip always. Observer closes an exited temporary session. | `sshTalkStore` already refuses agentless. Glance mounts no terminal, so exit cleanup cannot hang off `onExit`. |
+| **Temporary and shell-only** | Terminal body. No Conversation, no composer, the original Shell tab closes with ×, its context menu or ⌘W. Closing it ends its processes and leaves the shared checkout, conversations and other terminals available. The last terminal of a borrowed shell session retires its session record. Observer closes an exited temporary session. | `sshTalkStore` already refuses agentless. Glance mounts no terminal, so exit cleanup cannot hang off `onExit`. |
 | **Phones and TUI** | The TUI is unchanged and terminal-first. Phones get the Conversation through `protocol.TalkCommands` (tiered, `sshRecall`/`sshAnswer` at `answer`) and `sessionTimeline`; see `docs/mobile/04-client.md`. | A phone command exists only once a human writes it into a tier. |
 | **Compact band** | Kept as a Glance with no xterm. | Keeps a habit (Cursor's lesson) and ends browse-time attach. |
 | **Queue semantics** | Next delivery is the head batch: leading non-command entries joined by a blank line, or one command alone. After a batch, the rest waits for the next rest. | Simple. A joined `/compact` would become arguments. |

@@ -13,6 +13,84 @@ import (
 	"github.com/sushidev-team/lola/internal/state"
 )
 
+func TestSSHProjectScopeAppliesToAllEntryPoints(t *testing.T) {
+	host := hostDev
+	host.AgentNote = "Check suite logs"
+	host.Projects = &[]string{"suite"}
+	r := newSSHRig(t, host)
+	r.d.cfg.Projects = []config.Project{{Name: "suite", Kind: "stack"}, {Name: "web", Stack: "suite"}}
+	allowed := r.session("allowed", "")
+	allowed.Project, allowed.Stack = "suite", true
+	r.d.sessions.Upsert(allowed)
+	other := r.session("other", "")
+	other.Project = "web"
+	r.d.sessions.Upsert(other)
+	for _, s := range []session.Session{allowed, other} {
+		rows, err := r.d.handleSSHAgentHosts(s.ID, protocol.SSHAgentHostsArgs{})
+		if err != nil || (len(rows.Hosts) != 0) != (s.ID == allowed.ID) {
+			t.Fatalf("hosts for %s: %+v, %v", s.ID, rows, err)
+		}
+		if s.ID == allowed.ID && rows.Hosts[0].AgentNote != host.AgentNote {
+			t.Fatalf("missing usage note: %+v", rows.Hosts[0])
+		}
+	}
+	why := "check logs"
+	req, err := r.d.handleSSHAgentRequest(other.ID, protocol.SSHAgentRequestArgs{Host: host.ID(), Why: why})
+	if err != nil || req.Refusal == nil || req.Refusal.Code != protocol.SSHRefuseUnknownHost {
+		t.Fatalf("request: %+v, %v", req, err)
+	}
+	run, err := r.d.handleSSHAgentRun(other.ID, protocol.SSHAgentRunArgs{Host: host.ID(), Why: why, Command: "pwd"})
+	if err != nil || run.Refusal == nil || run.Refusal.Code != protocol.SSHRefuseUnknownHost {
+		t.Fatalf("run: %+v, %v", run, err)
+	}
+	ctx := context.Background()
+	if _, err := r.d.handleSSHConnect(ctx, protocol.SSHConnectArgs{Session: other.ID, Host: host.ID()}); err == nil {
+		t.Fatal("connected a member using the stack's access")
+	}
+	if _, err := r.d.handleSSHOpen(ctx, protocol.SSHOpenArgs{Host: host.ID()}); err == nil {
+		t.Fatal("started a standalone session on a scoped host")
+	}
+	if r.calls() != "" {
+		t.Fatal("a refused connection ran ssh")
+	}
+	data, err := r.d.handleSSHConnect(ctx, protocol.SSHConnectArgs{Session: allowed.ID, Host: host.ID()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Removing the grant while the terminal is open makes terminal access fail
+	// immediately. The same sweep used on reload closes the tab and master.
+	cfg := *r.d.cfg
+	host.Projects = &[]string{"web"}
+	cfg.SSHHosts = []config.SSHHost{host}
+	r.d.mu.Lock()
+	r.d.cfg = &cfg
+	r.d.mu.Unlock()
+	if _, err := r.d.handleSSHTerminal(ctx, protocol.SSHConnArgs{Conn: data.Conn.ID}); err == nil {
+		t.Fatal("opened terminal after scope changed")
+	}
+	r.d.sshSweep(ctx)
+	store, err := r.d.sshStore(allowed.ID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := sshConnCopy(store, data.Conn.ID); c.State != protocol.SSHConnClosed || r.tm.Has(ctx, c.Tab) {
+		t.Fatalf("revoked connection still open: %+v", c)
+	}
+}
+
+func TestSSHConnectRefusesShellOwner(t *testing.T) {
+	r := newSSHRig(t, hostDev)
+	shell := r.session("shell", "")
+	shell.Agentless = true
+	r.d.sessions.Upsert(shell)
+	if _, err := r.d.handleSSHConnect(context.Background(), protocol.SSHConnectArgs{Session: shell.ID, Host: hostDev.ID()}); err == nil {
+		t.Fatal("created a shell-owned connection")
+	}
+	if store, err := r.d.sshStore(shell.ID, false); err != nil || store != nil || r.calls() != "" {
+		t.Fatalf("refusal created SSH state: %v, %v", store, err)
+	}
+}
+
 func TestSSHConnectNeedsNoRequestAndIsTheGo(t *testing.T) {
 	r := newSSHRig(t, hostDev)
 	r.session("s1", "")

@@ -13,7 +13,7 @@ import (
 
 func TestBriefingAlwaysHasTalkSection(t *testing.T) {
 	n := &Native{Cfg: &config.Config{}}
-	got := string(n.withReportBriefing([]byte("task")))
+	got := string(n.withReportBriefing("", []byte("task")))
 	if !strings.Contains(got, "## Talking and widgets") {
 		t.Fatalf("every agent launch gets the section:\n%s", got)
 	}
@@ -30,11 +30,11 @@ func TestBriefingAlwaysHasTalkSection(t *testing.T) {
 
 func TestBriefingOmitsSSHWithoutHosts(t *testing.T) {
 	n := &Native{Cfg: &config.Config{}}
-	if got := string(n.withReportBriefing([]byte("task"))); strings.Contains(got, "## Remote hosts over ssh") {
+	if got := string(n.withReportBriefing("", []byte("task"))); strings.Contains(got, "## Remote hosts over ssh") {
 		t.Fatalf("no hosts, no ssh section:\n%s", got)
 	}
 	n = &Native{Cfg: &config.Config{SSHHosts: []config.SSHHost{{Alias: "box"}}}}
-	got := string(n.withReportBriefing([]byte("task")))
+	got := string(n.withReportBriefing("", []byte("task")))
 	if !strings.Contains(got, "## Remote hosts over ssh") || !strings.Contains(got, "## Talking and widgets") {
 		t.Fatalf("with hosts both sections:\n%s", got)
 	}

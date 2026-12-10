@@ -44,6 +44,48 @@ func TestSSHHostRoundTripsAndAbsentMeansOff(t *testing.T) {
 	}
 }
 
+func TestSSHProjectAccessRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.SSHHosts = []SSHHost{{Alias: "global"}, {Alias: "shared", Projects: &[]string{"web", "suite"}}, {Alias: "disabled", Projects: &[]string{}}}
+	for _, name := range []string{"web", "suite", "elsewhere"} {
+		cfg.Projects = append(cfg.Projects, Project{Name: name})
+	}
+	if err := cfg.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		host, project string
+		allowed       bool
+	}{
+		{"global", "", true}, {"global", "elsewhere", true}, {"shared", "web", true}, {"shared", "suite", true}, {"shared", "", false}, {"shared", "elsewhere", false}, {"disabled", "web", false},
+	} {
+		if got := cfg.SSHHostForProject(tc.host, tc.project) != nil; got != tc.allowed {
+			t.Errorf("%s in %q: allowed=%v", tc.host, tc.project, got)
+		}
+	}
+	cfg.UpdateSSHProject("web", "api")
+	if cfg.SSHHostForProject("shared", "web") != nil || cfg.SSHHostForProject("shared", "api") == nil {
+		t.Fatal("rename lost the grant")
+	}
+	cfg.UpdateSSHProject("suite", "")
+	cfg.UpdateSSHProject("api", "")
+	if err := cfg.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Load(path)
+	if err != nil || cfg.SSHHostForProject("shared", "elsewhere") != nil {
+		t.Fatalf("removing the final project widened access: %v", err)
+	}
+}
+
 func TestSSHDefaultsFailClosed(t *testing.T) {
 	h := SSHHost{Alias: "x"}
 	if h.ID() != "x" || h.DisplayName() != "x" {

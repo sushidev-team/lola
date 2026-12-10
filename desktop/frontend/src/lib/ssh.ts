@@ -1156,8 +1156,8 @@ export type ConnectRow = {
 };
 
 /** The hosts an existing session could connect to, as that session sees them. */
-export function connectRows(hosts: SSHHostInfo[] | null | undefined, session: { sandbox?: string; ssh?: SSHSessionInfo | null } | undefined): ConnectRow[] {
-  return (hosts ?? []).map((host) => {
+export function connectRows(hosts: SSHHostInfo[] | null | undefined, session: { project?: string; sandbox?: string; ssh?: SSHSessionInfo | null } | undefined): ConnectRow[] {
+  return (hosts ?? []).filter(h => h.projects == null || (!!session?.project && h.projects.includes(session.project))).map((host) => {
     const live = (session?.ssh?.connections ?? []).find((c) => c.host === host.name && !isEnded(c) && c.state !== "requested");
     const refused =
       tierOf(host.tier) === "production" && !host.allowUnsandboxed && !session?.sandbox
