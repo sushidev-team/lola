@@ -363,8 +363,10 @@
   }
   function announce(kind) {
     if (!kind && performance.getEntriesByType && performance.getEntriesByType("navigation")[0]?.type === "back_forward") kind = "traverse";
+    var signInForm = false;
+    try { signInForm = !!autoLoginFields(); } catch (_) { /* A malformed form must not break the preview handshake. */ }
     post({ type: "ready", picking: picking, documentId: documentId, url: location.href, title: document.title,
-      favicon: favicon(), kind: kind, canGoBack: !!(window.navigation && window.navigation.canGoBack) });
+      favicon: favicon(), kind: kind, signInForm: signInForm, canGoBack: !!(window.navigation && window.navigation.canGoBack) });
   }
   // A cross-origin parent sees the iframe load finish, but cannot see it start.
   function pageLoading(loading) { post({ type: "page-loading", documentId: documentId, loading: loading }); }
@@ -393,12 +395,10 @@
   window.addEventListener("pageshow", function (event) {
     if (event.persisted) { announce("traverse"); pageLoading(false); }
   });
-  // Track client-side navigation as well as whole-document loads. The review
-  // canvas only needs ready; install these listeners for browser tabs on demand.
-  var watchingLocation = false;
-  function watchLocation() {
-    if (watchingLocation) return;
-    watchingLocation = true;
+  var watchingLinks = false;
+  function watchLinks() {
+    if (watchingLinks) return;
+    watchingLinks = true;
     function newTab(url) {
       try {
         var link = new URL(url, document.baseURI);
@@ -433,6 +433,11 @@
       }
       return originalOpen.apply(this, arguments);
     };
+  }
+  var watchingLocation = false;
+  function watchLocation() {
+    if (watchingLocation) return;
+    watchingLocation = true;
     var lastURL = location.href, lastTitle = document.title, lastIcon = favicon(), lastBack;
     function changed(kind) {
       var back = !!(window.navigation && window.navigation.canGoBack);
@@ -585,7 +590,8 @@
       post({ type: "login-result", documentId: documentId, result: result });
     }
     if (e.data.type === "hello") {
-      if (e.data.watchLocation) watchLocation();
+      if (e.data.watchLocation) watchLinks();
+      if (e.data.watchLocation || e.data.watchRoute) watchLocation();
       announce();
     }
     if (e.data.type === "back" && watchingLocation && e.data.documentId === documentId && window.navigation && window.navigation.canGoBack) {

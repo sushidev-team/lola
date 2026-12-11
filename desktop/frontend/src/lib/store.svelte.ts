@@ -163,6 +163,7 @@ class Store {
   // would leave the other looking inert while the daemon captures the pane and
   // types.
   resolvePending = $state<Record<string, boolean>>({});
+  reviewPending = $state<Record<string, boolean>>({});
   // Tickets whose start is in flight: the daemon answers openTicket only after
   // the worktree, post_create and the agent launch, and lists no session until
   // then. The roster draws these as placeholder rows so a start shows at once.
@@ -597,8 +598,21 @@ class Store {
   }
   // review forces a QA review PASS. provider optionally selects the pass
   // provider kind (any pass kind: a cli or agent one); "" forces the primary.
-  review(session: string, provider = "") {
-    return this.act(() => DaemonService.Review(session, provider), "review requested");
+  async review(session: string, provider = "") {
+    if (this.reviewPending[session]) return;
+    this.reviewPending[session] = true;
+    this.setFlash("Requesting agent review…");
+    try {
+      const result = await DaemonService.Review(session, provider);
+      // Findings follow the outcome on separate lines and can be long.
+      this.setFlash(result.message?.split("\n")[0] || "Review complete", result.skipped ? "warn" : "good");
+      void this.refresh();
+      return result;
+    } catch (err) {
+      this.setFlash(String(err), "bad");
+    } finally {
+      delete this.reviewPending[session];
+    }
   }
   // coderabbit is kept as the back-compat alias forcing the watch kind.
   coderabbit(session: string) {

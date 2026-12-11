@@ -1,6 +1,33 @@
 import { expect, it, vi } from "vitest";
 import { NativeSessionPage } from "./nativesessionpreview";
-import { trackToast } from "./previewtoast";
+import { trackPreviewOverlay } from "./previewoverlays";
+import { installTitleTooltips } from "./tooltip";
+
+it("keeps a toolbar tooltip visible and hoverable where it crosses into the native page", async () => {
+  const stage = document.createElement("div"), viewport = document.createElement("canvas");
+  stage.append(viewport);
+  const area = new DOMRect(0, 50, 400, 200);
+  vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue(area);
+  Object.defineProperty(viewport, "clientWidth", {value:400});
+  const page = new NativeSessionPage({url:"http://localhost", port:"80", token:"test"});
+  const send = vi.spyOn(page, "send");
+  const release = page.place(stage, stage, viewport);
+  const back = document.createElement("button");
+  back.title = "Back";
+  document.body.append(back);
+  vi.spyOn(back, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 8, 28, 28));
+  const tips = installTitleTooltips(document.body);
+  const measure = vi.spyOn(HTMLDivElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLDivElement) {
+    return new DOMRect(parseFloat(this.style.left) || 0, parseFloat(this.style.top) || 0, 48, 24);
+  });
+  try {
+    back.dispatchEvent(new MouseEvent("pointerover", {bubbles:true}));
+    const cutout = {x:112, y:-8, w:48, h:24, radius:0};
+    await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith("place", expect.objectContaining({holes:[cutout], controls:[cutout]})));
+    window.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape"}));
+    await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith("place", expect.objectContaining({holes:[], controls:[]})));
+  } finally { measure.mockRestore(); tips(); release(); back.remove(); }
+});
 
 it("reveals an app toast outside the preview stage and restores page input when it leaves", async () => {
   const stage = document.createElement("div");
@@ -14,7 +41,7 @@ it("reveals an app toast outside the preview stage and restores page input when 
   const page = new NativeSessionPage({url:"http://localhost", port:"80", token:"test"});
   const send = vi.spyOn(page, "send");
   const release = page.place(stage, stage, viewport);
-  const toast = trackToast(card);
+  const toast = trackPreviewOverlay(card);
   try {
     const region = {x:200, y:180, w:130, h:75, radius:8};
     await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith("place", expect.objectContaining({holes:[region], controls:[region]})));

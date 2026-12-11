@@ -1,4 +1,5 @@
 import { syntaxTokens } from './syntax';
+import { trackPreviewOverlay } from './previewoverlays';
 import { mount, unmount } from 'svelte';
 import Icon from './components/Icon.svelte';
 import type { IconName } from './icons';
@@ -23,6 +24,7 @@ function bindTooltip(node: HTMLElement, content: TooltipContent, delegated = fal
   // Pointer previews can belong to one cell while keyboard focus stays on its row.
   const hoverNode = typeof content !== 'string' && content.hoverTarget ? node.querySelector<HTMLElement>(content.hoverTarget) ?? node : node;
   let tip: HTMLDivElement | undefined;
+  let releaseOverlay: (() => void) | undefined;
   let iconComponents: ReturnType<typeof mount>[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let leaveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -40,6 +42,8 @@ function bindTooltip(node: HTMLElement, content: TooltipContent, delegated = fal
       else node.removeAttribute('aria-describedby');
       tip.remove();
       tip = undefined;
+      releaseOverlay?.();
+      releaseOverlay = undefined;
     }
   }
   function stay() { clearTimeout(leaveTimer); }
@@ -143,6 +147,7 @@ function bindTooltip(node: HTMLElement, content: TooltipContent, delegated = fal
     }
     tip.style.left = `${Math.max(8, Math.min(left, window.innerWidth - rect.width - 8))}px`;
     tip.style.top = `${Math.max(8, Math.min(top, window.innerHeight - rect.height - 8))}px`;
+    releaseOverlay = trackPreviewOverlay(tip).destroy;
   }
   function show(event: Event) {
     stay(); // Re-entering cancels the previous leave timer before it can cancel this reveal.

@@ -1,5 +1,5 @@
 import type { Rect } from "./previewmark";
-import { toastCutouts, watchPreviewToasts } from "./previewtoast";
+import { overlayCutouts, watchPreviewOverlays } from "./previewoverlays";
 
 type Handler = { postMessage(data: Record<string, unknown>): void };
 type Cutout = Rect & { radius?: number };
@@ -39,7 +39,7 @@ export class NativeSessionPage {
       raf = 0;
       const area = viewport.getBoundingClientRect();
       const zoom = area.width / viewport.clientWidth;
-      const holes: Cutout[] = toastCutouts(area), controls: Rect[] = [...holes];
+      const holes: Cutout[] = overlayCutouts(area), controls: Rect[] = [...holes];
       const ink: { points: number[]; closed: boolean; fill: number; stroke: number }[] = [];
       function addRect(r: DOMRect, into: Cutout[], radius = 0) {
         const x = Math.max(area.left, r.left), y = Math.max(area.top, r.top);
@@ -135,7 +135,7 @@ export class NativeSessionPage {
       }
     };
     function schedule() { if (!closed && !raf) raf = requestAnimationFrame(update); }
-    const stopWatchingToasts = watchPreviewToasts(viewport, schedule);
+    const stopWatchingOverlays = watchPreviewOverlays(viewport, schedule);
     const resize = new ResizeObserver(schedule);
     resize.observe(viewport); resize.observe(stage);
     // A wrapped row or a newly loaded font can move the buttons without
@@ -155,7 +155,7 @@ export class NativeSessionPage {
     update();
     return () => {
       closed = true;
-      stopWatchingToasts();
+      stopWatchingOverlays();
       cancelAnimationFrame(raf);
       resize.disconnect(); overlays.disconnect(); modals.disconnect();
       window.removeEventListener("scroll", schedule, true);

@@ -200,7 +200,7 @@
         break;
       }
       case "review":
-        store.review(s.id); // the CONFIGURED provider, not coderabbit specifically
+        store.review(s.stack && s.focusApp ? `${s.id}~${s.focusApp}` : s.id);
         break;
       case "open-pr":
         if (s.prUrl) store.openURL(s.prUrl);

@@ -21,6 +21,7 @@ import (
 	"github.com/sushidev-team/lola/internal/devtab"
 	"github.com/sushidev-team/lola/internal/lolaenv"
 	"github.com/sushidev-team/lola/internal/protocol"
+	"github.com/sushidev-team/lola/internal/session"
 	"github.com/sushidev-team/lola/internal/shareterm"
 	"github.com/sushidev-team/lola/internal/sshtab"
 	"github.com/sushidev-team/lola/internal/tmux"
@@ -258,12 +259,8 @@ func (t *TermService) hasSession(bin, name string) bool {
 // Shells lists a lola session's auxiliary tmux sessions on the lola server: its
 // dev tabs ("<id>-dev-N", the project's dev_commands — the daemon owns their
 // lifetime, see internal/daemon/dev.go), then its shells ("<id>-shell-N", sorted
-// by their trailing index), then its review pane ("<id>-review") when a visible
-// review pass has opened one. Both the app
-// and the TUI discover the SAME sessions, so a shell opened in either shows up
-// as a tab in the other — and a review the daemon started shows up in both
-// without either having to be told. An empty result (or a tmux error) simply
-// means no auxiliary sessions.
+// by their trailing index), then any visible review panes for the session or
+// its stack lanes. An empty result (or a tmux error) means no auxiliary sessions.
 func (t *TermService) Shells(sessionID string) []string {
 	bin, err := t.tmux()
 	if err != nil || sessionID == "" {
@@ -276,9 +273,7 @@ func (t *TermService) Shells(sessionID string) []string {
 		return nil // no server / no sessions
 	}
 	prefix := sessionID + shellMarker + "-" // "<id>-shell-"
-	review := sessionID + reviewMarker      // "<id>-review"
-	var names, devs []string
-	var reviewPane string
+	var names, devs, reviews []string
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		// An ssh tab is mounted ONLY inside the SSH workspace, and never joins the
 		// strip: one tmux session with two xterm clients would fight over its size.
@@ -294,8 +289,8 @@ func (t *TermService) Shells(sessionID string) []string {
 			devs = append(devs, line)
 			continue
 		}
-		if line == review {
-			reviewPane = line
+		if target, ok := strings.CutSuffix(line, reviewMarker); ok && session.BaseID(target) == sessionID {
+			reviews = append(reviews, line)
 		}
 	}
 	sort.Slice(names, func(i, j int) bool {
@@ -309,12 +304,8 @@ func (t *TermService) Shells(sessionID string) []string {
 	// and go — and the shell numbering above them never shifts because it is
 	// computed among shells alone.
 	names = append(devs, names...)
-	// The review pane sorts LAST so the shell numbering above it never shifts
-	// when a review starts or ends.
-	if reviewPane != "" {
-		names = append(names, reviewPane)
-	}
-	return names
+	sort.Strings(reviews)
+	return append(names, reviews...)
 }
 
 // shellSessionIndex parses the trailing N from "<id>-shell-N" (0 if absent), so

@@ -77,6 +77,7 @@ describe("review pane tabs", () => {
     expect(terms.labelFor(id, `${id}-shell-1`)).toBe("Shell 1");
     expect(terms.labelFor(id, `${id}-shell-2`)).toBe("Shell 2");
     expect(terms.labelFor(id, `${id}-review`)).toBe("Review");
+    expect(terms.labelFor(id, `${id}~web-review`)).toBe("Review · web");
   });
 
   it("numbers a new shell past the existing shells, ignoring the review pane", async () => {

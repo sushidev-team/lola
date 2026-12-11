@@ -743,7 +743,7 @@ class SSHStore {
     const machines = members.flatMap(member =>
       stripCells(member, terms.shellsFor(member.id)).machines.map(cell => ({
         owner: member.id, cell,
-        label: cell.kind === "host" ? `$ ${cell.label}` : cell.kind === "review" ? "review" :
+        label: cell.kind === "host" ? `$ ${cell.label}` :
           "name" in cell ? terms.labelFor(member.id, cell.name) : "",
       })));
     const keyed = <T extends { owner: string; cell: StripCell }>(t: T) => ({ ...t, key: t.owner + ":" + t.cell.key });

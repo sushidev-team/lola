@@ -8,6 +8,7 @@
   import Icon from "../Icon.svelte";
   import Modal from "../Modal.svelte";
   import SessionPreview from "./SessionPreview.svelte";
+  import SessionWorkspaceTitle from "./SessionWorkspaceTitle.svelte";
   import ExternalPreview from "./ExternalPreview.svelte";
   import PreviewDeveloperTools from "./PreviewDeveloperTools.svelte";
   import PreviewSplitter from "./PreviewSplitter.svelte";
@@ -342,12 +343,18 @@
 {#if current}
   {#snippet header()}
     <div class="drag flex flex-wrap items-center gap-x-2 gap-y-1">
-      <button bind:this={toggle} type="button" class="grid size-7 place-items-center rounded-md text-faint hover:bg-sel hover:text-ink"
-        aria-label="Page sidebar" aria-keyshortcuts="Meta+b" title="Show or hide page sidebar · ⌘B" aria-expanded={expanded} aria-controls="preview-sidebar" onclick={toggleSidebar}>
-        <Icon name="panel-left" size={16} />
-      </button>
-      <h2 class="mr-2 self-stretch content-center text-lg text-ink max-sm:sr-only">Preview</h2>
-      <Button icon aria-label="Back" title="Back" disabled={!current.canGoBackInFrame && !current.backStack.length} onclick={goBack}><Icon name="arrow-left" size={16} /></Button>
+      <div role="group" aria-label="Preview navigation" class="no-drag flex shrink-0 items-center gap-0.5 border-r border-edge pr-2">
+        <button bind:this={toggle} type="button" class="grid size-7 place-items-center rounded-md text-faint hover:bg-sel hover:text-ink"
+          aria-label="Page sidebar" aria-keyshortcuts="Meta+b" title={expanded ? "Hide page sidebar · ⌘B" : "Show page sidebar · ⌘B"} data-tooltip-compact aria-expanded={expanded} aria-controls="preview-sidebar" onclick={toggleSidebar}>
+          <Icon name="panel-left" size={16} />
+        </button>
+        <Button icon size="sm" aria-label="Back" title="Back" data-tooltip-compact disabled={!current.canGoBackInFrame && !current.backStack.length} onclick={goBack}><Icon name="arrow-left" size={16} /></Button>
+      </div>
+      <div class="flex min-w-0 max-w-[min(34%,28rem)] items-center gap-2">
+        <span class="shrink-0 text-sm text-faint max-sm:hidden">Preview</span>
+        <Icon name="slash" size={14} class="h-3 w-2 shrink-0 text-faint max-sm:hidden" />
+        <SessionWorkspaceTitle sessionId={current.request.sessionId} />
+      </div>
       <button bind:this={addressButton} type="button" class="address-bar no-drag" aria-label="Edit preview address"
         aria-keyshortcuts="Meta+l" aria-haspopup="dialog" title={current.currentURL} onclick={editAddress}>
         <Icon name="globe" size={15} />

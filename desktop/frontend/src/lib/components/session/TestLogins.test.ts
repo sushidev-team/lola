@@ -4,6 +4,7 @@ import { store } from "$lib/store.svelte";
 import { preview } from "$lib/preview.svelte";
 import PreviewWorkspace from "./PreviewWorkspace.svelte";
 import TestLogins from "./TestLogins.svelte";
+import SessionPreview from "./SessionPreview.svelte";
 import { PreviewService } from "@bindings/desktop";
 
 vi.mock("@bindings/desktop", async (original) => ({ ...await original<typeof import("@bindings/desktop")>(), PreviewService: {
@@ -136,6 +137,31 @@ it("uses the host’s selected account on a new dev port only once across a logi
       target: "lola-preview", type: "test-login", documentId: "redirect", username: "buyer", password: "fixture",
     }, origin));
   } finally { post.mockRestore(); }
+});
+
+it.each(["ready", "location"])("prepares a live review after sign-in returns via %s", async (event) => {
+  const url = "http://localhost:20024/customers/create", origin = "http://p-example.localhost:5555";
+  const inline = {sessionId:"s", url, prep:{steps:[{do:"wait", selector:"#friendly_name"}]}};
+  vi.mocked(PreviewService.Open).mockResolvedValue(origin + "/login");
+  vi.mocked(PreviewService.TestLogins).mockResolvedValue({project:"shop", profiles:[], autoLogin:{name:"Buyer", origin:"http://localhost"}});
+  vi.mocked(PreviewService.AutoTestLogin).mockResolvedValue({username:"buyer", password:"fixture"});
+  render(SessionPreview, {inline});
+  const frame = await screen.findByLabelText("Preview of localhost:20024/customers/create") as HTMLIFrameElement;
+  const post = vi.spyOn(frame.contentWindow!, "postMessage");
+  const say = (type:string, documentId:string, path:string) => fireEvent(window, new MessageEvent("message", {
+    source:frame.contentWindow, origin, data:{source:"lola-preview", type, documentId, url:origin + path},
+  }));
+  await say("ready", "first", "/login");
+  expect(screen.getByText("Sign in to open the review page.")).toBeVisible();
+  expect(screen.queryByText("Preparing live view…")).toBeNull();
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.objectContaining({type:"watch-login", on:true}), origin));
+  await say("login-form", "first", "/login");
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.objectContaining({type:"test-login", automatic:true}), origin));
+  expect(post).not.toHaveBeenCalledWith(expect.objectContaining({type:"prepare"}), origin);
+  await say(event, event === "ready" ? "second" : "first", "/customers/create");
+  expect(post).toHaveBeenCalledWith(expect.objectContaining({type:"prepare", spec:expect.objectContaining({steps:inline.prep.steps})}), origin);
+  expect(screen.queryByText("Sign in to open the review page.")).toBeNull();
+  expect(PreviewService.AutoTestLogin).toHaveBeenCalledTimes(1);
 });
 
 it("reconnects to the redirected login document when a saved login is clicked before ready", async () => {

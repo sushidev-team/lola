@@ -22,6 +22,7 @@
   import DiffView from '../DiffView.svelte';
   import ChangesView from './ChangesView.svelte';
   import ReviewOverview from './ReviewOverview.svelte';
+  import SessionWorkspaceTitle from './SessionWorkspaceTitle.svelte';
   import ReviewConfidence from './ReviewConfidence.svelte';
   import BeforeMerge from './BeforeMerge.svelte';
   import OverviewChecks from './OverviewChecks.svelte';
@@ -395,7 +396,7 @@
 {#snippet body()}
   <div class="review-toolbar" class:embedded>
     {#if !embedded}<div class="min-w-0">
-      <p class="truncate font-medium text-ink">{session?.title || session?.issue || sessionId}</p>
+      <SessionWorkspaceTitle {sessionId} />
     </div>{/if}
     <div class="flex min-w-0 flex-wrap items-center gap-2">
       {#if lanes.length}<Select aria-label="Review repository" value={lane?.id} onchange={e => app = e.currentTarget.value}>{#each lanes as a}<option value={a.id}>{a.label}</option>{/each}</Select>{/if}
@@ -441,7 +442,7 @@
 {#snippet deskHeader()}
     <header class="desk-head" aria-label="Review toolbar">
       <div class="head-title">
-        <strong class="truncate" title={session?.title || session?.issue || sessionId}>{session?.title || session?.issue || sessionId}</strong>
+        <SessionWorkspaceTitle {sessionId} />
         {#if number}<span class="chip"><Icon name="git-pull-request" size={12}/>PR #{number}</span>{/if}
         {#if current}<span class="chip" data-fresh={freshness} title={freshness === 'current' ? 'Matches the PR head GitHub reports' : freshness === 'stale' ? 'The branch moved on since this was published' : 'Cannot tell whether this matches the branch'}>{freshness === 'current' ? 'Current' : freshness === 'stale' ? 'Outdated' : 'Unverified'}</span>{/if}
       </div>
@@ -567,7 +568,6 @@
   /* Desktop header: the Git toolbar's 48px bar, title left, views centred, actions right. */
   .desk-head { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:12px; min-height:32px; padding:0; }
   .head-title { display:flex; align-items:center; gap:8px; min-width:0; }
-  .head-title strong { font-size:13px; font-weight:600; color:var(--color-ink); min-width:0; }
   .chip { display:inline-flex; align-items:center; gap:4px; flex-shrink:0; padding:2px 8px; border-radius:999px; font-size:11px; line-height:16px; color:var(--color-ink-2); background:color-mix(in srgb,var(--color-ink) 7%,transparent); }
   .chip[data-fresh=current] { color:var(--color-ok,var(--color-accent-ink)); background:color-mix(in srgb,var(--color-ok,var(--color-accent)) 14%,transparent); }
   .chip[data-fresh=stale] { color:var(--color-warn); background:color-mix(in srgb,var(--color-warn) 14%,transparent); }

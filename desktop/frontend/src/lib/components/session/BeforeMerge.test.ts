@@ -302,6 +302,41 @@ it('offers Request agent review only to a client that may send it', async () => 
   expect(screen.getByRole('button',{name:/merge/i})).toBeInTheDocument();
 });
 
+it('shows a pending review for the selected stack app and refreshes its threads on completion', async () => {
+  const review = vi.mocked(DaemonService.Review);
+  let finish!: () => void;
+  review.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ran:true, clean:false, message:'Review complete\n\nFinding details'});
+  }) as ReturnType<typeof DaemonService.Review>);
+  vi.spyOn(store, 'refresh').mockResolvedValue(undefined);
+  read.mockResolvedValue(facts({review:''}));
+  mount({stack:true, focusApp:'web', apps:[{name:'web', label:'Website', number:42}]});
+  const lane = store.sessions[0].id + '~web';
+  await fireEvent.click(await screen.findByRole('button', {name:'Request agent review'}));
+  expect(screen.getByRole('button', {name:'Reviewing…'})).toBeDisabled();
+  await store.review(lane);
+  expect(review).toHaveBeenCalledExactlyOnceWith(lane, '');
+  read.mockResolvedValue(facts({review:'', threads:[thread('new')]}));
+  finish();
+  await screen.findByText('1 unresolved');
+  expect(store.flash).toMatchObject({text:'Review complete', kind:'good'});
+});
+
+it('shows the reason a review was skipped and lets the user retry a failed request', async () => {
+  const review = vi.mocked(DaemonService.Review);
+  review.mockRejectedValueOnce(new Error('Daemon disconnected'));
+  review.mockResolvedValueOnce({ran:false, clean:false, skipped:'not enabled', message:'Review skipped: no review provider is enabled'});
+  vi.spyOn(store, 'refresh').mockResolvedValue(undefined);
+  read.mockResolvedValue(facts({review:''}));
+  mount();
+  const request = await screen.findByRole('button', {name:'Request agent review'});
+  await fireEvent.click(request);
+  expect(store.flash).toMatchObject({text:expect.stringContaining('Daemon disconnected'), kind:'bad'});
+  await fireEvent.click(request);
+  expect(store.flash).toMatchObject({text:'Review skipped: no review provider is enabled', kind:'warn'});
+  expect(request).toBeEnabled();
+});
+
 it('on the phone: no heading, no merge controls, and the phone strings', async () => {
   const { setTouchSurface } = await import('$lib/touchsurface');
   setTouchSurface({});

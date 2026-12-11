@@ -15,6 +15,26 @@ import SessionSide from './SessionSide.svelte';
 
 afterEach(cleanup);
 
+it('keeps the preview header on its owning session across page tabs and renames', async () => {
+  const id = freshSession({title:'Customer form', devUrls:['http://localhost:3000']});
+  vi.mocked(PreviewService.Open).mockResolvedValue('http://preview.localhost:5555/');
+  try {
+    preview.openTabs(id, [
+      {title:'Dashboard', url:'http://localhost:3000/dashboard'},
+      {title:'Settings', url:'http://localhost:3000/settings'},
+    ]);
+    render(PreviewWorkspace);
+    expect(screen.getByRole('heading', {name:'Customer form'})).toBeVisible();
+    const navigation = within(screen.getByRole('group', {name:'Preview navigation'}));
+    const sidebar = navigation.getByRole('button', {name:'Page sidebar'});
+    expect(navigation.getByRole('button', {name:'Back'})).toBeDisabled();
+    if (sidebar.getAttribute('aria-expanded') === 'false') await fireEvent.click(sidebar);
+    await fireEvent.click(screen.getByRole('tab', {name:'Settings'}));
+    store.sessions = store.sessions.map(s => ({...s, title:'Customer form updates'}));
+    expect(await screen.findByRole('heading', {name:'Customer form updates'})).toHaveAttribute('title', 'Customer form updates');
+  } finally { preview.close(); }
+});
+
 it('keeps the preview sidebar dedicated to open pages when a dev server is running', async () => {
   vi.stubGlobal('innerWidth', 1440);
   const url = 'http://localhost:3000';
@@ -298,7 +318,10 @@ it('prepares each tab the way the agent said: viewport, caption, then asks the p
     say({ type: 'ready', url: 'http://127.0.0.1:5555/a' });
     expect(post).toHaveBeenCalledWith({ target: 'lola-preview', type: 'prepare', spec: { waitFor: undefined, scrollY: undefined, marks: [{ selector: '#x', label: 'Header' }] } }, 'http://preview.localhost:5555');
     say({ type: 'prepared', found: [false], waited: true });
-    expect(await screen.findByText('Not found on the page: Header')).toBeInTheDocument();
+    const warning = await screen.findByText('One review highlight is missing');
+    expect(warning.closest('details')).not.toHaveAttribute('open');
+    await fireEvent.click(warning.closest('summary')!);
+    expect(within(warning.closest('details')!).getByText('Header')).toBeVisible();
     await fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
     expect(screen.getByText(/Check the header/)).not.toBeVisible();
     say({ type: 'ready', url: 'http://127.0.0.1:5555/b' });
@@ -342,9 +365,15 @@ it('runs a prepared flow across navigations: first document at any path, resume 
     expect(specs()[2].from).toBe(3);
     // A step that did not work is shown as text, and nothing resumes afterwards.
     say({ type: 'prepared', found: [false], waited: false, failed: { index: 3, step: 'click Checkout', why: '<b>nothing</b> to click was found' } });
-    expect(await screen.findByText(/Step 4 \(click Checkout\) didn't work: <b>nothing<\/b> to click was found/)).toBeInTheDocument();
+    const warning = await screen.findByText('Review step 4 couldn’t finish');
+    expect(screen.queryByText(/review highlight is missing/)).toBeNull();
+    await fireEvent.click(warning.closest('summary')!);
+    expect(screen.getByText('click Checkout')).toBeVisible();
+    expect(screen.getByText(/<b>nothing<\/b> to click was found/)).toBeVisible();
     say({ type: 'ready', url: 'http://127.0.0.1:5555/elsewhere' });
     expect(post).toHaveBeenCalledTimes(3);
+    await fireEvent.click(screen.getByRole('button', {name:'Retry preparation'}));
+    await waitFor(() => expect(warning).not.toBeInTheDocument());
   } finally {
     preview.close();
   }

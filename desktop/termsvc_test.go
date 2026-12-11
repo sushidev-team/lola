@@ -145,7 +145,7 @@ func TestShellsIncludesTheReviewPaneLast(t *testing.T) {
 	bin := filepath.Join(dir, "tmux")
 	script := "#!/bin/sh\n" +
 		"for a in \"$@\"; do case \"$a\" in list-sessions) " +
-		"printf '%s\\n' 'NORI-1' 'NORI-1-review' 'NORI-1-shell-2' 'NORI-2-review' 'NORI-1-shell-1'; exit 0;; esac; done\n" +
+		"printf '%s\\n' 'NORI-1' 'NORI-1~web-review' 'NORI-1-review' 'NORI-1-shell-2' 'NORI-2-review' 'NORI-10~api-review' 'NORI-1-shell-1' 'NORI-1~api-review'; exit 0;; esac; done\n" +
 		"exit 0\n"
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -153,7 +153,7 @@ func TestShellsIncludesTheReviewPaneLast(t *testing.T) {
 	svc := &TermService{tmuxBin: bin, streams: map[string]*ptyStream{}}
 
 	got := svc.Shells("NORI-1")
-	want := []string{"NORI-1-shell-1", "NORI-1-shell-2", "NORI-1-review"}
+	want := []string{"NORI-1-shell-1", "NORI-1-shell-2", "NORI-1-review", "NORI-1~api-review", "NORI-1~web-review"}
 	if len(got) != len(want) {
 		t.Fatalf("Shells = %v, want %v", got, want)
 	}

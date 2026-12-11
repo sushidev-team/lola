@@ -229,6 +229,7 @@
   // What the agent prepared for the active page, and what the page said about it.
   let prepared = $state<{ found: boolean[]; waited: boolean } | null>(null);
   let stepFailure = $state<{ index: number; step: string; why: string } | null>(null);
+  let waitingForSignIn = $state(false);
   // Where a prepared flow (a login that redirects) stands. A step that navigates
   // ends the page's script, so the next document is told to carry on after the
   // last step it saw finish (had its effect).
@@ -353,7 +354,7 @@
   }
 
   const markName = (m: { selector?: string; text?: string; label?: string }) => m.label || m.text || m.selector || "element";
-  const missing = $derived(prepared ? (req?.prep?.marks ?? []).filter((_, i) => !prepared!.found[i]).map(markName) : []);
+  const missing = $derived(prepared && !stepFailure ? (req?.prep?.marks ?? []).filter((_, i) => !prepared!.found[i]).map(markName) : []);
 
   const replay = $derived(!!(req?.prep?.steps?.length || req?.prep?.marks?.length || req?.prep?.waitFor || req?.prep?.scrollY));
   let stalled = $state(false);
@@ -363,7 +364,11 @@
     stalled = false;
     progressTimer = setTimeout(() => { stalled = true; }, 20000);
   }
-  const preparing = $derived(replay && !load.route && !prepared && !stalled && !error);
+  const preparing = $derived(replay && !load.route && !prepared && !stalled && !error && !waitingForSignIn);
+  const preparationNotice = $derived(stepFailure ? `Review step ${stepFailure.index + 1} couldn’t finish`
+    : missing.length ? (missing.length === 1 ? "One review highlight is missing" : `${missing.length} review highlights are missing`)
+    : prepared?.waited ? "The review target didn’t appear"
+    : stalled ? (documentId ? "Review preparation timed out" : "The preview hasn’t connected") : "");
 
   const vp = $derived(VIEWPORTS.find((v) => v.id === viewport) ?? VIEWPORTS[2]);
   const layout = $derived(previewLayout(vp, stageWidth, stageHeight));
@@ -417,6 +422,7 @@
     prepared = null;
     stepFailure = null;
     flow = { started: -1, armed: true, finished: false, resumes: 0 };
+    waitingForSignIn = false;
     clearExitHint();
     stalled = false;
     if (!request) return;
@@ -466,7 +472,7 @@
   }
 
   /** A document announced itself (a first load, or the one a step navigated to). */
-  function onFrameReady(frameUrl: unknown) {
+  function onFrameReady(frameUrl: unknown, signInForm = false) {
     const p = req?.prep;
     if (!p || load.route) return;
     const steps = p.steps?.length ?? 0;
@@ -476,6 +482,20 @@
       else replayFromStart();
       return;
     }
+    // A recipe with its own form fills must retain control of its sign-in.
+    // For ordinary page interactions, leave the login form usable and start
+    // the recipe once the app returns to the requested page (including by SPA navigation).
+    if (flow.armed && replay && !sameDocument(frameUrl) && !p.steps?.some(step => step.do === "fill")) {
+      let loginRoute = false;
+      try { loginRoute = /\/(?:login|log-in|signin|sign-in|anmelden)\/?$/i.test(new URL(String(frameUrl)).pathname); } catch { /* Missing frame location. */ }
+      if (signInForm || loginRoute || waitingForSignIn) {
+        clearTimeout(progressTimer);
+        stalled = false;
+        waitingForSignIn = true;
+        return;
+      }
+    }
+    waitingForSignIn = false;
     if (steps && flow.started >= 0 && !flow.finished) {
       // Mid-flow: a step navigated. Carry on after it, a bounded number of times.
       if (flow.resumes++ < steps) prepare(flow.started + 1);
@@ -516,7 +536,7 @@
       frame?.focus({ preventScroll: true });
     }
     if (frameOrigin && frameOrigin !== "null") {
-      peer?.postMessage({ target: PICKER_SOURCE, type: "hello", watchLocation: !!tab }, frameOrigin);
+      peer?.postMessage({ target: PICKER_SOURCE, type: "hello", watchLocation: !!tab, watchRoute: !!inlinePage && replay }, frameOrigin);
     }
   }
 
@@ -538,7 +558,8 @@
   // the app redirects back to sign-in after rejecting the saved password.
   $effect(() => {
     const win = peer, origin = frameOrigin, doc = documentId, request = req;
-    if (!active || !tab || !win || !doc || !pickerReady || !request || loginsOpen || request.prep?.steps?.length || autoAttempted) return;
+    if (!active || !win || !doc || !pickerReady || !request || loginsOpen || autoAttempted) return;
+    if (request.prep?.steps?.length && !waitingForSignIn) return;
     const controller = new AbortController();
     const { signal } = controller;
     let watching = false;
@@ -651,8 +672,8 @@
         if (next) togglePick(next);
         return;
       }
-      if (active && tab && pickerReady && d?.source === PICKER_SOURCE && d.documentId === documentId) {
-        if (d.type === "new-tab" && typeof d.url === "string") {
+      if (active && pickerReady && d?.source === PICKER_SOURCE && d.documentId === documentId) {
+        if (tab && d.type === "new-tab" && typeof d.url === "string") {
           let target: URL;
           try { target = new URL(d.url); } catch { return; }
           if (!["http:", "https:"].includes(target.protocol) || target.username || target.password) return;
@@ -695,15 +716,21 @@
       if (d?.source === PICKER_SOURCE && d.type === "ready") {
         pickerReady = true;
         picking = !!d.picking;
-        if (d.documentId && d.documentId === documentId) return;
+        if (d.documentId && d.documentId === documentId) {
+          if (waitingForSignIn && sameDocument(d.url)) onFrameReady(d.url);
+          return;
+        }
         requestedElement = false;
         capturing = undefined;
         pendingMark = undefined;
         pendingEdit = undefined;
         selectedDraft = undefined;
         documentId = d.documentId ?? "";
-        onFrameReady(d.url);
+        onFrameReady(d.url, e.data.signInForm === true);
         if (verifiedPath && entryPath && sameDocument(d.url, frameOrigin + entryPath)) checkSession();
+      }
+      if (waitingForSignIn && d?.source === PICKER_SOURCE && d.type === "location" && d.documentId === documentId && sameDocument(d.url)) {
+        onFrameReady(d.url);
       }
       if (d?.source === PICKER_SOURCE && d.type === "session-expired" && pendingCheck && d.id === pendingCheck && active) {
         pendingCheck = 0;
@@ -854,6 +881,11 @@
       if (d.type === "picker") void receive({origin:page.origin, data:d.message});
       if (d.type === "loaded") frameLoaded();
       if (d.type === "progress") loadingPage = d.loading === true;
+      if (d.type === "location" && waitingForSignIn && sameDocument(d.url)) {
+        // Ask the committed native document. A provisional navigation may still
+        // have the login document mounted when WebKit announces its new URL.
+        page.postMessage({target:PICKER_SOURCE, type:"hello", watchRoute:true, watchLocation:!!tab}, page.origin);
+      }
       if (d.type === "location" && tab && typeof d.url === "string" && d.url) {
         const url = new URL(d.url);
         if (url.origin === page.origin) {
@@ -1058,7 +1090,8 @@
   export function device() { return viewport; }
 
   function replayView() {
-    if (load.route || stalled || stepFailure || req?.prep?.steps?.length) replayFromStart();
+    if (waitingForSignIn) autoAttempted = false;
+    if (load.route || stalled || stepFailure || waitingForSignIn || req?.prep?.steps?.length) replayFromStart();
     else prepare();
   }
 
@@ -1070,10 +1103,24 @@
 </script>
 
 {#snippet issues()}
-  {#if stepFailure}<p class="text-sm text-warn" role="status">Step {stepFailure.index + 1} ({stepFailure.step}) didn't work: {stepFailure.why}</p>{/if}
-  {#if missing.length}<p class="text-sm text-warn" role="status">Not found on the page: {missing.join(", ")}</p>{/if}
-  {#if prepared?.waited && !missing.length}<p class="text-sm text-warn" role="status">The page did not reach the saved review target.</p>{/if}
-  {#if stalled}<p class="text-sm text-warn" role="status">{documentId ? "The page did not finish its saved steps. Retry to start again." : "The dev page did not connect to the preview. Check that its server is running, then retry."}</p>{/if}
+  {#if !error && (preparationNotice || waitingForSignIn)}
+    <div class="prep-notice">
+      <Icon name={waitingForSignIn ? 'key-round' : 'info'} size={14} />
+      {#if waitingForSignIn}
+        <span role="status">Sign in to open the review page.</span>
+        <Button size="xs" onclick={replayView}>Open review page</Button>
+      {:else}
+        <details>
+          <summary><span role="status">{preparationNotice}</span></summary>
+          {#if stepFailure}<p><code>{stepFailure.step}</code> · {stepFailure.why}</p>
+          {:else if missing.length}<ul>{#each missing as item}<li>{item}</li>{/each}</ul>
+          {:else if prepared?.waited}<p>Waited for <code>{req?.prep?.waitFor}</code>.</p>
+          {:else}<p>{documentId ? "The page stopped responding during the saved steps." : "Check that the dev server is running."}</p>{/if}
+        </details>
+        <Button size="xs" disabled={!src || !!picked} aria-label="Retry preparation" onclick={replayView}><Icon name="rotate-ccw" size={13} />Retry</Button>
+      {/if}
+    </div>
+  {/if}
 {/snippet}
 {#if req}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -1180,7 +1227,7 @@
           {#each tools as t}
             <Button icon size="sm" selected={picking && tool === t.id} disabled={!canChooseTool} aria-label={t.label} aria-keyshortcuts={t.key} title={`${t.label} · ${t.key.toUpperCase()}`} onclick={() => togglePick(t.id)}><Icon name={t.icon} size={15}/></Button>
           {/each}
-          {#if tab}
+          {#if tab || waitingForSignIn}
             <div bind:this={loginTrigger}>
               <Button size="sm" selected={loginsOpen} aria-label="Test logins" aria-expanded={loginsOpen}
                 onclick={() => loginsOpen = !loginsOpen}>
@@ -1191,8 +1238,8 @@
               <TestLogins session={req.sessionId} url={req.url} {signIn} close={closeLogins} />
             {/if}
           {/if}
-          {#if replay}
-            <Button icon={!(stalled || stepFailure)} size="sm" disabled={!src || preparing || !!picked} aria-label={stalled || stepFailure ? "Retry preparation" : "Replay prepared view"} title={req.prep?.steps?.length ? `Replay ${req.prep.steps.length} saved ${req.prep.steps.length === 1 ? "step" : "steps"} on this local page` : "Show the prepared view again"} onclick={replayView}><Icon name="rotate-ccw" size={15} />{#if stalled || stepFailure}Retry{/if}</Button>
+          {#if replay && !preparationNotice && !waitingForSignIn}
+            <Button icon size="sm" disabled={!src || preparing || !!picked} aria-label="Replay prepared view" title="Replay the saved review steps" onclick={replayView}><Icon name="rotate-ccw" size={15} /></Button>
           {/if}
           {#if tab}
             <div role="group" aria-label="Page actions" class="ml-0.5 flex items-center border-l border-edge pl-1">
@@ -1306,5 +1353,9 @@
   .comment-pin { position:absolute; z-index:1; display:grid; place-items:center; width:22px; height:22px; border:1px solid var(--color-accent); border-radius:50%; background:var(--color-panel); color:var(--color-accent); font-size:12px; font-weight:650; font-variant-numeric:tabular-nums; box-shadow:0 1px 4px #0003; pointer-events:auto; cursor:pointer; }
   .comment-pin:hover, .comment-pin:focus-visible, .comment-pin.focused { background:var(--color-accent); color:var(--color-canvas); }
   .review-issues { max-height:30dvh; overflow-y:auto; }
-  .review-issues :global([role="status"]) { padding:4px 12px; overflow-wrap:anywhere; }
+  .prep-notice { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:baseline; gap:8px; width:100%; padding:6px 12px; background:var(--color-panel); border-bottom:1px solid var(--color-edge); color:var(--color-ink-2); font-size:12px; line-height:18px; }
+  .prep-notice > :global(svg) { align-self:start; margin-top:4px; color:var(--color-faint); }
+  .prep-notice summary { cursor:pointer; }
+  .prep-notice summary:focus-visible { outline:2px solid var(--color-accent); outline-offset:2px; }
+  .prep-notice details p,.prep-notice details ul { margin-top:5px; overflow-wrap:anywhere; color:var(--color-faint); }
 </style>

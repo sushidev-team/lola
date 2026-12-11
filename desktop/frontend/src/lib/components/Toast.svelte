@@ -4,7 +4,7 @@
   import Icon from "$lib/components/Icon.svelte";
   import type { IconName } from "$lib/icons";
   import { store } from "$lib/store.svelte";
-  import { overlapsNativePreview, trackToast, updateToastGeometry } from "$lib/previewtoast";
+  import { overlapsNativePreview, trackPreviewOverlay, updateOverlayGeometry } from "$lib/previewoverlays";
 
   // The transient action result ("Killed eng-123", "Config reloaded", an error).
   // It used to live in the footer, where a message appearing and vanishing made
@@ -76,8 +76,8 @@
     {@const flash = store.flash}
     {#key flash}
       <div
-        use:trackToast
-        onintroend={updateToastGeometry}
+        use:trackPreviewOverlay
+        onintroend={updateOverlayGeometry}
         class="toast pointer-events-auto relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2.5 overflow-hidden rounded-lg border border-edge bg-panel py-2.5 pr-2 pl-4 text-sm text-ink"
         role="presentation"
         onmouseenter={() => store.holdFlash(true)}

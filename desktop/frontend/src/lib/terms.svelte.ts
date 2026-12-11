@@ -216,7 +216,12 @@ class Terms {
   labelFor(id: string, name: string): string {
     const given = this.names.get(id)?.[name];
     if (given) return given;
-    if (isReviewTab(name)) return "Review";
+    if (isReviewTab(name)) {
+      if (!name.startsWith(`${id}~`)) return "Review";
+      const lane = name.slice(id.length + 1, -REVIEW_SUFFIX.length);
+      const app = store.sessionById(id)?.apps?.find(a => a.name === lane);
+      return `Review · ${app?.label || lane}`;
+    }
     // A dev tab is labelled with the COMMAND it runs, which is the only thing
     // that tells two of them apart at a glance. The command list travels on the
     // session (SessionInfo.devCommands, index N-1 for "<id>-dev-N"); a tab whose

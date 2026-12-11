@@ -55,6 +55,11 @@ func roundTrip(req protocol.Request, timeout time.Duration) (protocol.Response, 
 	if _, err := conn.Write(append(line, '\n')); err != nil {
 		return protocol.Response{}, err
 	}
+	if req.Cmd == "review" {
+		// The daemon bounds each provider and runs fallbacks in sequence. A
+		// forced pass can still be working when the ordinary RPC deadline expires.
+		_ = conn.SetReadDeadline(time.Time{})
+	}
 
 	r := bufio.NewReaderSize(conn, 1<<20)
 	respLine, err := r.ReadBytes('\n')

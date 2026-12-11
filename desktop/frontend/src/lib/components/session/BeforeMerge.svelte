@@ -140,6 +140,12 @@
     } catch (e) { if (key === identity) notice = String(e); }
     finally { sending = false; }
   }
+  async function requestReview() {
+    const target = selected, view = viewGeneration;
+    if (!target) return;
+    const result = await store.review(target.id);
+    if (result?.ran && view === viewGeneration && identity === `${target.id}:${target.number}`) await refresh();
+  }
   function askMerge() {
     if (!selected || !current || !canMerge) return;
     const target = selected, key = identity, view = viewGeneration;
@@ -252,7 +258,12 @@
           </span>
         </div>
         {/if}
-        {#if !phone && !threads.length && current.review !== 'APPROVED' && can('review')}<Button variant="secondary" size="xs" onclick={() => store.review(selected.id)}><Icon name="shield-check" size={13} />{phone ? 'Ask for review' : 'Request agent review'}</Button>{/if}
+        {#if !phone && !threads.length && current.review !== 'APPROVED' && can('review')}
+          {@const reviewing = !!store.reviewPending[selected.id] || (!session.stack && !!session.reviewRunning)}
+          <Button variant="secondary" size="xs" loading={reviewing} onclick={requestReview}>
+            {#if reviewing}Reviewing…{:else}<Icon name="shield-check" size={13} />Request agent review{/if}
+          </Button>
+        {/if}
       </div>
       {#if !mergeLabel && can('mergePR') && !hideMerge}<p class="muted">Restart the daemon to enable merging.</p>{/if}
     {/if}
