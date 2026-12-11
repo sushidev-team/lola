@@ -112,6 +112,23 @@ describe("SetupChecklist", () => {
     expect(screen.getByRole("status")).toHaveTextContent("1 left");
   });
 
+  it("shows outstanding fixes and lets sidebar users expand passed checks", async () => {
+    const results = allGood.map((r) => r.name === "gh auth" ? row("gh auth", false) : r);
+    runMock.mockResolvedValue({ results });
+    render(SetupChecklist, { compact: true });
+    const passed = await screen.findByRole("button", { name: "5 passed", expanded: false });
+    expect(screen.getByText("gh auth login")).toBeVisible();
+    expect(screen.queryByText("polling: acme")).toBeNull();
+
+    await fireEvent.click(passed);
+    expect(screen.getByText("polling: acme")).toBeVisible();
+    await fireEvent.click(passed);
+    runMock.mockResolvedValue({ results: allGood });
+    await fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(await screen.findByRole("button", { name: "6 passed", expanded: false })).toBeVisible();
+    expect(screen.queryByText("gh auth login")).toBeNull();
+  });
+
   it("copies a fix command", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });

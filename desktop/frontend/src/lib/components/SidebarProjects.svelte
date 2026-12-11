@@ -810,12 +810,11 @@
       {:else}<li class="px-2 py-3 text-sm text-faint">No matching projects</li>{/each}
     </ul>
   {:else if store.projects.length === 0 && store.groups.length === 0}
-    <!-- The empty workspace points at what is left to do, not only at "add a
-         project": a missing tool or a signed-out gh is as much a dead end. The
-         dashed frame marks it as an empty STATE, not a list. -->
-    <div class="grid gap-3 rounded-md border border-dashed border-edge p-2" aria-label="Get started" role="region">
-      <Button variant="secondary" size="sm" block onclick={() => nav.openOverlay("project", "")}>Add project</Button>
-      <SetupChecklist dismissKey="sidebar" />
+    <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2" aria-label="Get started" role="region">
+      <Button variant="secondary" size="sm" block onclick={() => nav.openOverlay("project", "")}>
+        <Icon name="plus" size={14} /> Add project
+      </Button>
+      <SetupChecklist compact dismissKey="sidebar" />
     </div>
   {:else}
     {#if store.connected && !store.projects.some((p) => p.pollsEnabled > 0)}
@@ -824,7 +823,7 @@
            Mac that only takes hub chores or manual sessions never polls — and
            the frame is the checklist's own, so nothing is left behind when it
            hides. Mounted only while no project polls, so its checks stop with it. -->
-      <SetupChecklist dismissKey="sidebar" hideWhenComplete optional={["poll", "linear"]} class="mb-2 rounded-md border border-dashed border-edge p-2" />
+      <SetupChecklist compact dismissKey="sidebar" hideWhenComplete optional={["poll", "linear"]} class="mb-2" />
     {/if}
     {@const gap = drag?.kind === "group" ? groupTarget : target?.kind === "top" ? target.index : null}
     <!-- The sidebar owns scrolling; Activity has its own bounded footer. -->

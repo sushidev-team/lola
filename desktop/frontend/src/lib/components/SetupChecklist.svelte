@@ -163,6 +163,7 @@
   import Icon from "$lib/components/Icon.svelte";
 
   let {
+    compact = false,
     setup = false,
     linearKey = "unknown",
     hideWhenComplete = false,
@@ -170,6 +171,8 @@
     dismissKey = "",
     class: klass = "",
   }: {
+    /** Sidebar layout with completed checks folded away. */
+    compact?: boolean;
     /** The first-run screen: no config yet (see checklist()). */
     setup?: boolean;
     /** The setup screen's own verdict on the typed key. */
@@ -197,6 +200,7 @@
   let failed = $state(false);
   let running = $state(false);
   let copied = $state("");
+  let showPassed = $state(false);
 
   const storageKey = $derived(dismissKey ? `lola.checklist.${dismissKey}` : "");
   function readDismissed(key: string): boolean {
@@ -209,6 +213,8 @@
   }
 
   const items = $derived(results ? checklist(results, { setup, linearKey }) : []);
+  const passed = $derived(items.filter((i) => i.state === "ok"));
+  const visibleItems = $derived(compact ? items.filter((i) => i.state !== "ok") : items);
   const complete = $derived(!!results && items.every((i) => i.state === "ok"));
   const settled = $derived(!!results && items.every((i) => i.state === "ok" || optional.includes(i.id)));
   const remaining = $derived(items.filter((i) => i.state !== "ok").length);
@@ -253,46 +259,73 @@
   }
 </script>
 
-{#if !dismissed && !(hideWhenComplete && settled)}
-  <section class="grid gap-2 text-sm {klass}" aria-labelledby="setup-checklist-title">
-    <div class="flex items-center gap-2">
-      <h2 id="setup-checklist-title" class="font-medium text-ink">Setup checklist</h2>
-      {#if results}
-        <span class="text-faint" role="status">{complete ? "All set." : `${remaining} left`}</span>
+{#snippet checkRow(item: ChecklistItem)}
+  <li class="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-2" data-item={item.id} data-state={item.state}>
+    <span class="pt-0.5 {item.state === 'ok' ? 'text-good' : item.state === 'todo' ? 'text-warn' : 'text-faint'}"
+      aria-label={item.state === "ok" ? "Done" : item.state === "todo" ? "To do" : "Not checked"}>
+      <Icon name={item.state === "ok" ? "circle-check" : "circle"} size={14} />
+    </span>
+    <div class="min-w-0">
+      <span class="text-ink">{item.title}</span>
+      <span class="block wrap-anywhere text-faint">{item.sentence}</span>
+      {#if item.fix?.kind === "command"}
+        <span class="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
+          <code class="selectable min-w-0 break-all rounded bg-canvas px-1.5 py-0.5 font-mono text-ink">{item.fix.command}</code>
+          <Button size="xs" aria-label={`Copy command: ${item.fix.command}`} onclick={() => item.fix?.kind === "command" && copy(item.id, item.fix.command)}>
+            {copied === item.id ? "Copied" : "Copy"}
+          </Button>
+        </span>
+      {:else if item.fix?.kind === "action"}
+        {@const action = item.fix}
+        <span class="mt-1 block"><Button size="xs" variant="secondary" class="max-w-full h-auto! min-h-6 whitespace-normal! text-left" onclick={() => void action.run()}>{action.label}</Button></span>
       {/if}
-      <Button size="xs" class="ml-auto" disabled={running} onclick={run}>{running ? "Checking…" : "Check again"}</Button>
-      {#if dismissKey}<Button size="xs" aria-label="Dismiss setup checklist" onclick={dismiss}>Dismiss</Button>{/if}
+    </div>
+  </li>
+{/snippet}
+
+{#if !dismissed && !(hideWhenComplete && settled)}
+  <section class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 text-sm {compact ? 'rounded-md border border-edge bg-panel p-2' : ''} {klass}" aria-label="Setup checklist">
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <h2 class="min-w-0 font-medium text-ink">Setup checklist</h2>
+      {#if !compact}
+        {#if results}
+          <span class="text-faint" role="status">{complete ? "All set." : `${remaining} left`}</span>
+        {/if}
+        <Button size="xs" class="ml-auto" disabled={running} onclick={run}>{running ? "Checking…" : "Check again"}</Button>
+      {/if}
+      {#if dismissKey}
+        <Button size="xs" icon class={compact ? "ml-auto" : ""} title="Dismiss setup checklist" aria-label="Dismiss setup checklist" onclick={dismiss}>
+          <Icon name="x" size={14} />
+        </Button>
+      {/if}
     </div>
     {#if failed && !results}
       <p class="text-bad" role="alert">The checks could not run. Try again.</p>
     {:else if !results}
       <p class="text-faint">Checking…</p>
-    {:else}
-      <ul class="grid gap-1.5" aria-label="Setup checklist" class:opacity-60={running}>
-        {#each items as item (item.id)}
-          <li class="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-2" data-item={item.id} data-state={item.state}>
-            <span class="pt-0.5 {item.state === 'ok' ? 'text-good' : item.state === 'todo' ? 'text-warn' : 'text-faint'}"
-              aria-label={item.state === "ok" ? "Done" : item.state === "todo" ? "To do" : "Not checked"}>
-              <Icon name={item.state === "ok" ? "circle-check" : "circle"} size={14} />
-            </span>
-            <div class="min-w-0">
-              <span class="text-ink">{item.title}</span>
-              <span class="block text-faint">{item.sentence}</span>
-              {#if item.fix?.kind === "command"}
-                <span class="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
-                  <code class="selectable min-w-0 break-all rounded bg-canvas px-1.5 py-0.5 font-mono text-ink">{item.fix.command}</code>
-                  <Button size="xs" aria-label={`Copy command: ${item.fix.command}`} onclick={() => item.fix?.kind === "command" && copy(item.id, item.fix.command)}>
-                    {copied === item.id ? "Copied" : "Copy"}
-                  </Button>
-                </span>
-              {:else if item.fix?.kind === "action"}
-                {@const action = item.fix}
-                <span class="mt-1 block"><Button size="xs" variant="secondary" onclick={() => void action.run()}>{action.label}</Button></span>
-              {/if}
-            </div>
-          </li>
-        {/each}
+    {:else if visibleItems.length}
+      <ul class="grid min-w-0 gap-2" aria-label="Setup checklist" class:opacity-60={running}>
+        {#each visibleItems as item (item.id)}{@render checkRow(item)}{/each}
       </ul>
+    {/if}
+    {#if compact}
+      <div class="flex flex-wrap items-center justify-between gap-1 border-t border-edge pt-1.5">
+        {#if passed.length}
+          <Button size="xs" aria-expanded={showPassed} onclick={() => showPassed = !showPassed}>
+            <Icon name="circle-check" size={14} class="text-good" />
+            {passed.length} passed
+            <Icon name={showPassed ? "chevron-up" : "chevron-down"} size={12} />
+          </Button>
+        {/if}
+        <Button size="xs" icon class="ml-auto" title="Check again" aria-label="Check again" loading={running} onclick={run}>
+          <Icon name="refresh-cw" size={14} />
+        </Button>
+      </div>
+      {#if showPassed && passed.length}
+        <ul class="grid min-w-0 gap-2" aria-label="Passed checks" class:opacity-60={running}>
+          {#each passed as item (item.id)}{@render checkRow(item)}{/each}
+        </ul>
+      {/if}
     {/if}
   </section>
 {/if}
