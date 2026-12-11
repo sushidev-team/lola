@@ -176,6 +176,42 @@ it('uses the enabled annotation shortcuts on the page and leaves typing, composi
   } finally { frame.remove(); vi.restoreAllMocks(); }
 });
 
+it('scrolls the pane under the drawing tool and chains to its parent at the edge', () => {
+  const frame = document.createElement('iframe');
+  document.body.appendChild(frame);
+  const child = frame.contentWindow!, doc = child.document;
+  const post = vi.spyOn(child.parent, 'postMessage').mockImplementation(() => {});
+  try {
+    doc.body.innerHTML = '<main><section><button>Draw here</button></section></main>';
+    const outer = doc.querySelector('main')!, inner = doc.querySelector('section')!;
+    for (const pane of [inner, outer]) {
+      pane.style.overflowY = 'auto';
+      Object.defineProperties(pane, {scrollHeight:{value:200}, clientHeight:{value:100}});
+      pane.scrollBy = (options?: ScrollToOptions | number, y: number = 0) => {
+        const dy = typeof options === 'number' ? y : options?.top ?? 0;
+        pane.scrollTop = Math.min(100, pane.scrollTop + dy);
+      };
+    }
+    Object.defineProperty(doc, 'elementFromPoint', {value: () => doc.querySelector('button')});
+    new Function('window', 'document', script)(child, doc);
+    const documentId = post.mock.calls[0][0].documentId;
+    const send = (data: object) => child.dispatchEvent(new MessageEvent('message', {
+      source:child.parent, data:{target:'lola-preview', documentId, ...data},
+    }));
+    const wheel = {type:'scroll-at', x:20, y:15, dx:0, dy:40, mode:0};
+    send({type:'pick', on:true, tool:'area'});
+    send(wheel);
+    expect([inner.scrollTop, outer.scrollTop]).toEqual([40, 0]);
+    inner.scrollTop = 100;
+    send(wheel);
+    expect(outer.scrollTop).toBe(40);
+    send({...wheel, documentId:'previous-page'});
+    send({type:'pick', on:false});
+    send(wheel);
+    expect(outer.scrollTop).toBe(40);
+  } finally { frame.remove(); vi.restoreAllMocks(); }
+});
+
 it('highlights a clicked element and reports only enclosed visible targets for a drag', () => {
   const frame = document.createElement('iframe');
   document.body.appendChild(frame);

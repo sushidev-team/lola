@@ -90,6 +90,30 @@
 
   function onMove(e) { if (elementTool) draw(pickable(e.target)); }
 
+  function scrollAt(m) {
+    if (!picking || m.documentId !== documentId || ![m.x, m.y, m.dx, m.dy].every(Number.isFinite)) return;
+    var hit = document.elementFromPoint(m.x, m.y);
+    // Each axis can belong to a different pane. At its edge, let the next
+    // scrollable ancestor take the gesture unless the page disabled chaining.
+    function scrollAxis(delta, horizontal) {
+      if (!delta) return;
+      for (var el = hit; el; el = el.parentElement) {
+        var style = getComputedStyle(el), root = el === document.scrollingElement;
+        var overflow = horizontal ? style.overflowX : style.overflowY;
+        if (!/^(auto|scroll|overlay)$/.test(overflow) && !(root && overflow === "visible")) continue;
+        var size = horizontal ? el.clientWidth : el.clientHeight;
+        if ((horizontal ? el.scrollWidth : el.scrollHeight) <= size) continue;
+        var offset = horizontal ? "scrollLeft" : "scrollTop", before = el[offset];
+        var unit = m.mode === 2 ? size : m.mode === 1 ? parseFloat(style.lineHeight) || 16 : 1;
+        el.scrollBy({left: horizontal ? delta * unit : 0, top: horizontal ? 0 : delta * unit, behavior: "instant"});
+        if (el[offset] !== before || /^(contain|none)$/.test(horizontal ? style.overscrollBehaviorX : style.overscrollBehaviorY)) break;
+      }
+    }
+    scrollAxis(m.dx, true);
+    scrollAxis(m.dy, false);
+    if (elementTool) draw(pickable(document.elementFromPoint(m.x, m.y)));
+  }
+
   function alignSelection() {
     if (!selected) return;
     // The host draws the selection so it can capture the original page colors.
@@ -569,6 +593,7 @@
     }
     if (e.data.type === "comment-anchors" && e.data.documentId === documentId) watchComments(e.data);
     if (e.data.type === "pick-at") pickAt(e.data);
+    if (e.data.type === "scroll-at") scrollAt(e.data);
     if (e.data.type === "hover-at" && picking && e.data.documentId === documentId) {
       var hovered = Number.isFinite(e.data.x) && Number.isFinite(e.data.y) ? document.elementFromPoint(e.data.x, e.data.y) : null;
       draw(pickable(hovered));

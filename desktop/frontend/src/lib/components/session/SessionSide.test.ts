@@ -939,6 +939,10 @@ it('edits a staged label inline and sends its revised text alongside the drawing
       await say({type:'mode', picking:true});
       const surface = button('Place preview annotation');
       Object.defineProperties(surface, {clientWidth: {value: 800}, clientHeight: {value: 600}});
+      await fireEvent.wheel(surface, {clientX:160, clientY:85, deltaY:45});
+      expect(post).toHaveBeenLastCalledWith({
+        target:'lola-preview', type:'scroll-at', documentId:'test-page', x:60, y:35, dx:0, dy:45, mode:0,
+      }, origin);
       await fireEvent.click(surface); // Keyboard placement at the visible center.
       const arrow = name === 'Draw arrow' ? {tail:'5.1 PPH 1 Projektvorbereitung', tip:'iframe#proposal', embedded:true} : undefined;
       await say({type:'pick', selector:arrow ? 'iframe#proposal' : '#delivery', arrow, url:origin, rect:{x:0,y:0,w:50,h:50}});

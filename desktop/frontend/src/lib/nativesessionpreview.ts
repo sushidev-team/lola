@@ -64,15 +64,11 @@ export class NativeSessionPage {
         last = "hidden";
       } else {
         for (const el of stage.querySelectorAll<HTMLElement>(
-          '.live-tools,.batch-actions,.tool-hint,[role=dialog],[role=status],[role=progressbar],.comment-layer > *,[aria-label="Place preview annotation"]')) {
+          '.live-tools,.batch-actions,.tool-hint,[role=dialog],[role=status],[role=progressbar],.comment-layer > *')) {
           if (!el.getClientRects().length) continue;
           const rect = el.getBoundingClientRect();
           if (el.matches(".comment-border")) {
             outline(rect, parseFloat(getComputedStyle(el).borderTopWidth) * zoom);
-            continue;
-          }
-          if (el.matches('[aria-label="Place preview annotation"]')) {
-            addRect(rect, controls);
             continue;
           }
           if (el.matches(".mark")) {
@@ -132,7 +128,8 @@ export class NativeSessionPage {
           addRect(outside, holes);
           addRect(outside, controls);
         }
-        const layout = {x:area.x,y:area.y,width:area.width,height:area.height,logical:viewport.clientWidth,viewport:innerWidth,holes,controls,ink};
+        const drawing = !!stage.querySelector('[aria-label="Place preview annotation"]');
+        const layout = {x:area.x,y:area.y,width:area.width,height:area.height,logical:viewport.clientWidth,viewport:innerWidth,holes,controls,ink,drawing};
         const key = JSON.stringify(layout);
         if (key !== last) { this.send("place", layout); last = key; }
       }

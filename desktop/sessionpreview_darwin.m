@@ -108,9 +108,17 @@ WKWebsiteDataStore *lolaSessionStore(NSDictionary *route) {
 
 @interface LolaSessionPage ()
 @property(nonatomic, strong) CALayer *annotationLayer;
+@property(nonatomic) BOOL drawing;
 @end
 
 @implementation LolaSessionPage
+
+// Draw in the host overlay, but let WebKit scroll the content under the
+// pointer, including nested frames. Host controls keep their own wheel input.
+- (NSView *)hitTest:(NSPoint)point {
+    if (self.drawing && NSApp.currentEvent.type != NSEventTypeScrollWheel) return nil;
+    return [super hitTest:point];
+}
 
 // Vector annotations stay above WebKit's backing layers while its document
 // continues to paint and scroll at the window's native resolution.
@@ -173,6 +181,7 @@ WKWebsiteDataStore *lolaSessionStore(NSDictionary *route) {
     self.wantsLayer = YES;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    self.drawing = [args[@"drawing"] boolValue];
     [self setCutouts:args[@"holes"] controls:args[@"controls"] scale:scale];
     [self placeInk:args[@"ink"] scale:scale];
     [CATransaction commit];

@@ -138,6 +138,25 @@
   function hover(point?: Point) {
     peer?.postMessage({target: PICKER_SOURCE, documentId, type: "hover-at", ...point}, frameOrigin);
   }
+  // The host drawing surface sits above the iframe. A wheel event cannot
+  // bubble into the document below it, so send it in page coordinates.
+  $effect(() => {
+    const node = stage, page = frame, win = peer, doc = documentId, scale = layout.scale;
+    if (!active || !picking || !node || !page || !win || !doc) return;
+    const wheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey || !(event.target instanceof Element) ||
+          !event.target.closest(".draw,.comment-layer")) return;
+      const box = page.getBoundingClientRect();
+      const x = (event.clientX - box.left) / scale, y = (event.clientY - box.top) / scale;
+      if (x < 0 || y < 0 || event.clientX >= box.right || event.clientY >= box.bottom) return;
+      event.preventDefault();
+      const mode = event.deltaMode;
+      win.postMessage({target: PICKER_SOURCE, type: "scroll-at", documentId: doc, x, y, mode,
+        dx: event.deltaX / (mode === 0 ? scale : 1), dy: event.deltaY / (mode === 0 ? scale : 1)}, frameOrigin);
+    };
+    node.addEventListener("wheel", wheel, {passive:false});
+    return () => node.removeEventListener("wheel", wheel);
+  });
   type CommentRect = Rect & { number: number; originX?: number; originY?: number };
   let bounds = $state<Rect>();
   const drafts = $derived(req ? feedback.elementsFor(req.sessionId) : []);

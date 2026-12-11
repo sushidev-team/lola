@@ -94,7 +94,7 @@ it("routes drawing gestures to the host while compositing only the mark over the
   const release = page.place(stage, stage, viewport);
   try {
     expect(send).toHaveBeenCalledWith("place", expect.objectContaining({
-      holes: [], controls: [{x:0,y:0,w:200,h:100}],
+      drawing: true, holes: [], controls: [],
       ink: [{points:[15,10,65,10,65,50,15,50], closed:true, fill:0.09, stroke:1}],
     }));
     expect(snapshot).not.toHaveBeenCalled();
