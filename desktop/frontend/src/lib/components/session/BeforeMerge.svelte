@@ -211,7 +211,12 @@
       <p class="next"><Skeleton width="52%" height="18px"/></p>
       {#if session.location !== 'ssh' && !hideMerge}<div class="pr-actions loading-actions"><Skeleton height={reviewLayout ? '34px' : '26px'}/><Skeleton height={reviewLayout ? '34px' : '26px'}/></div>{/if}
     </div>
-  {:else if terminal}<p class="terminal"><Icon name={current?.state === 'MERGED' ? 'check' : 'circle-minus'} size={15} /><span>{current?.state === 'MERGED' ? 'Merged' : 'Closed without merging'}</span></p>
+  {:else if terminal}
+    {@const merged = current?.state === 'MERGED'}
+    <p class="terminal" class:merged>
+      <Icon name={merged ? 'git-merge' : 'circle-minus'} size={15} />
+      <span>{merged ? 'Merged' : 'Closed without merging'}</span>
+    </p>
   {:else if current}
     <div class="signals" aria-label="Merge checks">
       {#each signals as signal}<div class="signal" data-signal={signal.label.toLowerCase()} use:tooltip={`${signal.label}: ${signal.value}`}><Icon name={signal.icon} size={15} class={`text-${signal.tone} ${signal.icon === 'loader-circle' ? 'merge-spinner' : ''}`} /><span class="signal-label">{signal.label}</span><span class="signal-value text-{signal.tone}">{signal.value}</span></div>{/each}
@@ -326,6 +331,16 @@
   .overlaps { display:flex;align-items:center;gap:6px;margin-top:12px;font-size:10px;line-height:16px;color:var(--color-faint); }
   .muted,.notice,.error { font-size:11px;line-height:17px;margin-top:8px; } .muted,.notice { color:var(--color-faint); }
   .error button { text-decoration:underline; } .terminal { display:flex;align-items:center;gap:7px;color:var(--color-faint);font-size:12px; }
+  .terminal.merged {
+    width:fit-content;
+    gap:5px;
+    padding:3px 10px;
+    border-radius:999px;
+    background:#8250df;
+    color:white;
+    font-weight:600;
+    line-height:18px;
+  }
   .review-layout .signals { grid-template-columns:minmax(0,1fr); gap:14px; padding:6px 0 16px; border:0; }
   .review-layout .signal { display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:8px; align-items:center; }
   .review-layout .signal-label,.review-layout .signal-value { font-size:12px; line-height:18px; }
