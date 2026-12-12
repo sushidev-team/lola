@@ -1,5 +1,6 @@
 <script lang="ts">
   import { TalkService } from '@bindings/desktop';
+  import { imageRoot } from '$lib/messageimage';
   import { untrack } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import Modal from '../Modal.svelte';
@@ -26,8 +27,7 @@
     if (originals.has(path)) { loading = false; return; }
     let cancelled = false;
     loading = true;
-    // Older messages can still reference an image saved in the original worktree.
-    const root = attachmentRoot && path.startsWith(attachmentRoot + '/.lola/images/') ? attachmentRoot : worktree;
+    const root = imageRoot(path, worktree, attachmentRoot);
     TalkService.ReadAttachmentImage(root, path).then(data => {
       if (!cancelled) originals.set(path, data);
     }).catch(() => {

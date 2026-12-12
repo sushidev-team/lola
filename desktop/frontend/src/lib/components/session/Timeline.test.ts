@@ -672,6 +672,52 @@ describe("Timeline turns", () => {
     expect(document.activeElement).toBe(tile);
   });
 
+  it("restores a preview comment screenshot from the session and reuses the saved thumbnail", async () => {
+    const path = "/private/tab/.lola/images/paste-section.jpg";
+    const extra = "/checkout/.lola/images/extra.png";
+    const v = setup([human("h1", `Check this\nSelected section screenshot at comment time:\n${path}\n${extra}`, 1,
+      { origin: "preview" })], [], { worktree: "/checkout", attachmentRoot: "/private/tab" });
+    v.sentThumbs.set(extra, "data:image/jpeg;base64,extra");
+    svc.ReadAttachmentImage.mockClear();
+    const drawImage = vi.fn();
+    vi.stubGlobal("Image", class {
+      naturalWidth = 1200;
+      naturalHeight = 600;
+      decode = async () => {};
+    });
+    const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D);
+    const encode = vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/jpeg;base64,small");
+    try {
+      const { unmount } = render(Timeline, { sessionId: SID });
+      expect(await screen.findByRole("img", { name: "Image 1" })).toHaveAttribute("src", "data:image/jpeg;base64,small");
+      expect(screen.getByRole("img", { name: "Image 2" })).toHaveAttribute("src", v.sentThumbs.get(extra));
+      expect(svc.ReadAttachmentImage).toHaveBeenCalledExactlyOnceWith("/private/tab", path);
+      expect(drawImage).toHaveBeenCalledWith(expect.objectContaining({ src: "data:image/png;base64,original" }), 0, 0, 288, 144);
+      unmount();
+      render(Timeline, { sessionId: SID });
+      await settle();
+      expect(screen.getByRole("img", { name: "Image 1" })).toHaveAttribute("src", "data:image/jpeg;base64,small");
+      expect(svc.ReadAttachmentImage).toHaveBeenCalledOnce();
+    } finally {
+      context.mockRestore();
+      encode.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps the gallery accessible when a queued preview screenshot is missing", async () => {
+    const path = "/checkout/.lola/images/gone.jpg";
+    setup([human("h1", path, 1, { origin: "preview", delivered: false })], [], { worktree: "/checkout" });
+    svc.ReadAttachmentImage.mockClear().mockRejectedValueOnce(new Error("gone"));
+    render(Timeline, { sessionId: SID });
+    await settle();
+    expect(svc.ReadAttachmentImage).toHaveBeenCalledExactlyOnceWith("/checkout", path);
+    const tile = screen.getByRole("button", { name: "Preview image 1" });
+    expect(tile.querySelector("[data-attach-glyph=image]")).not.toBeNull();
+    await fireEvent.click(tile);
+    expect(await screen.findByRole("dialog", { name: "Image 1 · 1" })).toBeVisible();
+  });
+
   it("a sent image with no thumbnail draws a glyph and no word", async () => {
     setup([human("h1", "/w/.lola/images/a.png", 1)]);
     const { container } = render(Timeline, { sessionId: SID });

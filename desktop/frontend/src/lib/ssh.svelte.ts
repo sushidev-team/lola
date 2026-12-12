@@ -257,7 +257,7 @@ class SessionView {
     this.expanded.add(id);
   }
   openedFolds = new SvelteSet<string>();
-  /** The thumbnails of images sent from here, by path. Memory only: a restart draws a plain tile. */
+  /** In-memory thumbnails by path. Preview comments refill missing tiles on sight. */
   sentThumbs = new SvelteMap<string, string>();
   /**
    * Focus requests are counters, and `seen` is how far each has been honoured. Both

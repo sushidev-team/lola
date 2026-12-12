@@ -10,6 +10,7 @@
   import { clampsRow, fitNames, type StoryRow, type TurnFiles } from "$lib/turns";
   import { answerShaped } from "$lib/answerblocks";
   import { youAttachments, type YouPart } from "$lib/composerpaste";
+  import { imageRoot, previewThumbnail } from "$lib/messageimage";
   import Button from "../Button.svelte";
   import Chevron from "../Chevron.svelte";
   import Disclosure from "../Disclosure.svelte";
@@ -106,18 +107,20 @@
   {@const h = row.item.human}
   {#if h}
     {@const sent = youAttachments(h.text)}
+    {@const preview = h.origin === "preview"}
     {#if gallery !== null}<MessageGallery images={sent.images} initial={gallery} worktree={session?.worktree ?? ""} attachmentRoot={session?.attachmentRoot} thumbs={view.sentThumbs} onclose={() => gallery = null} />{/if}
     <span class="sr-only">You said</span>
     <div class="cv-user-message text-prose" class:cv-message-with-images={sent.images.length > 0} data-voice="you">
       {#if sent.images.length}
-        <div class="cv-message-images" style:height="{60 + (sent.images.length - 1) * 22}px" data-you-images>
+        <div class="cv-message-images" class:cv-preview-images={preview} style:height={preview ? undefined : `${60 + (sent.images.length - 1) * 22}px`} data-you-images>
           {#each sent.images as im, imageIndex (im.n)}
             {@const thumb = view.sentThumbs.get(im.path)}
-            <button type="button" class="cv-message-image" style:top="{imageIndex * 22}px" style:left="{(imageIndex % 3) * 5}px" title="Image {im.n}" aria-label="Preview image {im.n}" data-you-image={im.n} onclick={() => gallery = imageIndex}>
+            {@const root = imageRoot(im.path, session?.worktree ?? "", session?.attachmentRoot)}
+            <button type="button" class="cv-message-image" style:top={preview ? undefined : `${imageIndex * 22}px`} style:left={preview ? undefined : `${(imageIndex % 3) * 5}px`} title="Image {im.n}" aria-label="Preview image {im.n}" data-you-image={im.n} onclick={() => gallery = imageIndex}>
               {#if thumb}
                 <img src={thumb} alt="Image {im.n}" />
               {:else}
-                <span class="cv-message-image-placeholder"><AttachGlyph kind="image" class="size-5" /></span>
+                <span class="cv-message-image-placeholder" {@attach preview ? previewThumbnail(root, im.path, view.sentThumbs) : undefined}><AttachGlyph kind="image" class="size-5" /></span>
               {/if}
               <span class="cv-message-image-number num" aria-hidden="true">{im.n}</span>
             </button>
