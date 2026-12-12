@@ -1053,7 +1053,7 @@ it('asks about the picked element and follows up in its preview tab without send
   const id = freshSession({devUrls:[url]});
   vi.mocked(PreviewService.Open).mockResolvedValue(origin + '/orders');
   const ask = vi.mocked(PreviewService.AskQuestion);
-  ask.mockResolvedValueOnce('This is the due date.').mockRejectedValueOnce(new Error('Helper unavailable')).mockResolvedValueOnce('Yes.');
+  ask.mockResolvedValueOnce('This is the due date.').mockRejectedValueOnce(new Error('Helper unavailable')).mockResolvedValueOnce('**Yes.** See `Order.vue:42`.');
   const send = vi.mocked(DaemonService.SendFeedback).mock.calls.length;
   render(PreviewWorkspace);
   preview.open(id, url);
@@ -1071,6 +1071,7 @@ it('asks about the picked element and follows up in its preview tab without send
     expect(await screen.findByText('This is the due date.')).toBeVisible();
     const [session, question, context] = ask.mock.calls.at(-1)!;
     expect([session, question]).toEqual([id,'What does this mean?']);
+    expect(JSON.parse(context)).toMatchObject({origin:'http://localhost:3000',canHandoff:true});
     expect(JSON.parse(context).selection).toEqual({selector:'#due',text:'01.12.2026',path:'/orders'});
     expect(context).not.toMatch(/secret markup|token=private/);
     const field = screen.getByRole('textbox',{name:'Quick chat question'});
@@ -1080,6 +1081,9 @@ it('asks about the picked element and follows up in its preview tab without send
     expect(field).toHaveValue('Is that December?');
     await fireEvent.click(screen.getByRole('button',{name:'Ask'}));
     expect(await screen.findByText('Yes.')).toBeVisible();
+    expect(screen.getByText('Yes.').closest('strong')).toBeTruthy();
+    expect(screen.getByRole('log').querySelector('[data-rich] code')).toHaveTextContent('Order.vue:42');
+    expect(screen.getByRole('log')).toContainElement(screen.getByRole('button',{name:'Continue in Conversation'}));
     expect(JSON.parse(ask.mock.calls.at(-1)![2]).history[0].answer).toBe('This is the due date.');
     const view = ssh.view(id);
     view.agentDraft = 'Keep the existing date format.';

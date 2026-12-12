@@ -56,7 +56,7 @@ export function previewHandoff(tab: OpenPreviewTab): string {
   return [header, ...blocks.reverse()].join("\n\n").replaceAll("\u2060", "");
 }
 
-export async function askPreviewQuestion(tab: OpenPreviewTab) {
+export async function askPreviewQuestion(tab: OpenPreviewTab, canHandoff: boolean) {
   const chat = tab.chat;
   const question = chat.draft.trim();
   if (!question || chat.pending) return;
@@ -69,8 +69,10 @@ export async function askPreviewQuestion(tab: OpenPreviewTab) {
   chat.error = "";
   chat.turns.push(exchange);
   try {
+    // Send only the origin for matching against the daemon's dev servers.
+    const origin = !tab.request.external && tab.currentURL ? new URL(tab.currentURL).origin : undefined;
     const answer = await PreviewService.AskQuestion(tab.request.sessionId, question, JSON.stringify({
-      path, title: (tab.documentTitle || tab.title).slice(0, 300), selection: chat.selection, history,
+      origin, canHandoff, path, title: (tab.documentTitle || tab.title).slice(0, 300), selection: chat.selection, history,
     }));
     chat.turns[chat.turns.length - 1].answer = answer;
     chat.draft = "";

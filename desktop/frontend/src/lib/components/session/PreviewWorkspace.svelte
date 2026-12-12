@@ -59,6 +59,7 @@
   let chosenAgent = $state("");
   const conversation = $derived(agents.find(s => s.id === chosenAgent) ?? agents.find(s => s.id === nav.focusedTerm)
     ?? agents.find(s => displayFor(s.agentState) !== "gone") ?? agents[0]);
+  const canHandoff = $derived(conversation ? !conversation.goalId : !!session?.canOpenAgentTab);
   let handingOff = $state(false);
   async function continueInConversation() {
     const tab = current;
@@ -464,7 +465,7 @@
                     <ExternalPreview {tab} active={preview.visible && current === tab && !editing && !(compact && expanded)}
                       onNewTab={url => preview.openLink(tab.request.sessionId, url, servers)} bind:this={pages[tab.id]} />
                   {:else}
-                    <SessionPreview {tab} active={preview.visible && current === tab && !editing && !(compact && expanded)}
+                    <SessionPreview {tab} {canHandoff} active={preview.visible && current === tab && !editing && !(compact && expanded)}
                       onPresetChange={() => { customWidth = null; customHeight = null; }} bind:this={pages[tab.id]} />
                   {/if}
                 {/key}
@@ -496,7 +497,7 @@
                   </header>
                   {#if preview.rightPanel === "chat"}
                     {#key current.id}<PreviewChat tab={current} starting={handingOff}
-                      onhandoff={(conversation ? !conversation.goalId : session?.canOpenAgentTab) ? continueInConversation : undefined} />{/key}
+                      onhandoff={canHandoff ? continueInConversation : undefined} />{/key}
                   {:else if conversation}
                     {#key conversation.id}
                       <ConversationUpdates sessionId={conversation.id} />

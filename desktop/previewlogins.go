@@ -19,7 +19,7 @@ type TestLoginList struct {
 
 // Match the advertised origin to exactly one project. On older stack snapshots
 // a member's port lease identifies it only when the session advertises that origin.
-func loginOwner(data protocol.SessionsData, session, url string) (string, error) {
+func previewOwner(data protocol.SessionsData, session, url string) (string, error) {
 	u, err := preview.Allowed(url)
 	if err != nil {
 		return "", err
@@ -59,7 +59,7 @@ func (s *PreviewService) TestLogins(session, url string) (TestLoginList, error) 
 	if err != nil {
 		return TestLoginList{}, err
 	}
-	project, err := loginOwner(data, session, url)
+	project, err := previewOwner(data, session, url)
 	if err != nil {
 		return TestLoginList{}, err
 	}
@@ -84,7 +84,7 @@ func (s *PreviewService) loginStore(session, url, project, frameOrigin string) (
 	if err != nil {
 		return devlogin.Store{}, err
 	}
-	owner, err := loginOwner(data, session, url)
+	owner, err := previewOwner(data, session, url)
 	if err != nil {
 		return devlogin.Store{}, err
 	}

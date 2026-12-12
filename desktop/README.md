@@ -254,6 +254,14 @@ original URL, so absolute save requests use the same origin and login. Tabs
 for the same session and dev-server origin share a temporary browser store.
 On macOS 12 and 13, Preview uses its loopback iframe proxy.
 
+Open **Quick chat** or pick an element and choose **Ask in chat** to ask about
+the page. For a session's dev server, the helper can request up to two read-only
+source lookups in the checkout serving that page. Lola sends matching excerpts
+to the session's AI provider. Searches include local edits and can include
+untracked source files. They skip symlinks, hidden paths and nested repositories.
+External pages get no repository lookup. **Continue in Conversation** opens the
+chat in an editable draft for the coding agent. Review it before sending.
+
 Sending preview annotations from a shell uses
 an agent tab in that checkout or starts one with the project's configured agent.
 You can also choose **+ → New agent conversation** in the session tab bar. The session’s Dev panel

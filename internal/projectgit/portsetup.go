@@ -70,7 +70,7 @@ func portPathOK(name string) bool {
 	return true
 }
 
-func readPortFile(root *os.Root, name string) ([]byte, bool) {
+func readSourceFile(root *os.Root, name string) ([]byte, bool) {
 	info, err := root.Lstat(name)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 128<<10 {
 		return nil, false
@@ -135,7 +135,7 @@ func (c Client) PortSources(ctx context.Context, dir string) ([]PortSource, erro
 		kind := paths[name]
 		source := PortSource{Path: name, ReadOnly: kind != "source"}
 		if kind != "marker" {
-			data, ok := readPortFile(root, name)
+			data, ok := readSourceFile(root, name)
 			if !ok {
 				continue
 			}
@@ -197,7 +197,7 @@ func (c Client) ApplyPortEdits(ctx context.Context, dir string, sources []PortSo
 		if src.ReadOnly || !portPathOK(src.Path) || portFileKind(path.Base(src.Path)) != "source" {
 			return errors.New("choose a tracked development file")
 		}
-		data, ok := readPortFile(root, src.Path)
+		data, ok := readSourceFile(root, src.Path)
 		if !ok {
 			return errors.New("development file changed; review ports again")
 		}

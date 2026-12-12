@@ -39,7 +39,7 @@
 
   // The canvas keys this instance by immutable package and page. A workspace
   // refresh must not restart a live sign-in while the reviewer is looking at it.
-  let { inline, tab, active = true, canComment = true, resumeKey, reviewAction, onPresetChange }: { inline?: PreviewRequest; tab?: OpenPreviewTab; reviewAction?: Snippet; active?: boolean; canComment?: boolean; resumeKey?: string; onPresetChange?: () => void } = $props();
+  let { inline, tab, active = true, canComment = true, canHandoff = false, resumeKey, reviewAction, onPresetChange }: { inline?: PreviewRequest; tab?: OpenPreviewTab; reviewAction?: Snippet; active?: boolean; canComment?: boolean; canHandoff?: boolean; resumeKey?: string; onPresetChange?: () => void } = $props();
   const inlinePage = untrack(() => inline);
   const req = $derived(inlinePage ?? tab?.request);
 
@@ -1034,7 +1034,7 @@
       target.chat.draft += "\n\n" + question;
     } else if (question) {
       target.chat.draft = question;
-      void askPreviewQuestion(target);
+      void askPreviewQuestion(target, canHandoff);
     }
     if (!editingDraft && !images.length) finishComment(false);
     void tick().then(() => document.querySelector<HTMLTextAreaElement>("[data-preview-right-panel] textarea[aria-label='Quick chat question']")?.focus());
