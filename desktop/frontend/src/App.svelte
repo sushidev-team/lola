@@ -115,6 +115,9 @@
   $effect(() => {
     void Events.Emit("app:preview-open", previewOpen).catch(() => {});
   });
+  $effect(() => {
+    void Events.Emit("app:preview-feedback-ready", !!preview.sendFeedback).catch(() => {});
+  });
 
   // Apply a Session-menu action to the current selection. AppKit delivers a menu
   // accelerator from ANY focus — including inside a live terminal, which is the
@@ -122,6 +125,10 @@
   // be repeated here, or ⌘⇧K would stack a second kill confirmation on top of an
   // open dialog.
   function sessionAction(action: string) {
+    if (action === "send-preview-feedback") {
+      preview.sendFeedback?.();
+      return;
+    }
     if (preview.request) {
       if (confirm.request) return;
       if (action === "toggle-git") {

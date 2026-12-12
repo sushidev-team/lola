@@ -647,7 +647,9 @@ it('sends the selected section screenshot with its DOM reference, note and addit
     expect(await fireEvent.paste(field, { clipboardData: { getData: () => 'ordinary words' } })).toBe(true);
     await fireEvent.input(field, { target: { value: 'Match this design' } });
     await fireEvent.click(send);
-    await fireEvent.click(screen.getByRole('button', {name:'Send feedback (1)'}));
+    const toolbarButton = screen.getByRole('button', {name:'Comment on element'});
+    expect(toolbarButton).toHaveFocus();
+    await fireEvent.keyDown(toolbarButton, {key:'Enter', metaKey:true, shiftKey:true});
     expect(DaemonService.SendFeedback).toHaveBeenCalledWith({
       session: id, comments: [], note: '', elements: [expect.objectContaining({ selector: '#picked', text: 'Brands', html: '<section id="picked">Brands</section>',
         note: ['Match this design', 'Selected section screenshot at comment time:', section, first, second].join('\n') })],
@@ -1044,4 +1046,124 @@ it('confirms clearing preview feedback and keeps the session’s diff drafts', a
     expect(feedback.elementsFor(id)).toHaveLength(0);
     expect(feedback.noteFor(id)).toBe('Review the diff too');
   } finally { feedback.clear(id); }
+});
+
+it('asks about the picked element and follows up in its preview tab without sending review feedback', async () => {
+  const url = 'http://localhost:3000/orders', origin = 'http://preview.localhost:5555';
+  const id = freshSession({devUrls:[url]});
+  vi.mocked(PreviewService.Open).mockResolvedValue(origin + '/orders');
+  const ask = vi.mocked(PreviewService.AskQuestion);
+  ask.mockResolvedValueOnce('This is the due date.').mockRejectedValueOnce(new Error('Helper unavailable')).mockResolvedValueOnce('Yes.');
+  const send = vi.mocked(DaemonService.SendFeedback).mock.calls.length;
+  render(PreviewWorkspace);
+  preview.open(id, url);
+  try {
+    const frame = await screen.findByLabelText('Preview of localhost:3000/orders') as HTMLIFrameElement;
+    const say = (data: object) => fireEvent(window, new MessageEvent('message', {
+      source:frame.contentWindow, origin, data:{source:'lola-preview',...data},
+    }));
+    await say({type:'ready', documentId:'orders'});
+    await fireEvent.click(screen.getByRole('button',{name:'Comment on element'}));
+    await say({type:'mode',picking:true});
+    await say({type:'pick',selector:'#due',url:origin + '/orders?token=private',text:'01.12.2026',html:'<span>secret markup</span>'});
+    await fireEvent.input(screen.getByRole('textbox',{name:'Element comment'}), {target:{value:'What does this mean?'}});
+    await fireEvent.click(screen.getByRole('button',{name:'Ask in chat'}));
+    expect(await screen.findByText('This is the due date.')).toBeVisible();
+    const [session, question, context] = ask.mock.calls.at(-1)!;
+    expect([session, question]).toEqual([id,'What does this mean?']);
+    expect(JSON.parse(context).selection).toEqual({selector:'#due',text:'01.12.2026',path:'/orders'});
+    expect(context).not.toMatch(/secret markup|token=private/);
+    const field = screen.getByRole('textbox',{name:'Quick chat question'});
+    await fireEvent.input(field,{target:{value:'Is that December?'}});
+    await fireEvent.keyDown(field,{key:'Enter'});
+    expect(await screen.findByRole('alert')).toHaveTextContent('Helper unavailable');
+    expect(field).toHaveValue('Is that December?');
+    await fireEvent.click(screen.getByRole('button',{name:'Ask'}));
+    expect(await screen.findByText('Yes.')).toBeVisible();
+    expect(JSON.parse(ask.mock.calls.at(-1)![2]).history[0].answer).toBe('This is the due date.');
+    const view = ssh.view(id);
+    view.agentDraft = 'Keep the existing date format.';
+    view.runDefault = true;
+    await fireEvent.input(field,{target:{value:'Please update the label.'}});
+    const calls = talkSvc.Say.mock.calls.length;
+    const handoff = () => fireEvent.click(screen.getByRole('button',{name:'Continue in Conversation'}));
+    await handoff();
+    const panel = screen.getByRole('complementary',{name:'Coding agent conversation'});
+    const composer = panel.querySelector<HTMLTextAreaElement>('[data-action-zone] textarea')!;
+    const draft = composer.value;
+    for (const part of ['/orders','#due','01.12.2026','What does this mean?','This is the due date.','Is that December?','Yes.','Please update the label.','Keep the existing date format.']) {
+      expect(draft).toContain(part);
+    }
+    expect(draft).not.toMatch(/secret markup|token=private/);
+    await waitFor(() => expect(composer).toHaveFocus());
+    expect(view.runDefault).toBe(false);
+    expect(talkSvc.Say).toHaveBeenCalledTimes(calls);
+    await fireEvent.click(screen.getByRole('button',{name:'Quick chat'}));
+    await handoff();
+    expect(view.agentDraft).toBe(draft);
+    await fireEvent.keyDown(screen.getByRole('complementary',{name:'Coding agent conversation'}).querySelector('textarea')!,{key:'Enter'});
+    await waitFor(() => expect(talkSvc.Say).toHaveBeenCalledWith(expect.objectContaining({session:id,text:draft})));
+    expect(feedback.elementsFor(id)).toHaveLength(0);
+    expect(DaemonService.SendFeedback).toHaveBeenCalledTimes(send);
+  } finally { preview.close(); }
+});
+
+it('opens the coding session conversation beside its preview and releases it on close', async () => {
+  const url = 'http://localhost:3000', id = freshSession({devUrls:[url]});
+  render(PreviewWorkspace);
+  preview.open(id, url);
+  try {
+    await fireEvent.click(await screen.findByRole('button',{name:'Conversation'}));
+    const panel = screen.getByRole('complementary',{name:'Coding agent conversation'});
+    const composer = panel.querySelector<HTMLTextAreaElement>('[data-action-zone] textarea')!;
+    await fireEvent.input(composer,{target:{value:'Show me the changes'}});
+    await fireEvent.keyDown(composer,{key:'Enter'});
+    await waitFor(() => expect(talkSvc.Say).toHaveBeenCalledWith(expect.objectContaining({session:id,text:'Show me the changes'})));
+    expect(preview.conversationSession).toBe(id);
+    await fireEvent.click(within(panel).getByRole('button',{name:'Close chat sidebar'}));
+    expect(preview.conversationSession).toBe('');
+    expect(preview.visible).toBe(true);
+  } finally { preview.close(); }
+});
+
+it('uses Escape on the open comment before clearing feedback or closing Preview', async () => {
+  const url = 'http://localhost:3000', origin = 'http://preview.localhost:5555';
+  const id = freshSession({devUrls:[url]});
+  vi.mocked(PreviewService.Open).mockResolvedValue(origin + '/');
+  render(PreviewWorkspace);
+  preview.open(id, url);
+  try {
+    const frame = await screen.findByLabelText('Preview of localhost:3000') as HTMLIFrameElement;
+    const say = (data: object) => fireEvent(window, new MessageEvent('message', {
+      source:frame.contentWindow, origin, data:{source:'lola-preview',...data},
+    }));
+    await say({type:'ready',documentId:'one'});
+    const picker = screen.getByRole('button',{name:'Comment on element'});
+    const openEditor = async () => {
+      await fireEvent.click(picker);
+      await say({type:'mode',picking:true});
+      await say({type:'pick',selector:'#hours',url:origin,text:'Offene Stunden'});
+      await say({type:'mode',picking:false});
+      return screen.getByRole('textbox',{name:'Element comment'});
+    };
+    const field = await openEditor();
+    await fireEvent.keyDown(field,{key:'Escape'});
+    expect(screen.queryByRole('dialog',{name:'Element comment'})).toBeNull();
+    expect(picker).toHaveFocus();
+    expect(preview.visible).toBe(true);
+    expect(screen.queryByText(/again to (clear|close)/)).toBeNull();
+
+    feedback.addElement(id,{url,selector:'#date',note:'Existing feedback'});
+    const dirty = await openEditor();
+    await fireEvent.input(dirty,{target:{value:'My unfinished comment'}});
+    await fireEvent.keyDown(dirty,{key:'Escape'});
+    expect(screen.getByText('Save changes?')).toBeVisible();
+    expect(dirty).toHaveValue('My unfinished comment');
+    await fireEvent.click(screen.getByRole('button',{name:'Discard'}));
+    expect(feedback.elementsFor(id)).toHaveLength(1);
+    expect(screen.queryByText(/again to (clear|close)/)).toBeNull();
+    await fireEvent.keyDown(picker,{key:'Escape'});
+    expect(screen.getByText(/again to clear preview feedback/)).toBeVisible();
+    expect(feedback.elementsFor(id)).toHaveLength(1);
+  } finally { preview.close(); feedback.clear(id); }
 });

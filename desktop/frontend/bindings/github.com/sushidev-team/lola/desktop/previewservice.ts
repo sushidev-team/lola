@@ -22,6 +22,14 @@ import * as preview$0 from "../internal/preview/models.js";
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
+/**
+ * AskQuestion runs a separate, bounded helper in Lola's helper directory.
+ * Only an explicit ask from the desktop supplies input. No review or agent pane is involved.
+ */
+export function AskQuestion(sessionID: string, question: string, evidence: string): $CancellablePromise<string> {
+    return $Call.ByID(2311937606, sessionID, question, evidence);
+}
+
 export function AutoTestLogin(session: string, url: string, project: string, name: string, frameOrigin: string): $CancellablePromise<devlogin$0.Credentials | null> {
     return $Call.ByID(1858931279, session, url, project, name, frameOrigin);
 }

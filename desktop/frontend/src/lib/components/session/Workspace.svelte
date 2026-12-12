@@ -16,17 +16,16 @@
   import { untrack, type Snippet } from "svelte";
   import { store } from "$lib/store.svelte";
   import { ssh } from "$lib/ssh.svelte";
-  import { talk } from "$lib/talk.svelte";
+  import { preview } from "$lib/preview.svelte";
   import { deriveSide, sideHasContent } from "$lib/sessionside";
   import { changesOffered } from "$lib/sessionview";
   import { inScope } from "$lib/turns";
-  import { bandTier, dockCards, isEnded, tierBandClass } from "$lib/ssh";
+  import { bandTier, isEnded, tierBandClass } from "$lib/ssh";
   import SSHTerminalPane from "../ssh/SSHTerminalPane.svelte";
   import DockArea from "../ssh/dock/DockArea.svelte";
   import HostBar from "../ssh/HostBar.svelte";
-  import TimelineSlot from "./TimelineSlot.svelte";
-  import { dropTargetId } from "$lib/composerpaste";
-  import ActionZone from "./ActionZone.svelte";
+  import ConversationUpdates from "./ConversationUpdates.svelte";
+  import ConversationColumn from "./ConversationColumn.svelte";
   import { OVERVIEW_PANEL, SIDE_MIN_WIDTH } from "$lib/sessionpanels";
 
   let { sessionId = "", covered = false, sidePanels = false, onmain, header }: { sessionId?: string; covered?: boolean; sidePanels?: boolean; header?: Snippet; onmain?: (rect: Rect, host: HTMLElement) => void } = $props();
@@ -34,67 +33,12 @@
   const view = $derived(ssh.view(sessionId));
   const session = $derived(sessionId ? store.sessionById(sessionId) : undefined);
 
-  // The push carries the glance every two seconds, and is always current. A moving lastSeq is
-  // the signal to fetch what changed.
-  const pushed = $derived(session?.ssh);
-  // Only the view is a dependency: a refused topic fetches inside follow(), and that reads state.
-  $effect(() => {
-    const v = view;
-    if (sessionId) return untrack(() => v.follow());
-  });
-  $effect(() => {
-    const conns = pushed?.connections;
-    if (conns) view.connections = conns;
-  });
-  const seq = $derived(pushed?.lastSeq ?? 0);
-  // The daemon coming back counts too: no seq moves for that, and a fetch that failed while it was
-  // down would otherwise stay failed for good.
-  $effect(() => {
-    if (view.pushed) return;
-    const s = seq;
-    const up = store.alive;
-    if (!sessionId) return;
-    untrack(() => {
-      view.resetIfBehind(s);
-      if (up || !view.loaded) void view.fetch();
-    });
-  });
-  // While a block runs, its row's preview and clock are worth one read a second.
-  const anyRunning = $derived(view.items.some((i) => i.block?.status === "running"));
-  $effect(() => {
-    if (view.pushed || !anyRunning || !sessionId) return;
-    const t = setInterval(() => void view.fetch(), 1000);
-    return () => clearInterval(t);
-  });
-  // "Predates" came from whichever daemon answered last. A restart moves no seq, so nothing else
-  // would ask again, and the message would outlive the daemon it was about.
-  const predates = $derived(view.predates);
-  $effect(() => {
-    if (view.pushed || !predates || !sessionId) return;
-    const t = setInterval(() => void view.fetch(), 3000);
-    return () => clearInterval(t);
-  });
-  // A prompt is not in the store, so no seq moves when one appears. While a connection comes up,
-  // a question is worth one read a second.
-  const signingIn = $derived(view.connections.some((c) => c.state === "connecting" || c.state === "authenticating"));
-  $effect(() => {
-    if (view.pushed || !signingIn || !sessionId) return;
-    const t = setInterval(() => void view.fetch(), 1000);
-    return () => clearInterval(t);
-  });
-  $effect(() => {
-    if (sessionId) return talk.poll(sessionId);
-  });
-
   const conn = $derived(view.active());
   // Fallback picks by urgency, which moves. Pin it, so a request arriving on another host never
   // flips the one being read.
   $effect(() => {
     if (conn && conn.id !== view.activeConn) view.activeConn = conn.id;
   });
-  const cards = $derived(dockCards(conn ? [conn] : [], view.tabItems, conn?.id ?? ""));
-  const deciding = $derived(cards[0]?.kind === "approval" || cards[0]?.kind === "go");
-
   const shown = $derived(view.connections.filter((c) => c.state !== "denied"));
   const band = $derived(tierBandClass(bandTier(shown, view.scope)));
 
@@ -161,19 +105,11 @@
     }
   });
 
-  // Clicking the story without selecting anything returns the keyboard to the composer. A person
-  // who clicked to read should be able to type next, and a selection they just made is theirs.
-  function clickStory(e: MouseEvent) {
-    const t = e.target as HTMLElement | null;
-    if (!t || t.closest("button,a,input,textarea,select,summary,[role='button'],[tabindex]")) return;
-    const sel = window.getSelection?.();
-    if (sel && !sel.isCollapsed) return;
-    view.composerFocus++;
-  }
 </script>
 
 {#if sessionId}
   {#key sessionId}
+    {#if preview.conversationSession !== sessionId}<ConversationUpdates {sessionId} />{/if}
     <div class="grid h-full min-h-0 w-full grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] bg-canvas" data-ssh-workspace {@attach attachWidth}>
       <DockArea {sessionId} covered={covered && !sidePanels} details={sideFits} {onmain}>
         {#snippet mainHeader()}
@@ -182,20 +118,9 @@
           {#if shown.length > 0}<HostBar {sessionId} />{/if}
         {/snippet}
 
-        {#if !showTerminal}
-          <!-- A size container, so the dock's cap is a share of THIS column. The rows live on an
-               inner grid, because a container query cannot restyle its own container. -->
-          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-          <div class="relative min-h-0 min-w-0 bg-canvas [container-type:size] {store.alive ? '' : 'ssh-offline'}" class:invisible={covered} inert={covered} onclick={clickStory} data-conversation data-file-drop-target id={dropTargetId(sessionId)}>
-            <div data-drop-hint aria-hidden="true">
-              <div class="sheets"><span class="sheet"></span><span class="sheet"></span><span class="sheet"></span></div>
-              <p>Drop images to attach</p>
-            </div>
-            <div class="ssh-col absolute inset-0 grid" data-carded={cards.length > 0 ? "" : undefined} data-deciding={deciding ? "" : undefined}>
-              <TimelineSlot {sessionId} {covered} {side} onside={sideFits ? () => view.openWidget(OVERVIEW_PANEL) : undefined} onraw={session ? () => ssh.selectCell(session.id, { key: "terminal", kind: "terminal" }) : undefined} />
-              <ActionZone {sessionId} {covered} />
-            </div>
-          </div>
+        {#if !showTerminal && preview.conversationSession !== sessionId}
+          <ConversationColumn {sessionId} {covered} {side} onside={sideFits ? () => view.openWidget(OVERVIEW_PANEL) : undefined}
+            onraw={session ? () => ssh.selectCell(session.id, { key: "terminal", kind: "terminal" }) : undefined} />
         {/if}
 
         {#if hasTerminal && shell}

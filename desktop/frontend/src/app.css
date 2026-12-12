@@ -716,8 +716,8 @@ details:not([open]) > summary .cv-when-open, details[open] > summary .cv-when-cl
 [data-role="answer"] .cv-ledger { column-gap: 20px; grid-template-columns: 144px minmax(0, 1fr); }
 [data-role="answer"] .cv-ledger :is(dt, dd) { border-top: 0; padding-block: 7px; }
 [data-role="answer"] .cv-ledger dt { font-size: 12px; font-weight: 500; color: var(--color-ink-2); }
-[data-role="answer"] .cv-ledger dt.col-span-2 { padding-bottom: 0; }
-[data-role="answer"] .cv-ledger dd.col-span-2 { padding-top: 2px; }
+[data-role="answer"] .cv-ledger dt.col-span-full { padding-bottom: 0; }
+[data-role="answer"] .cv-ledger dd.col-span-full { padding-top: 2px; }
 
 .cv-answer-section > summary {
   cursor: pointer;
@@ -1282,6 +1282,8 @@ details:not([open]) > summary .cv-when-open, details[open] > summary .cv-when-cl
 .cv-message-image-number { position: absolute; left: 3px; top: 3px; min-width: 16px; }
 .cv-image-reference { display: inline-block; min-width: 17px; padding-inline: 3px; margin-inline: 2px; vertical-align: 1px; }
 @container (max-width: 600px) {
+  .cv-user-message:has([data-you-images]) { flex-direction: column; gap: 8px; }
+  .cv-message-images { flex: none; }
   .cv-activity-toggle { padding: 6px; gap: 8px; }
   .cv-activity-counts { gap: 6px 10px; }
   .cv-activity-log { padding-left: 12px; }

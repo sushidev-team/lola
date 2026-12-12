@@ -72,15 +72,20 @@ func (s *ProjectGitService) runGitDraft(ctx context.Context, project, instructio
 	return s.runGitHelper(ctx, project, instruction, input, "draft")
 }
 
+func desktopHelperDir() (string, error) {
+	home, err := config.Home()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(home, "helpers")
+	return dir, os.MkdirAll(dir, 0700)
+}
+
 func (s *ProjectGitService) runGitHelper(ctx context.Context, project, instruction, input, action string) (string, error) {
 	run := s.draftCommit
 	if run == nil {
-		home, err := config.Home()
+		helperDir, err := desktopHelperDir()
 		if err != nil {
-			return "", err
-		}
-		helperDir := filepath.Join(home, "helpers")
-		if err = os.MkdirAll(helperDir, 0700); err != nil {
 			return "", err
 		}
 		model := brain.Client{Model: "haiku", Dir: helperDir, Timeout: 30 * time.Second}

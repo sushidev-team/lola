@@ -135,11 +135,11 @@
       <dl class="cv-ledger grid max-w-[720px] grid-cols-[22%_minmax(0,1fr)]" data-rich-ledger>
         {#each b.rows as row, r (r)}
           {#if row.label}
-            <dt class="border-t border-edge/50 py-[11px] pr-4 text-prose font-semibold {labelCls[row.tone]} {row.stacked ? 'col-span-2 pb-0' : ''}" data-ledger-label={row.tone || undefined}>{#if row.status}<span class="mr-1.5 inline-block">{@render claim(row.status)}</span>{/if}{@render inline(row.label)}</dt>
+            <dt class="border-t border-edge/50 py-[11px] pr-4 text-prose font-semibold {labelCls[row.tone]} {row.stacked ? 'col-span-full pb-0' : ''}" data-ledger-label={row.tone || undefined}>{#if row.status}<span class="mr-1.5 inline-block">{@render claim(row.status)}</span>{/if}{@render inline(row.label)}</dt>
           {:else}
             <dt class="border-t border-edge/50 py-[11px] pr-4">{#if row.status}{@render claim(row.status)}{/if}</dt>
           {/if}
-          <dd class="py-[11px] {row.stacked ? 'col-span-2 pt-1' : 'border-t border-edge/50'}" data-ledger-text>{@render inline(row.text)}{#if row.subs}{@render sublist(row.subs)}{/if}</dd>
+          <dd class="py-[11px] {row.stacked ? 'col-span-full pt-1' : 'border-t border-edge/50'}" data-ledger-text>{@render inline(row.text)}{#if row.subs}{@render sublist(row.subs)}{/if}</dd>
         {/each}
       </dl>
       {@const options = picker ? optionChoices(b.rows) : null}

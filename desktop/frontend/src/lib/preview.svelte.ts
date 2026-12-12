@@ -2,6 +2,8 @@
 // and the iframe fallback use internal/preview/picker.js. Picked text is
 // displayed or sent to the agent as quoted evidence.
 
+import type { PreviewChat } from "./previewchat";
+
 export type ViewportId = "mobile" | "tablet" | "desktop";
 
 export interface Viewport {
@@ -191,6 +193,7 @@ function request(sessionId: string, t: PreviewTab): PreviewRequest {
 }
 
 export interface OpenPreviewTab {
+  chat: PreviewChat;
   id: number;
   request: PreviewRequest;
   title: string;
@@ -207,15 +210,20 @@ export interface OpenPreviewTab {
 
 class PreviewStore {
   private nextId = 0;
+  rightPanel = $state<"tools" | "conversation" | "chat" | null>(null);
+  conversationSession = $state("");
   sidebarOpen = $state<boolean | null>(null);
   tabs = $state<OpenPreviewTab[]>([]);
   active = $state(0);
   visible = $state(false);
+  // The visible live page owns the native menu action while its batch is ready.
+  sendFeedback = $state<(() => void) | undefined>();
   sessionId = $derived(this.tabs[0]?.request.sessionId);
   request = $derived(this.visible ? this.tabs[this.active]?.request ?? null : null);
 
   private tab(sessionId: string, page: PreviewTab): OpenPreviewTab {
     return {
+      chat: { draft: "", turns: [], pending: false, error: "" },
       id: ++this.nextId, request: request(sessionId, page), title: page.title,
       documentTitle: "", currentURL: page.url, backStack: [], canGoBackInFrame: false, serverMissing: false, visited: false,
     };
@@ -302,6 +310,7 @@ class PreviewStore {
   close() {
     this.visible = false;
     this.sidebarOpen = null;
+    this.rightPanel = null;
     this.tabs = [];
     this.active = 0;
   }

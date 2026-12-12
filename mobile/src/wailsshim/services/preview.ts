@@ -4,6 +4,10 @@ import { unsupported } from "../errors";
 import { MAC_ONLY } from "./reasons";
 import type { Routes } from "./routes";
 
+export function AskQuestion(..._args: Parameters<typeof Gen.PreviewService.AskQuestion>): Promise<string> {
+  return unsupported("PreviewService.AskQuestion", MAC_ONLY);
+}
+
 /** PLATFORM. The preview proxy listens on the Mac's loopback. */
 export function Open(_session: string, _url: string): Promise<string> {
   return unsupported("PreviewService.Open", MAC_ONLY);
@@ -38,6 +42,7 @@ export function SaveAnnotationImage(..._args: Parameters<typeof Gen.PreviewServi
 }
 
 export const ROUTES: Routes<typeof Gen.PreviewService> = {
+  AskQuestion: { kind: "platform", reason: MAC_ONLY },
   SaveAnnotationImage: { kind: "platform", reason: MAC_ONLY },
   AutoTestLogin: { kind: "platform", reason: MAC_ONLY },
   SetAutoLogin: { kind: "platform", reason: MAC_ONLY },
@@ -46,4 +51,5 @@ export const ROUTES: Routes<typeof Gen.PreviewService> = {
   RemoveTestLogin: { kind: "platform", reason: MAC_ONLY },
   UseTestLogin: { kind: "platform", reason: MAC_ONLY },
   Open: { kind: "platform", reason: MAC_ONLY },
+  OpenNative: { kind: "absent" },
 };

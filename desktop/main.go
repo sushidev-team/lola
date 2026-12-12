@@ -378,6 +378,13 @@ func installAppMenu(app *application.App, zoom *zoomController) {
 		mi.OnClick(func(*application.Context) { app.Event.Emit(evtSessionAction, item.action) })
 		previewItems = append(previewItems, mi)
 	}
+	sendFeedback := file.Add("Send Preview Feedback").SetAccelerator("CmdOrCtrl+Shift+Enter").SetEnabled(false)
+	sendFeedback.OnClick(func(*application.Context) { app.Event.Emit(evtSessionAction, actionSendFeedback) })
+	app.Event.On("app:preview-feedback-ready", func(e *application.CustomEvent) {
+		if ready, ok := e.Data.(bool); ok {
+			application.InvokeSync(func() { sendFeedback.SetEnabled(ready) })
+		}
+	})
 	if runtime.GOOS != "darwin" {
 		file.AddRole(application.Quit)
 	}
@@ -640,6 +647,7 @@ const (
 	actionPreviewPrevious  = "preview-previous"
 	actionPreviewNext      = "preview-next"
 	actionPreviewInspector = "preview-inspector"
+	actionSendFeedback     = "send-preview-feedback"
 	actionKill             = "kill"
 	actionNext             = "next"
 	actionStop             = "stop"

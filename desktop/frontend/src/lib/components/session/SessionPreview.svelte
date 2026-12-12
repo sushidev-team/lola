@@ -24,6 +24,7 @@
   import { annotationCaption, elementForAgent, feedback, type ElementDraft } from "$lib/feedback.svelte";
   import { NativeSessionPage, nativeSessionAvailable } from "$lib/nativesessionpreview";
   import { annotationSnapshot, nativeAnnotationSnapshot } from "$lib/annotationsnapshot";
+  import { askPreviewQuestion } from "$lib/previewchat";
   import "./annotation-editor.css";
   import { devUrlLabel, loginSite } from "$lib/devurl";
   import { DEFAULT_VIEWPORT, PICKER_SOURCE, VIEWPORTS, devPageURL, previewLayout, parsePick, preview, previewIcon, type PickedElement, type PreviewRequest, type OpenPreviewTab, type ViewportId } from "$lib/preview.svelte";
@@ -336,6 +337,12 @@
     }
     e.preventDefault();
     if (e.repeat) return;
+    if (picked) {
+      clearExitHint();
+      if (editingLabel) finishComment();
+      else closeComment();
+      return;
+    }
     if (hasFeedback) {
       if (exitHint === "clear" && performance.now() < exitDeadline) clearAnnotations();
       else showExitHint();
@@ -627,8 +634,14 @@
     }, frameOrigin);
   });
   export function annotationKeyShortcut(e: KeyboardEvent) {
-    if (!commentAvailable || e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.repeat ||
-        e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.composedPath().some(el =>
+    if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.repeat) return;
+    if (isSendShortcut(e) && (canSendAnnotations || picked)) {
+      e.preventDefault();
+      e.stopPropagation();
+      sendAnnotations();
+      return;
+    }
+    if (!commentAvailable || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.composedPath().some(el =>
           el instanceof HTMLElement && (el.isContentEditable || el.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="searchbox"]')))) return;
     if (e.key === "Backspace" || e.key === "Delete") {
       const draft = selectedDraft;
@@ -767,6 +780,10 @@
       // the preview, so a page cannot discard a form by posting two messages.
       if (d?.source === PICKER_SOURCE && active && (!inlinePage || hasFeedback) && d.type === "escape" && (native || document.activeElement === frame)) {
         native?.send("host-focus");
+        if (picked) {
+          (editingLabel ? labelInput : editor?.querySelector("textarea"))?.focus({ preventScroll: true });
+          return;
+        }
         returnFocus = frame;
         surface?.focus({ preventScroll: true });
         showExitHint();
@@ -954,6 +971,7 @@
     });
   });
   function openEditor(p: PickedElement, draft?: ElementDraft, drawing = draft?.mark, placement?: Rect) {
+    clearExitHint();
     label = draft?.mark?.label ?? "";
     commentSeq++;
     images = (draft?.images ?? []).map(path => ({ id: ++imageSeq, path, thumb: req && ssh.view(req.sessionId).sentThumbs.get(path) }));
@@ -1001,6 +1019,27 @@
     else finishComment();
   }
 
+  function askAboutElement() {
+    if (!active || !req || !picked || capturing || tab?.chat.pending) return;
+    const url = devPageURL(picked.url, req.url);
+    if (!tab) preview.open(req.sessionId, url);
+    const target = tab ?? preview.tabs[preview.active];
+    target.chat.selection = {
+      path: new URL(url).pathname, selector: picked.selector.slice(0, 300),
+      text: (picked.text || targets.join("\n")).slice(0, 1600),
+    };
+    preview.rightPanel = "chat";
+    const question = note.trim();
+    if (question && target.chat.draft.trim() && target.chat.draft.trim() !== question) {
+      target.chat.draft += "\n\n" + question;
+    } else if (question) {
+      target.chat.draft = question;
+      void askPreviewQuestion(target);
+    }
+    if (!editingDraft && !images.length) finishComment(false);
+    void tick().then(() => document.querySelector<HTMLTextAreaElement>("[data-preview-right-panel] textarea[aria-label='Quick chat question']")?.focus());
+  }
+
   function deleteComment() {
     if (!req || !canComment) return;
     if (editingDraft) feedback.removeElement(req.sessionId, editingDraft);
@@ -1008,7 +1047,7 @@
   }
 
   function commentKey(e: KeyboardEvent) {
-    if (e.isComposing || e.repeat) return;
+    if (e.isComposing || e.repeat || isSendShortcut(e)) return;
     if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && (e.key === "Backspace" || e.key === "Delete")) {
       e.preventDefault(); e.stopPropagation();
       deleteComment();
@@ -1017,7 +1056,6 @@
     if (e.key === "Escape" || (e.key === "Enter" && (e.metaKey || e.ctrlKey))) {
       e.preventDefault(); e.stopPropagation();
       if (e.key === "Escape") closeComment();
-      else if (e.metaKey && e.shiftKey && !e.altKey && !e.ctrlKey) sendAnnotations();
       else saveComment();
     }
   }
@@ -1073,8 +1111,19 @@
     finishComment();
     feedback.clearElements(req.sessionId);
   }
+  function isSendShortcut(e: KeyboardEvent) {
+    return e.key === "Enter" && e.metaKey && e.shiftKey && !e.altKey && !e.ctrlKey;
+  }
+  const canSendAnnotations = $derived(!!req && active && (!inlinePage || !preview.request) &&
+    canComment && !loginsOpen && !confirm.request && batchCount > 0 &&
+    !pendingEdit && !pendingMark && (!picked || readyToSave) && !feedback.isSending(req.sessionId));
+  $effect(() => {
+    if (!canSendAnnotations) return;
+    preview.sendFeedback = sendAnnotations;
+    return () => { if (preview.sendFeedback === sendAnnotations) preview.sendFeedback = undefined; };
+  });
   function sendAnnotations() {
-    if (!req || !canComment || pendingEdit || pendingMark || feedback.isSending(req.sessionId)) return;
+    if (!req || !canSendAnnotations) return;
     if (picked && !saveComment(false)) return;
     if (picking) tell(false);
     void feedback.send(req.sessionId, feedback.elementsFor(req.sessionId));
@@ -1163,7 +1212,7 @@
                       bind:this={labelMeasure} bind:offsetWidth={labelWidth} bind:offsetHeight={labelHeight}>{label || "Text"}</span>
                     <textarea class="preview-lettering" bind:this={labelInput} bind:value={label} rows="1" aria-label="Text label" placeholder="Text" maxlength="300"
                       onblur={() => commitLabel()} onkeydown={e => {
-                        if (e.isComposing) return;
+                        if (e.isComposing || isSendShortcut(e)) return;
                         if (e.metaKey && (e.key === "Delete" || e.key === "Backspace")) {
                           commentKey(e);
                           return;
@@ -1252,9 +1301,8 @@
         {#if (drafts.length || picked) && canComment}
           <div class="batch-actions">
           <Button size="sm" variant="bare" disabled={feedback.isSending(req.sessionId)} title="Clear this session’s preview feedback" onclick={confirmClear}>Clear all</Button>
-          <Button size="md" variant="bare" class="preview-send" disabled={!batchCount || !!pendingEdit || !!pendingMark || (!!picked && !readyToSave)} loading={feedback.isSending(req.sessionId)}
-            title={picked && !editingLabel ? "Send all preview annotations for this session · ⌘⇧Enter" : "Send all preview annotations for this session"}
-            aria-keyshortcuts={picked && !editingLabel ? "Meta+Shift+Enter" : undefined} onclick={sendAnnotations}>
+          <Button size="md" variant="bare" class="preview-send" disabled={!canSendAnnotations} loading={feedback.isSending(req.sessionId)}
+            title="Send all preview annotations for this session · ⌘⇧Enter" aria-keyshortcuts="Meta+Shift+Enter" onclick={sendAnnotations}>
             <Icon name="send" size={14}/>{batchCount ? `Send feedback (${batchCount})` : "Send feedback"}
           </Button>
           </div>
@@ -1307,6 +1355,9 @@
               {#if confirmDiscard}
                 <Button size="xs" onclick={() => confirmDiscard = false}>Keep editing</Button>
                 <Button size="xs" variant="danger" onclick={() => finishComment()}>Discard</Button>
+              {/if}
+              {#if !confirmDiscard}
+                <Button size="sm" title="Ask Quick Chat about the selected text" disabled={!!capturing || tab?.chat.pending} onclick={askAboutElement}><Icon name="sparkles" size={14}/>Ask in chat</Button>
               {/if}
               <Button variant="primary" size="sm" disabled={!readyToSave || !canComment} title="Save comment · ⌘Enter" aria-keyshortcuts="Meta+Enter Control+Enter" onclick={() => saveComment()}><Icon name="check" size={14} />{editingDraft && !modified ? "Done" : "Save"}</Button>
             </div>

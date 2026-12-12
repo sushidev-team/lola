@@ -1,6 +1,16 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { devPageURL, isPreviewDevServer, preview, previewAddress, type OpenPreviewTab, type PreviewRequest } from "$lib/preview.svelte";
+  import ConversationColumn from "./ConversationColumn.svelte";
+  import ConversationUpdates from "./ConversationUpdates.svelte";
+  import PreviewChat from "./PreviewChat.svelte";
+  import { previewHandoff } from "$lib/previewchat";
+  import { expandPastes } from "$lib/composerpaste";
+  import { byteLength, SSH_MAX_SAY_BYTES } from "$lib/ssh";
+  import { ssh } from "$lib/ssh.svelte";
+  import { nav } from "$lib/nav.svelte";
+  import { isAgentless } from "$lib/sessionview";
+  import { displayFor } from "$lib/theme";
   import { store } from "$lib/store.svelte";
   import { devUrlGroups, devUrlLabel, previewServerOrigin, type DevGroup } from "$lib/devurl";
   import { previewPlace, readPlaces, resolvePlace, savePlaces, type PreviewPlace, type PreviewPlaces } from "$lib/previewplaces";
@@ -15,7 +25,7 @@
   import PreviewTabIcon from "./PreviewTabIcon.svelte";
 
   let width = $state(window.innerWidth);
-  let toolsOpen = $state(false);
+  const toolsOpen = $derived(preview.rightPanel === "tools");
   let splitWidth = $state(0), pageHeight = $state(0), customWidth = $state<number | null>(null);
   let splitHeight = $state(0), customHeight = $state<number | null>(null);
   // Leave room for the 820px tablet preset beside a docked sidebar.
@@ -25,10 +35,10 @@
   const minSidebar = $derived(Math.min(160, maxSidebar));
   const sidebarWidth = $derived(Math.round(Math.max(minSidebar, Math.min(maxSidebar, customSidebar ?? Math.max(240, Math.min(280, width * .18))))));
   const handleWidth = 12;
-  const maxPage = $derived(Math.max(1, splitWidth - handleWidth - (toolsOpen ? Math.min(248, splitWidth * .45) : 0)));
+  const maxPage = $derived(Math.max(1, splitWidth - handleWidth - (preview.rightPanel ? Math.min(248, splitWidth * .45) : 0)));
   const minPage = $derived(Math.min(200, maxPage));
   const fitWidth = (n: number) => Math.round(Math.max(minPage, Math.min(maxPage, n)));
-  const pageWidth = $derived(fitWidth(customWidth ?? (toolsOpen ? splitWidth - handleWidth - 360 : maxPage)));
+  const pageWidth = $derived(fitWidth(customWidth ?? (preview.rightPanel ? splitWidth - handleWidth - 360 : maxPage)));
   const maxHeight = $derived(Math.max(1, splitHeight - handleWidth));
   const minHeight = $derived(Math.min(120, maxHeight));
   const stageHeight = $derived(Math.min(maxHeight, Math.max(minHeight, customHeight ?? maxHeight)));
@@ -36,13 +46,52 @@
     const page = pages[current.id];
     if (page && "useResponsiveWidth" in page) page.useResponsiveWidth();
   }
-  function toggleTools() {
+  function togglePanel(panel: "tools" | "conversation" | "chat") {
     if (compact && expanded) closeSidebar();
-    toolsOpen = !toolsOpen;
+    preview.rightPanel = preview.rightPanel === panel ? null : panel;
   }
   const expanded = $derived(preview.sidebarOpen ?? (!compact && preview.tabs.length > 1));
   const current = $derived(preview.tabs[preview.active]);
   const session = $derived(store.sessions.find(s => s.id === current?.request.sessionId));
+  const agents = $derived(!session ? [] : isAgentless(session)
+    ? ssh.stripMembers(session).filter(member => !isAgentless(member))
+    : [session]);
+  let chosenAgent = $state("");
+  const conversation = $derived(agents.find(s => s.id === chosenAgent) ?? agents.find(s => s.id === nav.focusedTerm)
+    ?? agents.find(s => displayFor(s.agentState) !== "gone") ?? agents[0]);
+  let handingOff = $state(false);
+  async function continueInConversation() {
+    const tab = current;
+    if (!session || !tab || handingOff || tab.chat.pending || !tab.chat.turns.length) return;
+    handingOff = true;
+    try {
+      const id = conversation?.id ?? await ssh.previewFeedbackTarget(session.id);
+      if (!id || current !== tab || !preview.visible || preview.rightPanel !== "chat") return;
+      const view = ssh.view(id);
+      const context = previewHandoff(tab);
+      if (!view.agentDraft.includes(context)) {
+        const draft = view.agentDraft ? context + "\n\n" + view.agentDraft : context;
+        if (byteLength(expandPastes(draft, view.pastes)) > SSH_MAX_SAY_BYTES) {
+          store.setFlash("Send or shorten the existing Conversation draft to make room for this chat.", "warn");
+          return;
+        }
+        view.agentDraft = draft;
+      }
+      view.runDefault = false;
+      chosenAgent = id;
+      preview.rightPanel = "conversation";
+      await tick();
+      view.composerFocus++;
+    } catch (error) {
+      store.setFlash(String(error), "bad");
+    } finally {
+      handingOff = false;
+    }
+  }
+  $effect(() => {
+    preview.conversationSession = preview.visible && !editing && preview.rightPanel === "conversation" ? conversation?.id ?? "" : "";
+    return () => { preview.conversationSession = ""; };
+  });
   const groups = $derived(devUrlGroups(session?.devUrls ?? [], session?.apps ?? []));
   const servers = $derived(groups.flatMap(group => group.urls));
   let pages = $state<Record<number, SessionPreview | ExternalPreview>>({});
@@ -310,7 +359,7 @@
     }
     switch (action) {
       case "close-tab": void closeTab(preview.active); break;
-      case "preview-inspector": toggleTools(); break;
+      case "preview-inspector": togglePanel("tools"); break;
       case "preview-duplicate": {
         const page = pages[current.id];
         const viewport = page && "device" in page ? page.device() : current.request.prep?.device;
@@ -330,7 +379,7 @@
     }
   }
   function onModalKey(e: KeyboardEvent) {
-    if (!editing && !(compact && expanded) && !(e.target instanceof Element && e.target.closest(".tools")) && page && "annotationKeyShortcut" in page) page.annotationKeyShortcut(e);
+    if (!editing && !(compact && expanded) && !(e.target instanceof Element && e.target.closest("[data-preview-right-panel]")) && page && "annotationKeyShortcut" in page) page.annotationKeyShortcut(e);
     if (e.key === "Escape" && compact && expanded) {
       e.preventDefault();
       closeSidebar();
@@ -362,7 +411,9 @@
         <kbd class="shrink-0 text-xs max-sm:hidden">⌘L</kbd>
       </button>
       <span aria-label="Preview viewport" class="shrink-0 font-mono text-xs tabular-nums text-faint">{Math.round(dimensions.width || 0)} × {Math.round(dimensions.height || 0)} px</span>
-      <Button icon size="sm" aria-label="Developer tools" selected={toolsOpen} aria-expanded={toolsOpen} aria-keyshortcuts="Meta+Alt+i" title="Developer tools · ⌘⌥I" onclick={toggleTools}><Icon name="square-terminal" size={16}/></Button>
+      <Button icon size="sm" aria-label="Conversation" selected={preview.rightPanel === "conversation"} aria-expanded={preview.rightPanel === "conversation"} title="Coding agent conversation" onclick={() => togglePanel("conversation")}><Icon name="message-square-text" size={16}/></Button>
+      <Button icon size="sm" aria-label="Quick chat" selected={preview.rightPanel === "chat"} aria-expanded={preview.rightPanel === "chat"} title="Quick chat about this page" onclick={() => togglePanel("chat")}><Icon name="sparkles" size={16}/></Button>
+      <Button icon size="sm" aria-label="Developer tools" selected={toolsOpen} aria-expanded={toolsOpen} aria-keyshortcuts="Meta+Alt+i" title="Developer tools · ⌘⌥I" onclick={() => togglePanel("tools")}><Icon name="square-terminal" size={16}/></Button>
     </div>
   {/snippet}
   <div inert={editing}>
@@ -426,11 +477,38 @@
           </div>
           <PreviewSplitter label="Resize preview viewport" min={minPage} max={maxPage} value={pageWidth}
             onresize={size => { responsive(); customWidth = size; }} onreset={() => { responsive(); customWidth = null; }}/>
-          {#if toolsOpen && preview.visible && !editing}
-            <div class="min-w-0 flex-1 overflow-hidden">
-              {#key current.id}
-                <PreviewDeveloperTools id={current.id} external={!!current.request.external || !!(page && "nativeToolsReady" in page && page.nativeToolsReady())} {target} close={toggleTools}/>
-              {/key}
+          {#if preview.rightPanel && preview.visible && !editing}
+            <div class="min-w-0 flex-1 overflow-hidden" data-preview-right-panel>
+              {#if toolsOpen}
+                {#key current.id}
+                  <PreviewDeveloperTools id={current.id} external={!!current.request.external || !!(page && "nativeToolsReady" in page && page.nativeToolsReady())} {target} close={() => togglePanel("tools")}/>
+                {/key}
+              {:else}
+                <aside class="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] bg-canvas" aria-label={preview.rightPanel === "chat" ? "Quick chat" : "Coding agent conversation"}>
+                  <header class="flex items-center justify-between gap-2 border-b border-edge px-3 py-2">
+                    <h3 class="text-sm font-semibold">{preview.rightPanel === "chat" ? "Quick chat" : "Conversation"}</h3>
+                    {#if preview.rightPanel === "conversation" && agents.length > 1}
+                      <select aria-label="Coding agent" value={conversation?.id} onchange={e => chosenAgent = e.currentTarget.value}>
+                        {#each agents as agent}<option value={agent.id}>{agent.title || agent.id}</option>{/each}
+                      </select>
+                    {/if}
+                    <Button size="xs" icon title="Close sidebar" aria-label="Close chat sidebar" onclick={() => preview.rightPanel = null}><Icon name="x" size={14}/></Button>
+                  </header>
+                  {#if preview.rightPanel === "chat"}
+                    {#key current.id}<PreviewChat tab={current} starting={handingOff}
+                      onhandoff={(conversation ? !conversation.goalId : session?.canOpenAgentTab) ? continueInConversation : undefined} />{/key}
+                  {:else if conversation}
+                    {#key conversation.id}
+                      <ConversationUpdates sessionId={conversation.id} />
+                      <ConversationColumn sessionId={conversation.id} />
+                    {/key}
+                  {:else if session?.canOpenAgentTab}
+                    <div class="grid place-items-center"><Button size="sm" disabled={ssh.startingAgentTabs.has(session.id)} onclick={() => session && ssh.startAgentTab(session)}>Start coding agent</Button></div>
+                  {:else}
+                    <p class="p-3 text-sm text-faint">This session has no coding agent.</p>
+                  {/if}
+                </aside>
+              {/if}
             </div>
           {/if}
         </div>

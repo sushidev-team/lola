@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, cleanup, fireEvent, waitFor, screen, within } from "@testing-library/svelte";
 import { flushSync, tick } from "svelte";
 import { PreviewService } from "@bindings/desktop";
+import { Events } from "@wailsio/runtime";
 
 // One Proxy per service: anything a test does not name answers null, as an old daemon's field would.
 const stop = vi.hoisted(() => vi.fn());
@@ -358,12 +359,33 @@ describe("in a session", () => {
       await fireEvent.click(await screen.findByRole("button", { name: "Clear all" }));
       const dialog = await screen.findByRole("dialog", { name: "Clear preview feedback?" });
       expect(dialog).toContainElement(document.activeElement as HTMLElement);
+      chord("send-preview-feedback");
+      expect(feedback.isSending(A)).toBe(false);
       chord("toggle-preview");
       await press("Escape", dialog);
       expect(confirm.request).toBeNull();
       expect(preview.visible).toBe(true);
       expect(feedback.elementsFor(A)).toHaveLength(1);
       expect(screen.queryByText(/again to clear preview feedback/)).toBeNull();
+    } finally { preview.close(); feedback.clear(A); }
+  });
+  it("enables the Preview send chord for saved feedback while the page has focus", async () => {
+    const url = "http://localhost:5173";
+    await mount([plain(A, { devUrls: [url] })]);
+    preview.open(A, url);
+    try {
+      const frame = await screen.findByLabelText("Preview of localhost:5173");
+      frame.focus();
+      expect(Events.Emit).toHaveBeenCalledWith("app:preview-feedback-ready", false);
+      feedback.addElement(A, { url, selector: "#title", note: "Fix title" });
+      const button = await screen.findByRole("button", { name: "Send feedback (1)" });
+      expect(button).toHaveAttribute("aria-keyshortcuts", "Meta+Shift+Enter");
+      expect(Events.Emit).toHaveBeenCalledWith("app:preview-feedback-ready", true);
+      expect(frame).toHaveFocus();
+      vi.mocked(Events.Emit).mockClear();
+      chord("send-preview-feedback");
+      await waitFor(() => expect(feedback.elementsFor(A)).toHaveLength(0));
+      expect(Events.Emit).toHaveBeenCalledWith("app:preview-feedback-ready", false);
     } finally { preview.close(); feedback.clear(A); }
   });
   it("toggles the session preview and returns to the same live tab", async () => {

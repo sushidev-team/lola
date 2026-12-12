@@ -33,6 +33,7 @@
       ["↓ / ↑, Return", "Choose and open a recent address"],
       ["⌘⌥I", "Toggle developer tools"],
       ["C", "Comment on a page element"],
+      ["⌘⇧Enter", "Send preview feedback"],
       ["⌘W / middle-click", "Close a tab, or Preview on the last tab"],
       ["⌘D", "Duplicate the current page and viewport"],
       ["⌘T", "Open a blank tab and enter an address"],
