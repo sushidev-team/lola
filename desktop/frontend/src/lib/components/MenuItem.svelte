@@ -14,13 +14,16 @@
 </script>
 
 <script lang="ts">
+  import Icon from "./Icon.svelte";
+  import type { IconName } from "$lib/icons";
   import GlyphIcon from "$lib/components/GlyphIcon.svelte";
   import type { Snippet } from "svelte";
   import type { HTMLButtonAttributes } from "svelte/elements";
 
   let {
     variant = "default",
-    /** ≤1-char leading glyph. The column is reserved even when this is empty. */
+    iconName,
+    /** Legacy leading glyph. The column is reserved even when this is empty. */
     icon = "",
     /** Trailing affordance (↗ for "leaves the app", ⌘-chords, …). */
     trailing = "",
@@ -28,6 +31,7 @@
     ...rest
   }: {
     variant?: MenuItemVariant;
+    iconName?: IconName;
     icon?: string;
     trailing?: string;
     children: Snippet;
@@ -42,7 +46,9 @@
     variant
   ]}"
 >
-  <span class="w-3.5 shrink-0 text-center text-sm" class:text-faint={variant !== "danger"} aria-hidden="true"><GlyphIcon glyph={icon} /></span>
+  <span class="w-3.5 shrink-0 text-center text-sm" class:text-faint={variant !== "danger"} aria-hidden="true">
+    {#if iconName}<Icon name={iconName} size={14} />{:else}<GlyphIcon glyph={icon} />{/if}
+  </span>
   <span class="min-w-0 flex-1 truncate">{@render children()}</span>
   {#if trailing}<span class="shrink-0 text-sm text-faint" aria-hidden="true"><GlyphIcon glyph={trailing} /></span>{/if}
 </button>

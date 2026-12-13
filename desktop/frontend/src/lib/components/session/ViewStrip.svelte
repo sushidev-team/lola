@@ -22,11 +22,10 @@
   const parent = $derived(session.agentTabParent || id);
   const members = $derived(ssh.stripMembers(session));
   const tabs = $derived(ssh.stripTabs(session, members));
-  const views = $derived(tabs.views);
-  const hosts = $derived(tabs.hosts);
   const terminals = $derived(tabs.terminals);
-  type Tab = (typeof views)[number];
-  const all = $derived([...views, ...hosts, ...terminals]);
+  type Tab = (typeof tabs.views)[number];
+  const fixedTabs = $derived([...tabs.views, ...tabs.hosts]);
+  const all = $derived([...fixedTabs, ...terminals]);
   const selected = $derived(ssh.currentCell(session));
   const current = $derived(!isAgentless(session) && (selected === "terminal" || terms.isDevTab(selected)) ? "conversation" : selected);
   const activeKey = $derived(id + ":" + current);
@@ -43,7 +42,8 @@
     const list = tabList;
     const reveal = () => {
       const row = list.getBoundingClientRect();
-      const rect = tab.getBoundingClientRect();
+      // Include the close button in the visible area.
+      const rect = (tab.parentElement ?? tab).getBoundingClientRect();
       if (rect.right > row.right) list.scrollLeft += rect.right - row.right;
       else if (rect.left < row.left) list.scrollLeft -= row.left - rect.left;
     };
@@ -51,6 +51,7 @@
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(reveal);
     observer.observe(list);
+    if (tab.parentElement) observer.observe(tab.parentElement);
     return () => observer.disconnect();
   });
 
@@ -169,15 +170,26 @@
     if (groupOf(view.dock, panel) && !view.dockHidden) {
       view.closeWidget(panel);
     } else view.openWidget(panel);
-    panelAt = null;
     panelButton?.focus();
+    panelButton = null;
   }
-  let panelMenu = $state<HTMLDivElement | null>(null);
-  let addMenu = $state<HTMLDivElement | null>(null);
-  $effect(() => {
-    const menu = panelAt ? panelMenu : addAt ? addMenu : null;
-    menu?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
-  });
+  function placeMenu(node: HTMLElement, trigger: HTMLElement) {
+    const position = () => {
+      const anchor = trigger.getBoundingClientRect();
+      const { width, height } = node.getBoundingClientRect();
+      const x = trigger === panelButton ? anchor.right - width : anchor.left;
+      const strip = trigger.closest("[data-view-strip]")?.getBoundingClientRect() ?? anchor;
+      const below = strip.bottom + 4;
+      const above = strip.top - height - 4;
+      const y = below + height > window.innerHeight - 4 && above >= 4 ? above : below;
+      node.style.left = `${Math.max(4, Math.min(x, window.innerWidth - width - 4))}px`;
+      node.style.top = `${Math.max(4, Math.min(y, window.innerHeight - height - 4))}px`;
+    };
+    position();
+    node.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    window.addEventListener("resize", position);
+    return { destroy: () => window.removeEventListener("resize", position) };
+  }
   function menuKey(event: KeyboardEvent) {
     event.stopPropagation();
     const items = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
@@ -188,167 +200,129 @@
     items[next].focus();
   }
   let panelButton = $state<HTMLButtonElement | null>(null);
-  let panelAt = $state<{ x: number; y: number } | null>(null);
+  let addTrigger = $state<HTMLButtonElement | null>(null);
   $effect(() => {
-    if (!panelAt && !addAt && !tabMenu) return;
+    if (!panelButton && !addTrigger && !tabMenu) return;
     const escape = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (panelAt) panelButton?.focus();
-      else if (addAt) addTrigger?.focus();
-      panelAt = null;
-      addAt = null;
+      (panelButton ?? addTrigger)?.focus();
+      panelButton = null;
+      addTrigger = null;
       tabMenu = null;
     };
     window.addEventListener("keydown", escape, true);
     return () => window.removeEventListener("keydown", escape, true);
   });
-  let addAt = $state<{ x: number; y: number } | null>(null);
   function portal(node: HTMLDivElement) {
     document.body.appendChild(node);
     return { destroy: () => node.remove() };
   }
-  let addTrigger: HTMLElement | null = null;
-  function under(e: MouseEvent) {
-    addTrigger = e.currentTarget as HTMLElement;
-    const r = addTrigger.getBoundingClientRect();
-    return { x: Math.max(4, Math.min(r.left, window.innerWidth - 212)), y: r.bottom + 4 };
-  }
   function run(fn: () => void) {
-    addAt = null;
+    addTrigger = null;
     fn();
   }
-  const cellText = "relative inline-flex shrink-0 items-center self-stretch gap-1.5 whitespace-nowrap transition-colors";
+  const menuClass = "fixed z-50 max-w-[calc(100vw-8px)] max-h-[calc(100vh-8px)] overflow-y-auto rounded-lg border border-edge bg-panel p-1 shadow-xl";
+  const closeClass = "mr-1 size-5! rounded-sm! text-faint! opacity-0 transition-[opacity,color,background-color] group-hover:opacity-100 group-focus-within:opacity-100 enabled:hover:bg-edge/60 enabled:hover:text-ink!";
 </script>
 
-{#snippet underline(on: boolean)}
-  {#if on}<span class="absolute inset-x-0 bottom-0 h-0.5 bg-ink" aria-hidden="true"></span>{/if}
+{#snippet tabContent(c: Tab, on: boolean)}
+  {@const cell = c.cell}
+  {@const icon = cell.kind === "conversation" ? "message-square" : cell.kind === "host" ? "server" : cell.kind === "review" ? "git-compare-arrows" : "square-terminal"}
+  <button
+    bind:this={refs[c.key]}
+    type="button"
+    role="tab"
+    aria-selected={on}
+    tabindex={on ? 0 : -1}
+    class="inline-flex min-w-0 items-center self-stretch gap-1.5 rounded-md pl-2.5 pr-1 only:pr-2.5 focus-visible:-outline-offset-2!"
+    data-strip-cell={cell.key}
+    title={c.label}
+    onclick={() => pick(c)}
+    oncontextmenu={(e) => { if (cell.kind === "terminal") openTabMenu(c.owner, AGENT, e); }}
+    ondblclick={(e) => { if ("name" in cell) startRename(c.owner, cell.name, e); }}
+    onkeydown={(e) => cellKey(e, c)}
+  >
+    <Icon name={icon} size={14} class={on ? "text-accent-ink" : ""} />
+    <span class="max-w-56 truncate">{c.label}</span>
+    {#if c.owner === id && cell.kind === "conversation" && waitsElsewhere}<span class="text-orange" aria-label="A card is waiting"><Icon name="circle-alert" size={14} /></span>{/if}
+  </button>
+  {#if cell.kind === "terminal"}
+    <Button variant="bare" size="xs" icon class={closeClass} title="Close shell" aria-label="Close original shell" onclick={() => ssh.askClosePrimaryShell(c.owner)}><Icon name="x" size={14} /></Button>
+  {:else if cell.kind === "conversation"}
+    {#if c.owner !== parent}
+      <Button variant="bare" size="xs" icon class={closeClass} aria-label={`Close ${c.label}`} onclick={() => ssh.closeConversation(c.owner)}><Icon name="x" size={14} /></Button>
+    {/if}
+  {:else if cell.kind === "host"}
+    <Button variant="bare" size="xs" icon class={closeClass} aria-label={`Close connection to ${cell.label}`} onclick={() => ssh.askClose(c.owner, cell.conn)}><Icon name="x" size={14} /></Button>
+  {:else}
+    <Button
+      variant="bare"
+      size="xs"
+      icon
+      class={closeClass}
+      title={terms.isReviewTab(cell.name) ? "close the review pane" : terms.isDevTab(cell.name) ? "stop this session's dev processes" : "close shell"}
+      aria-label={terms.isReviewTab(cell.name) ? "close review" : terms.isDevTab(cell.name) ? "stop dev" : "close shell"}
+      onclick={() => terms.closeShell(c.owner, cell.name)}><Icon name="x" size={14} /></Button>
+  {/if}
 {/snippet}
 
 {#snippet addItems()}
   <MenuItem
+    iconName="message-square"
     disabled={!members[0].canOpenAgentTab || ssh.startingAgentTabs.has(parent)}
     title={members[0].canOpenAgentTab ? "Start an agent in this checkout" : "This session can’t share its checkout with another agent"}
     onclick={() => run(() => nav.openOverlay("quick-agent", members[0].project, id))}
   >New agent conversation…</MenuItem>
-  <MenuItem trailing="⌘T" disabled={!session.worktree} title={session.worktree ? undefined : "This session has no folder"} onclick={() => run(() => terms.newShell(id, session.worktree))}>New shell</MenuItem>
-  <MenuItem onclick={() => run(() => ssh.connectHost(id))}>{isAgentless(session) && !session.canOpenAgentTab ? "New SSH session…" : "Connect to host…"}</MenuItem>
+  <MenuItem iconName="square-terminal" trailing="⌘T" disabled={!session.worktree} title={session.worktree ? undefined : "This session has no folder"} onclick={() => run(() => terms.newShell(id, session.worktree))}>New shell</MenuItem>
+  <MenuItem iconName="server" onclick={() => run(() => ssh.connectHost(id))}>{isAgentless(session) && !session.canOpenAgentTab ? "New SSH session…" : "Connect to host…"}</MenuItem>
   {#if session.devCommands?.length}
-    <MenuItem onclick={() => run(() => store.dev(id, !session.devActive))}>{session.devActive ? "Stop dev commands" : "Dev commands"}</MenuItem>
+    <div role="separator" class="mx-1 my-1 h-px bg-edge/80"></div>
+    <MenuItem iconName={session.devActive ? "square" : "play"} variant={session.devActive ? "danger" : "default"} onclick={() => run(() => store.dev(id, !session.devActive))}>{session.devActive ? "Stop dev commands" : "Dev commands"}</MenuItem>
   {/if}
 {/snippet}
 
-<div class="relative z-10 flex h-8 min-w-0 items-stretch gap-2 border-b border-edge/60 bg-canvas px-3 select-none" data-view-strip>
-  <div bind:this={tabList} role="tablist" aria-label="Session views" class="scrolling-tabs flex min-w-0 items-stretch gap-3 overscroll-x-contain">
-    <div class="flex shrink-0 items-stretch gap-4">
-      {#each views as c (c.key)}
-        {@const on = activeKey === c.key}
-        <div class="group flex shrink-0 items-center gap-0.5">
-          <button
-            bind:this={refs[c.key]}
-            type="button"
-            role="tab"
-            aria-selected={on}
-            tabindex={on ? 0 : -1}
-            class="{cellText} {on ? 'font-medium text-ink' : 'text-faint hover:text-ink'}"
-            data-strip-cell={c.cell.key}
-            oncontextmenu={(e) => { if (c.cell.kind === "terminal") openTabMenu(c.owner, AGENT, e); }}
-            onclick={() => pick(c)}
-            onkeydown={(e) => cellKey(e, c)}
-          >
-            {c.label}
-            {#if c.owner === id && c.cell.kind === "conversation" && waitsElsewhere}<span class="text-orange" aria-label="A card is waiting"><Icon name="circle-alert" size={14} /></span>{/if}
-            {@render underline(on)}
-          </button>
-          {#if c.cell.kind === "terminal"}
-            <Button variant="bare" size="xs" icon class="h-4! w-4! opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" title="Close shell" aria-label="Close original shell" onclick={() => ssh.askClosePrimaryShell(c.owner)}><Icon name="x" size={14} /></Button>
-          {:else if c.cell.kind === "conversation" && c.owner !== parent}
-            <Button variant="bare" size="xs" icon class="h-4! w-4! opacity-0 group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Close ${c.label}`} onclick={() => ssh.closeConversation(c.owner)}><Icon name="x" size={14} /></Button>
-          {/if}
-        </div>
-      {/each}
-    </div>
-
-    {#if hosts.length || terminals.length}
-      <div class="flex shrink-0 items-stretch gap-3 font-mono text-sm" data-strip-machines>
-        {#each hosts as c (c.key)}
-          {@const on = activeKey === c.key}
-          <div class="group flex shrink-0 items-center gap-0.5">
-          <button
-            bind:this={refs[c.key]}
-            type="button"
-            role="tab"
-            aria-selected={on}
-            tabindex={on ? 0 : -1}
-            class="{cellText} {on ? 'text-ink' : 'text-faint hover:text-ink'}"
-            data-strip-cell={c.cell.key}
-            onclick={() => pick(c)}
-            onkeydown={(e) => cellKey(e, c)}
-          >
-            {c.label}
-            {@render underline(on)}
-          </button>
-          {#if c.cell.kind === "host"}
-            {@const connection = c.cell.conn}
-            <Button variant="bare" size="xs" icon class="h-4! w-4! opacity-0 group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Close connection to ${c.cell.label}`} onclick={() => ssh.askClose(c.owner, connection)}><Icon name="x" size={14} /></Button>
-          {/if}
-          </div>
-        {/each}
-        {#each terminals as c, i (c.key)}
-            {@const sh = c.cell.name}
-            {@const on = activeKey === c.key}
-            <div
-              bind:this={tabEls[i]}
-              animate:flip={{ duration: dragging >= 0 ? flipMs : 0 }}
-              role="group"
-              class="group relative flex shrink-0 items-center gap-0.5 {on ? 'text-ink' : 'text-faint hover:text-ink'}"
-              class:opacity-60={dragging === i}
-              style="touch-action:none"
-              onpointerdown={(e) => dragStart(i, e)}
-              onpointermove={dragMove}
-              onpointerup={dragEnd}
-              onpointercancel={dragEnd}
-              oncontextmenu={(e) => openTabMenu(c.owner, sh, e)}
-            >
-              <button
-                bind:this={refs[c.key]}
-                type="button"
-                role="tab"
-                aria-selected={on}
-                tabindex={on ? 0 : -1}
-                class="inline-flex max-w-56 items-center self-stretch truncate whitespace-nowrap"
-                data-strip-cell={c.cell.key}
-                onclick={() => pick(c)}
-                ondblclick={(e) => startRename(c.owner, sh, e)}
-                onkeydown={(e) => cellKey(e, c)}
-              >
-                {c.label}
-              </button>
-              <Button
-                variant="bare"
-                size="xs"
-                icon
-                class="h-4! w-4! opacity-0 transition-[opacity,color] group-hover:opacity-100 hover:text-bad focus-visible:opacity-100"
-                title={terms.isReviewTab(sh) ? "close the review pane" : terms.isDevTab(sh) ? "stop this session's dev processes" : "close shell"}
-                aria-label={terms.isReviewTab(sh) ? "close review" : terms.isDevTab(sh) ? "stop dev" : "close shell"}
-                onclick={() => terms.closeShell(c.owner, sh)}><Icon name="x" size={14} /></Button
-              >
-              {@render underline(on)}
-            </div>
-        {/each}
+<div class="relative z-10 flex h-9 min-w-0 items-stretch gap-1.5 border-b border-edge/60 bg-canvas px-2 select-none" data-view-strip>
+  <div bind:this={tabList} role="tablist" aria-label="Session views" class="scrolling-tabs flex min-w-0 items-stretch gap-0.5 overscroll-x-contain pt-1">
+    {#each fixedTabs as c (c.key)}
+      <div class="group strip-tab" class:active={activeKey === c.key}>
+        {@render tabContent(c, activeKey === c.key)}
       </div>
-    {/if}
+    {/each}
+    {#each terminals as c, i (c.key)}
+      <div
+        bind:this={tabEls[i]}
+        animate:flip={{ duration: dragging >= 0 ? flipMs : 0 }}
+        role="group"
+        class="group strip-tab"
+        class:active={activeKey === c.key}
+        class:opacity-60={dragging === i}
+        style="touch-action:none"
+        onpointerdown={(e) => dragStart(i, e)}
+        onpointermove={dragMove}
+        onpointerup={dragEnd}
+        onpointercancel={dragEnd}
+        oncontextmenu={(e) => openTabMenu(c.owner, c.cell.name, e)}
+      >
+        {@render tabContent(c, activeKey === c.key)}
+      </div>
+    {/each}
   </div>
 
   <div class="flex shrink-0 items-center">
-    <Button icon size="xs" aria-label="Add tab" aria-haspopup="menu" aria-expanded={!!addAt} title="Add tab" onclick={(e) => (addAt = under(e))}><Icon name="plus" size={14} /></Button>
+    <Button icon size="xs" class={addTrigger ? "bg-accent-fill text-accent-ink!" : ""} aria-label="Add tab" title="Add tab"
+      aria-haspopup="menu" aria-expanded={!!addTrigger} onclick={(e) => (addTrigger = e.currentTarget)}>
+      <Icon name="plus" />
+    </Button>
   </div>
   <div class="ml-auto flex shrink-0 items-center gap-2">
     {#if !overviewVisible && changesOffered(session)}<Button size="xs" onclick={() => reviewWorkspace.open(id)}>Review</Button>{/if}
-    {#if sidePanels}<button bind:this={panelButton} type="button" class="grid size-7 place-items-center rounded-sm text-faint hover:bg-sel hover:text-ink focus-visible:outline-2 focus-visible:outline-accent" aria-label="Panels" title="Show or hide panels" aria-haspopup="menu" aria-expanded={!!panelAt} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); panelAt = panelAt ? null : { x: Math.max(4, r.right - 224), y: r.bottom + 4 }; }}>
-      <Icon name="menu" class="size-4" />
-    </button>{/if}
+    {#if sidePanels}
+      <Button icon class={panelButton ? "bg-accent-fill text-accent-ink!" : ""} aria-label="Panels" title="Show or hide panels" aria-haspopup="menu" aria-expanded={!!panelButton} onclick={(e) => (panelButton = e.currentTarget)}>
+        <Icon name="panel-right" />
+      </Button>
+    {/if}
     {#if widgets > 0 && !sidePanels}
       <Button size="xs" class="num" title="Show or hide widgets (w)" data-dock-opener aria-label="Widgets {widgets}" onclick={() => ssh.dockKey(session)}>
         Widgets {widgets}{#if widgetDot}<span class="text-magenta" aria-label="A new widget"><Icon name="circle-dot" size={14} /></span>{/if}
@@ -357,11 +331,11 @@
   </div>
 </div>
 
-{#if addAt || tabMenu || panelAt}
+{#if addTrigger || tabMenu || panelButton}
 <div use:portal>
-{#if addAt}
-  <div class="fixed inset-0 z-40" role="presentation" onclick={() => (addAt = null)} oncontextmenu={(e) => { e.preventDefault(); addAt = null; }}></div>
-  <div class="fixed z-50 w-52 max-w-[calc(100vw-8px)] rounded-lg border border-edge bg-panel p-1 shadow-xl" style="left:{addAt.x}px;top:{addAt.y}px" role="menu" bind:this={addMenu} tabindex="-1" onkeydown={menuKey}>
+{#if addTrigger}
+  <div class="fixed inset-0 z-40" role="presentation" onclick={() => (addTrigger = null)} oncontextmenu={(e) => { e.preventDefault(); addTrigger = null; }}></div>
+  <div use:placeMenu={addTrigger} class="{menuClass} w-60" role="menu" aria-label="Add tab" tabindex="-1" onkeydown={menuKey}>
     {@render addItems()}
   </div>
 {/if}
@@ -422,9 +396,9 @@
   {/if}
 {/if}
 
-{#if panelAt}
-  <div class="fixed inset-0 z-40" role="presentation" onclick={() => panelAt = null}></div>
-  <div class="fixed z-50 w-56 rounded-md border border-edge bg-panel p-1 shadow-xl" style="left:{panelAt.x}px;top:{panelAt.y}px" role="menu" aria-label="Panels" bind:this={panelMenu} tabindex="-1" onkeydown={menuKey}>
+{#if panelButton}
+  <div class="fixed inset-0 z-40" role="presentation" onclick={() => panelButton = null}></div>
+  <div use:placeMenu={panelButton} class="{menuClass} w-56" role="menu" aria-label="Panels" tabindex="-1" onkeydown={menuKey}>
     {#each availablePanels as panel (panel.id)}
       {@const shown = !!groupOf(view.dock, panel.id) && !view.dockHidden}
       <MenuItem role="menuitemcheckbox" aria-label={panel.title} aria-checked={shown} icon={shown ? '✓' : ''} title={panel.title} onclick={() => togglePanel(panel.id)}>{panel.label}</MenuItem>
@@ -433,3 +407,25 @@
 {/if}
 </div>
 {/if}
+
+<style>
+  .strip-tab {
+    display: flex;
+    flex: none;
+    max-width: 100%;
+    align-items: center;
+    border-radius: 6px 6px 0 0;
+    color: var(--color-faint);
+    transition: color 120ms, background-color 120ms;
+  }
+  .strip-tab:hover, .strip-tab:focus-within {
+    color: var(--color-ink);
+    background: var(--color-sel);
+  }
+  .strip-tab.active {
+    color: var(--color-ink);
+    background: var(--color-panel);
+    box-shadow: inset 0 -2px var(--color-accent);
+  }
+  .strip-tab.active :global(button + button) { opacity: 1; }
+</style>

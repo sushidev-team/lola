@@ -171,6 +171,33 @@ it("keeps every shell in the tab row at a narrow width and opens the menu outsid
   }
 });
 
+it("keeps the add menu on screen and skips its disabled actions by keyboard", async () => {
+  const { default: ViewStrip } = await import("./session/ViewStrip.svelte");
+  store.sessions = [{ id: "s1", worktree: "/checkout", devCommands: ["vite"], devActive: true }] as never;
+  render(ViewStrip, { session: store.sessions[0] });
+  const add = screen.getByRole("button", { name: "Add tab" });
+  const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return this.getAttribute("role") === "menu"
+      ? new DOMRect(0, 0, 240, 138)
+      : new DOMRect(window.innerWidth - 40, window.innerHeight - 40, 24, 24);
+  });
+  try {
+    await fireEvent.click(add);
+    const menu = screen.getByRole("menu", { name: "Add tab" });
+    expect(menu.style.left).toBe(`${window.innerWidth - 244}px`);
+    expect(menu.style.top).toBe(`${window.innerHeight - 182}px`);
+    expect(screen.getByRole("menuitem", { name: "New shell" })).toHaveFocus();
+    expect(screen.getByRole("separator")).toBeInTheDocument();
+    await fireEvent.keyDown(menu, { key: "ArrowUp" });
+    expect(screen.getByRole("menuitem", { name: "Stop dev commands" })).toHaveFocus();
+    await fireEvent.keyDown(menu, { key: "Escape" });
+    expect(add).toHaveFocus();
+    expect(add).toHaveAttribute("aria-expanded", "false");
+  } finally {
+    rect.mockRestore();
+  }
+});
+
 it("opens and switches independent Conversation tabs on the same checkout", async () => {
   const { default: ViewStrip } = await import("./session/ViewStrip.svelte");
   const { default: QuickAgent } = await import("./QuickAgent.svelte");
