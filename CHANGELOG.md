@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.21.0](https://github.com/sushidev-team/lola/compare/v0.20.0...v0.21.0) (2026-12-13)
+
+
+### Features
+
+* **desktop:** restore preview tabs and reconnect dev servers per session ([a8debdc](https://github.com/sushidev-team/lola/commit/a8debdc9e08f9e693f4adf1b37c3095489e761d7))
+* **desktop:** restyle session tabs and keep their menus on screen ([4c33bc6](https://github.com/sushidev-team/lola/commit/4c33bc61e700d0dd9a4eba30a46edf6bdfb10560))
+* **desktop:** unify sidebar menus and add PR, ticket, and shell shortcuts ([6daa349](https://github.com/sushidev-team/lola/commit/6daa349abe44a50ebaf7edf50c3a6e1bedaf3f62))
+
+
+### Bug Fixes
+
+* **desktop:** open agent conversations as tabs in the current session ([5d87b4a](https://github.com/sushidev-team/lola/commit/5d87b4a2c8d618b3a5fe38adc62d06fc8b7382fc))
+* **mobile:** sync desktop-only service bindings and shell permissions ([d4e737d](https://github.com/sushidev-team/lola/commit/d4e737dba095479a91b871890fc612c5bce8e153))
+
 ## [0.20.0](https://github.com/sushidev-team/lola/compare/v0.19.0...v0.20.0) (2026-12-13)
 
 
