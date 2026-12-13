@@ -181,6 +181,11 @@ export function SSHHostPreview(_d: M.SSHHostDTO): Promise<M.SSHHostPreviewDTO> {
 }
 
 /** PLATFORM. */
+export function SSHProjectChoices(): Promise<Partial<Record<string, string>> | null> {
+  return unsupported("ConfigService.SSHProjectChoices", CONFIG);
+}
+
+/** PLATFORM. */
 export function SandboxImageDefault(): Promise<string> {
   return unsupported("ConfigService.SandboxImageDefault", CONFIG);
 }
@@ -354,6 +359,7 @@ export const ROUTES: Routes<typeof Gen.ConfigService> = {
   SSHConfigAliases: { kind: "platform", reason: CONFIG },
   SSHHostForms: { kind: "platform", reason: CONFIG },
   SSHHostPreview: { kind: "platform", reason: CONFIG },
+  SSHProjectChoices: { kind: "platform", reason: CONFIG },
   SandboxImageDefault: { kind: "platform", reason: CONFIG },
   SandboxLoginNeeded: { kind: "local" },
   SandboxStatus: { kind: "platform", reason: CONFIG },

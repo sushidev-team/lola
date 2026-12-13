@@ -13,6 +13,10 @@ export function Open(_session: string, _url: string): Promise<string> {
   return unsupported("PreviewService.Open", MAC_ONLY);
 }
 
+export function OpenNative(..._args: Parameters<typeof Gen.PreviewService.OpenNative>): Promise<Awaited<ReturnType<typeof Gen.PreviewService.OpenNative>>> {
+  return unsupported("PreviewService.OpenNative", MAC_ONLY);
+}
+
 export function TestLogins(..._args: Parameters<typeof Gen.PreviewService.TestLogins>): Promise<Awaited<ReturnType<typeof Gen.PreviewService.TestLogins>>> {
   return unsupported("PreviewService.TestLogins", MAC_ONLY);
 }
@@ -51,5 +55,5 @@ export const ROUTES: Routes<typeof Gen.PreviewService> = {
   RemoveTestLogin: { kind: "platform", reason: MAC_ONLY },
   UseTestLogin: { kind: "platform", reason: MAC_ONLY },
   Open: { kind: "platform", reason: MAC_ONLY },
-  OpenNative: { kind: "absent" },
+  OpenNative: { kind: "platform", reason: MAC_ONLY },
 };

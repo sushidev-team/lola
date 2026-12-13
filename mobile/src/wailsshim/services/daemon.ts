@@ -74,6 +74,11 @@ export function CloseExitedTemporary(id: string): Promise<P.KillData> {
   return bridge.request<P.KillData>("DaemonService.CloseExitedTemporary", "closeExitedTemporary", { session: id });
 }
 
+/** PLATFORM. */
+export function ClosePrimaryShell(_id: string): Promise<P.KillData> {
+  return unsupported("DaemonService.ClosePrimaryShell", MAC_ONLY);
+}
+
 /** FORWARDED: cmd=coderabbit. */
 export function CodeRabbit(session: string): Promise<P.CodeRabbitData> {
   return bridge.request<P.CodeRabbitData>("DaemonService.CodeRabbit", "coderabbit", { session });
@@ -542,6 +547,7 @@ export const ROUTES: Routes<typeof Gen.DaemonService, "Panes" | "ShellCreate" | 
   CheckpointDiff: { kind: "fwd", cmd: "checkpointDiff" },
   Checkpoints: { kind: "fwd", cmd: "checkpoints" },
   CloseExitedTemporary: { kind: "fwd", cmd: "closeExitedTemporary" },
+  ClosePrimaryShell: { kind: "platform", reason: MAC_ONLY },
   CodeRabbit: { kind: "fwd", cmd: "coderabbit" },
   Dev: { kind: "fwd", cmd: "dev" },
   DevFreePort: { kind: "fwd", cmd: "devFreePort" },

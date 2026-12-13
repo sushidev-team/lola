@@ -28,6 +28,7 @@ export const TIER: Record<string, Tier> = {
   checkpointDiff: "read",
   checkpoints: "read",
   closeExitedTemporary: "destructive",
+  closePrimaryShell: "never",
   coderabbit: "control",
   comparisonPrepare: "never",
   comparisonReport: "never",
