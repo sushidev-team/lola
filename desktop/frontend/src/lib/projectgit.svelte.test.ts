@@ -94,6 +94,8 @@ describe('Automatic remote fetching', () => {
     await state.autoFetch();
     expect(state.autoFetchError).toContain('Offline');
     expect(state.error).toBe('');
+    await state.autoFetch('activation');
+    expect(api.Fetch).toHaveBeenCalledTimes(1);
     now += AUTO_FETCH_INTERVAL;
     await state.autoFetch(); expect(api.Fetch).toHaveBeenCalledTimes(1);
     now += AUTO_FETCH_INTERVAL;

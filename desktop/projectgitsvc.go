@@ -26,7 +26,7 @@ type ProjectGitService struct {
 	pullRequests projectgit.PullRequestClient
 	draftCommit  func(context.Context, string, string) (string, error)
 	mu           sync.Mutex
-	fetchMu      sync.Mutex // network ref updates never hold the checkout-edit lock
+	fetchLocks   sync.Map // canonical main worktree path -> *sync.Mutex
 	aiMu         sync.Mutex
 	aiJob        *aiCommitJob
 	identities   projectgit.PersistentIdentityClient
@@ -112,36 +112,46 @@ func projectGitPathBlocker(removing bool) (func(string) bool, error) {
 }
 
 func projectGitTarget(ctx context.Context, project, requested string) (string, func(string) bool, error) {
+	target, err := resolveProjectGitTarget(ctx, project, requested)
+	return target.dir, target.blocked, err
+}
+
+type gitTarget struct {
+	dir, repository string
+	blocked         func(string) bool
+}
+
+func resolveProjectGitTarget(ctx context.Context, project, requested string) (gitTarget, error) {
 	cfg, _, err := loadConfig()
 	if err != nil {
-		return "", nil, err
+		return gitTarget{}, err
 	}
 	p := cfg.ProjectByName(project)
 	if p == nil {
-		return "", nil, errors.New("project no longer exists")
+		return gitTarget{}, errors.New("project no longer exists")
 	}
 	if p.IsStack() {
-		return "", nil, errors.New("choose a repository inside this stack")
+		return gitTarget{}, errors.New("choose a repository inside this stack")
 	}
 	if p.Path == "" {
-		return "", nil, errors.New("configure this project's repository folder first")
+		return gitTarget{}, errors.New("configure this project's repository folder first")
 	}
 	root := canonicalPath(p.Path)
 	blocked, err := projectGitBlocker()
 	if err != nil {
-		return "", nil, err
+		return gitTarget{}, err
 	}
 	if blocked(root) {
-		return "", nil, errors.New("sandbox worktrees must be managed through their session")
+		return gitTarget{}, errors.New("sandbox worktrees must be managed through their session")
 	}
 	trees, err := (projectgit.Client{}).Worktrees(ctx, root)
 	if err != nil {
-		return "", nil, err
+		return gitTarget{}, err
 	}
 	wanted := root
 	if requested != "" {
 		if !filepath.IsAbs(requested) {
-			return "", nil, errors.New("invalid worktree path")
+			return gitTarget{}, errors.New("invalid worktree path")
 		}
 		wanted = canonicalPath(requested)
 	}
@@ -150,15 +160,17 @@ func projectGitTarget(ctx context.Context, project, requested string) (string, f
 			continue
 		}
 		if tree.Prunable {
-			return "", nil, errors.New("this worktree is no longer available")
+			return gitTarget{}, errors.New("this worktree is no longer available")
 		}
 		if blocked(wanted) {
-			return "", nil, errors.New("sandbox worktrees must be managed through their session")
+			return gitTarget{}, errors.New("sandbox worktrees must be managed through their session")
 		}
-		return wanted, blocked, nil
+		// Git lists the main worktree first, even from a linked checkout.
+		return gitTarget{dir: wanted, repository: canonicalPath(trees[0].Path), blocked: blocked}, nil
 	}
-	return "", nil, errors.New("worktree does not belong to this project; refresh the repository")
+	return gitTarget{}, errors.New("worktree does not belong to this project; refresh the repository")
 }
+
 func (s *ProjectGitService) Snapshot(project, worktree, ref string, limit int) (projectgit.Snapshot, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -323,18 +335,27 @@ func (s *ProjectGitService) LastCommitMessage(project, worktree, expectedHead st
 	}
 	return (projectgit.Client{}).LastCommitMessage(ctx, dir, expectedHead)
 }
+
+// Linked checkouts share refs, but a slow fetch in another repository
+// must not turn activation into a failed fetch with a retry delay.
+func (s *ProjectGitService) fetchLock(repository string) *sync.Mutex {
+	lock, _ := s.fetchLocks.LoadOrStore(repository, &sync.Mutex{})
+	return lock.(*sync.Mutex)
+}
+
 func (s *ProjectGitService) Fetch(project, worktree string) error {
-	if !s.fetchMu.TryLock() {
-		return errors.New("a fetch is already running")
-	}
-	defer s.fetchMu.Unlock()
 	ctx, cancel := projectgit.Context()
 	defer cancel()
-	dir, _, err := projectGitTarget(ctx, project, worktree)
+	target, err := resolveProjectGitTarget(ctx, project, worktree)
 	if err != nil {
 		return err
 	}
-	return (projectgit.Client{}).Sync(ctx, dir, "fetch")
+	lock := s.fetchLock(target.repository)
+	if !lock.TryLock() {
+		return errors.New("a fetch is already running")
+	}
+	defer lock.Unlock()
+	return (projectgit.Client{}).Sync(ctx, target.dir, "fetch")
 }
 func (s *ProjectGitService) Pull(project, worktree string) error {
 	return s.mutate(project, worktree, func(ctx context.Context, dir string) error { return (projectgit.Client{}).Sync(ctx, dir, "pull") })
@@ -391,8 +412,16 @@ func (s *ProjectGitService) CreateWorktree(project, worktree, source, sha, path,
 // BranchAction resolves and authorizes the owner before writing in a linked checkout.
 func (s *ProjectGitService) BranchAction(project, worktree string, request projectgit.BranchRequest) (projectgit.BranchResult, error) {
 	lock := &s.mu
+	var repository string
 	if request.Action == "fetch" || (request.Action == "pull" && strings.HasPrefix(request.Source, "refs/remotes/")) {
-		lock = &s.fetchMu
+		ctx, cancel := projectgit.Context()
+		target, err := resolveProjectGitTarget(ctx, project, worktree)
+		cancel()
+		if err != nil {
+			return projectgit.BranchResult{}, err
+		}
+		repository = target.repository
+		lock = s.fetchLock(repository)
 	}
 	if !lock.TryLock() {
 		s.notifyBranchQueue(project, worktree, request.Action, true)
@@ -404,10 +433,14 @@ func (s *ProjectGitService) BranchAction(project, worktree string, request proje
 	// the preceding action finishes. Never replace the tips the human selected.
 	ctx, cancel := projectgit.Context()
 	defer cancel()
-	dir, _, err := projectGitTarget(ctx, project, worktree)
+	target, err := resolveProjectGitTarget(ctx, project, worktree)
 	if err != nil {
 		return projectgit.BranchResult{}, err
 	}
+	if repository != "" && repository != target.repository {
+		return projectgit.BranchResult{}, errors.New("repository changed while waiting; refresh and try again")
+	}
+	dir := target.dir
 	c := projectgit.Client{}
 	if request.Action == "remove-worktree" || request.Action == "remove-worktree-branch" {
 		root, _, err := projectGitTarget(ctx, project, "")

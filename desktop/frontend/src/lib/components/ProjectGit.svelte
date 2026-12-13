@@ -428,21 +428,34 @@
   });
 
   let historyLoad: Promise<void> = Promise.resolve();
+  let lastProject = '', lastActivation = -1;
   $effect(() => {
-    if (!active) return; // hidden in the background: no polling, no network
+    if (!active) { lastProject = ''; return; }
     const state = git, branch = ref, count = limit;
-    historyLoad = untrack(() => state.loadVisibleHistory(branch, count));
+    const activating = lastProject !== project || lastActivation !== nav.gitActivation;
+    lastProject = project;
+    lastActivation = nav.gitActivation;
     let disposed = false;
-    const fetchIfVisible = () => {
-      if (!disposed && document.visibilityState === 'visible' && document.hasFocus()) void state.autoFetch();
+    const visible = () => !disposed && document.visibilityState === 'visible' && document.hasFocus();
+    const refresh = (activation: boolean) => {
+      const load = state.loadVisibleHistory(branch, count);
+      historyLoad = load;
+      // Start both reads immediately for a known checkout. A new one first
+      // needs the snapshot to tell us whether it has remotes and can fetch.
+      if (activation && visible() && state.canAutoFetch) void state.autoFetch('activation');
+      else void load.then(() => {
+        if (historyLoad === load && visible()) void state.autoFetch(activation ? 'activation' : 'poll');
+      });
     };
-    void historyLoad.then(fetchIfVisible);
-    // A short local tick retries after a busy operation; the shared schedule
-    // permits only one network fetch per 15 seconds, including across worktrees.
-    const timer = setInterval(fetchIfVisible, 1_000);
-    document.addEventListener('visibilitychange', fetchIfVisible);
-    window.addEventListener('focus', fetchIfVisible);
-    return () => { disposed = true; clearInterval(timer); document.removeEventListener('visibilitychange', fetchIfVisible); window.removeEventListener('focus', fetchIfVisible); };
+    untrack(() => refresh(activating));
+    const resume = () => {
+      if (document.visibilityState === 'visible' && !state.busy && !state.loading && !state.fetching) refresh(true);
+    };
+    // Retry after busy operations, sharing the poll interval across worktrees.
+    const timer = setInterval(() => { if (visible()) void state.autoFetch(); }, 1_000);
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('focus', resume);
+    return () => { disposed = true; clearInterval(timer); document.removeEventListener('visibilitychange', resume); window.removeEventListener('focus', resume); };
   });
 
   let lastPeek: typeof peek = null;
@@ -670,7 +683,7 @@
   {/each}
 {/snippet}
 
-<svelte:window onfocus={() => { if (active && data && !git.busy && !git.loading && !git.fetching) void git.load(ref, limit); }} onkeydown={searchKey} onclick={(event) => { if (!(event.target instanceof Element) || !event.target.closest('.column-options')) columnMenu = false; }} />
+<svelte:window onkeydown={searchKey} onclick={(event) => { if (!(event.target instanceof Element) || !event.target.closest('.column-options')) columnMenu = false; }} />
 
 {#snippet loadingRailRows(count: number)}
   <div class="rail-skeleton" aria-hidden="true">{#each Array(count) as _, index}<div class="rail-placeholder"><Skeleton width="12px" height="12px"/><Skeleton width={`${[65,80,52,72][index % 4]}%`} height="11px"/></div>{/each}</div>

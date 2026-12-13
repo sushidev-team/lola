@@ -5,7 +5,7 @@ import ProjectDetail from './ProjectDetail.svelte';
 import { store, type ProjectInfo } from '$lib/store.svelte';
 import { nav } from '$lib/nav.svelte';
 import { projectGitState } from '$lib/projectgit.svelte';
-const api = vi.hoisted(() => ({ Snapshot: vi.fn(), Identities: vi.fn(), Stashes: vi.fn(), Diff: vi.fn() }));
+const api = vi.hoisted(() => ({ Snapshot: vi.fn(), Fetch: vi.fn(), Identities: vi.fn(), Stashes: vi.fn(), Diff: vi.fn() }));
 vi.mock('@bindings/desktop', () => ({ ProjectGitService: api }));
 let serial = 0, name = '';
 const sha = 'a'.repeat(40);
@@ -13,12 +13,45 @@ const snapshot = () => ({ path:'/repo',branch:'main',head:sha,upstream:'origin/m
 function project(): ProjectInfo { return { name, label:'Project',path:'/repo',repo:'acme/project',defaultBranch:'main',kind:'',agent:'claude',agentBin:'claude',agentOk:true,pathOk:true,repoConfigured:true,pollCount:1,pollsEnabled:1,lastRun:'',sessions:0,liveCounted:0,needsYou:0,ciRed:0,openPrs:0 } as ProjectInfo; }
 beforeEach(() => {
   name = `refresh-project-${++serial}`;
+  api.Fetch.mockReset();
   api.Snapshot.mockReset().mockResolvedValue(snapshot()); api.Identities.mockResolvedValue({authors:{}}); api.Stashes.mockResolvedValue([]); api.Diff.mockResolvedValue({files:[]});
   store.projects=[project()];store.sessions=[];store.status=null;store.alive=true;store.connected=false;
   nav.goGit(name);nav.sidebarOpen=true;
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 describe('Project Git background updates', () => {
+  it('fetches immediately on return, re-selection, and switching back to a recently fetched repo', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const other = name + '-other';
+    store.projects = [project(), { ...project(), name: other }];
+    const history = { ...snapshot(), remotes: [{ name: 'origin' }] };
+    api.Snapshot.mockResolvedValue(history);
+    const mounted = render(ProjectDetail, { active: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.Fetch.mock.calls).toEqual([[name, '']]);
+
+    await mounted.rerender({ active: false });
+    await mounted.rerender({ active: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.Fetch).toHaveBeenCalledTimes(2);
+    api.Snapshot.mockClear();
+    nav.goGit(name);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.Snapshot).toHaveBeenCalledWith(name, '', '', 200);
+    expect(api.Fetch).toHaveBeenCalledTimes(3);
+
+    nav.goGit(other);
+    await vi.advanceTimersByTimeAsync(0);
+    nav.goGit(name);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.Fetch.mock.calls.slice(3)).toEqual([[other, ''], [name, '']]);
+    store.projects = [{ ...project(), sessions: 1 }];
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(api.Fetch).toHaveBeenCalledTimes(5);
+  });
+
   it('reads local history immediately on returning to Git and keeps the selected commit', async () => {
     const mounted = render(ProjectDetail, { active: true });
     await fireEvent.click(await screen.findByRole('button', { name: /Selected commit,/ }));

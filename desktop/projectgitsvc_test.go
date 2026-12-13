@@ -43,13 +43,42 @@ func TestProjectGitFetchUsesIndependentLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.mu.Unlock()
-	svc.fetchMu.Lock()
-	defer svc.fetchMu.Unlock()
+	lock := svc.fetchLock(canonicalPath(root))
+	lock.Lock()
+	defer lock.Unlock()
 	if err := os.WriteFile(filepath.Join(root, "working"), []byte("working\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.Stage("demo", "", []string{"working"}); err != nil {
 		t.Fatalf("fetch blocked staging: %v", err)
+	}
+}
+
+func TestProjectGitFetchLockIsSharedOnlyWithinRepository(t *testing.T) {
+	first, second := projectGitRepo(t), projectGitRepo(t)
+	linked := filepath.Join(t.TempDir(), "linked")
+	if out, err := exec.Command("git", "-C", first, "worktree", "add", "--detach", linked).CombinedOutput(); err != nil {
+		t.Fatalf("worktree: %v %s", err, out)
+	}
+	writeTestConfig(t, minimalConfig+fmt.Sprintf(`
+[[project]]
+name = "first"
+path = %q
+[[project]]
+name = "second"
+path = %q
+`, first, second))
+	svc := &ProjectGitService{}
+	lock := svc.fetchLock(canonicalPath(first))
+	lock.Lock()
+	defer lock.Unlock()
+	if err := svc.Fetch("second", ""); err != nil {
+		t.Fatalf("unrelated fetch blocked: %v", err)
+	}
+	for _, path := range []string{"", linked} {
+		if err := svc.Fetch("first", path); err == nil || !strings.Contains(err.Error(), "already running") {
+			t.Fatalf("fetch %q must share the repository lock: %v", path, err)
+		}
 	}
 }
 

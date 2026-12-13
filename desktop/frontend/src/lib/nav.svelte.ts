@@ -71,6 +71,7 @@ class Nav {
   }
 
   gitSearchRequest = $state(0);
+  gitActivation = $state(0);
   lastGitProject = $state(readLastGitProject());
   rememberGitProject(name: string) {
     if (!name || name === this.lastGitProject) return;
@@ -238,6 +239,8 @@ class Nav {
     this.dropFocus();
   }
   goGit(name: string) {
+    // Selecting the current repo again leaves both view and project unchanged.
+    this.gitActivation++;
     recentProjects.visit(name);
     if (!this.inGit) this.rememberGitReturn(name);
     this.recents = false;

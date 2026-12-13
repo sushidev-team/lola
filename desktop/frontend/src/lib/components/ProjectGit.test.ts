@@ -105,6 +105,35 @@ async function pointerDrag(source: Element, target: Element, release = true) {
 
 
 describe('Project Git workspace', () => {
+  it('fetches on focus without waiting for cached history to refresh or the poll timer to expire', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const history = snapshot({ remotes: [{ name: 'origin', host: 'github.com', owner: 'team', repo: 'repo', avatarUrl: '' }] });
+    api.Snapshot.mockResolvedValue(history);
+    render(ProjectGit, { project });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.Fetch).toHaveBeenCalledTimes(1);
+    api.Snapshot.mockClear();
+    visibility.mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(api.Snapshot).not.toHaveBeenCalled();
+    let finish!: (value: GitSnapshot) => void;
+    api.Snapshot.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('focus'));
+    expect(api.Snapshot).toHaveBeenCalledTimes(1);
+    expect(api.Fetch).toHaveBeenCalledTimes(2);
+    api.Snapshot.mockResolvedValue({ ...history, commits: [{ ...history.commits[0], subject: 'Fetched tip' }] });
+    await vi.advanceTimersByTimeAsync(0);
+    finish(history);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByRole('button', { name: /Fetched tip,/ })).toBeVisible();
+    window.dispatchEvent(new Event('focus'));
+    expect(api.Fetch).toHaveBeenCalledTimes(3);
+  });
+
   it('auto-fetches every 15 seconds only while focused, and stops on unmount', async () => {
     vi.useFakeTimers();
     let focused = true;
