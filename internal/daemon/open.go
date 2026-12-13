@@ -88,7 +88,7 @@ func (d *Daemon) handleOpen(ctx context.Context, project, ref string) (protocol.
 // branch instead and keep it on teardown.
 func (d *Daemon) handleOpenManual(ctx context.Context, a protocol.OpenManualArgs) (protocol.OpenData, error) {
 	if a.Location == runtime.LocationAgentTab {
-		return d.openAgentTab(ctx, a.ParentSession)
+		return d.openAgentTab(ctx, a.ParentSession, a.AgentKind)
 	}
 	if a.Location != "" && a.Location != "worktree" {
 		return d.handleOpenDirectory(ctx, a)

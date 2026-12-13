@@ -50,11 +50,13 @@ func (d *Daemon) handleRevive(ctx context.Context, sessionID string) (protocol.R
 	}
 	d.mu.Lock()
 	nat := d.native
-	p := d.cfg.ProjectByName(s.Project)
+	cfg := d.cfg
+	p := cfg.ProjectByName(s.Project)
 	d.mu.Unlock()
 	if s.AgentTabParent != "" {
 		owner, ok := d.sessions.Get(s.AgentTabParent)
-		if !ok || gitCanonical(sessionWorktree(d.home, owner)) != gitCanonical(s.Worktree) || owner.Sandbox != s.Sandbox ||
+		if !ok || owner.Stack && agentTabKind(owner, cfg) == "" ||
+			gitCanonical(sessionWorktree(d.home, owner)) != gitCanonical(s.Worktree) || owner.Sandbox != s.Sandbox ||
 			(s.Sandbox == "" && (d.projectGitBlocked(s.Worktree) || p == nil || p.Sandboxed() && !confirmedHostAgent(ctx, nat, owner))) {
 			return protocol.ReviveData{}, errors.New("the original checkout is no longer available for this agent tab")
 		}

@@ -29,6 +29,14 @@ beforeEach(() => {
 });
 
 describe("SidebarRoster", () => {
+  it("keeps the parent selected without listing its conversation as another session", () => {
+    store.sessions = [row("stack", { stack: true }), row("tab", { agentTabParent: "stack" })];
+    nav.openSession("tab");
+    render(SidebarRoster);
+    expect(order()).toEqual(["stack"]);
+    expect(document.querySelector('[data-roster-row="stack"]')).toHaveAttribute("aria-current", "true");
+  });
+
   it("groups visits by the rolling hour and local calendar days", () => {
     const local = (day: number, hour: number, minute = 0) => new Date(2026, 2, day, hour, minute).getTime();
     const visits = [

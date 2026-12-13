@@ -173,16 +173,24 @@ it("keeps every shell in the tab row at a narrow width and opens the menu outsid
 
 it("opens and switches independent Conversation tabs on the same checkout", async () => {
   const { default: ViewStrip } = await import("./session/ViewStrip.svelte");
-  const owner = { id:"primary", project:"web", agent:"codex", worktree:"/checkout", canOpenAgentTab:true };
-  const child = { ...owner, id:"second", agentTabParent:owner.id };
+  const { default: QuickAgent } = await import("./QuickAgent.svelte");
+  const owner = { id:"primary", project:"stack", stack:true, agent:"claude", worktree:"/checkout", canOpenAgentTab:true };
+  const child = { ...owner, id:"second", stack:false, agent:"codex", agentTabParent:owner.id };
   store.sessions = [owner] as never;
   nav.openSession(owner.id);
   const open = vi.spyOn(store,"openManual").mockResolvedValue({sessionId:child.id} as never);
   try {
     const strip = render(ViewStrip, { session:store.sessions[0], sidePanels:true });
     await fireEvent.click(screen.getByRole("button",{ name:"Add tab" }));
-    await fireEvent.click(screen.getByRole("menuitem",{ name:"New agent conversation" }));
-    expect(open).toHaveBeenCalledWith(expect.objectContaining({parentSession:"primary",location:"agent-tab",agentKind:"codex"}));
+    await fireEvent.click(screen.getByRole("menuitem",{ name:"New agent conversation…" }));
+    expect(nav.overlay).toBe("quick-agent");
+    const picker = render(QuickAgent);
+    expect(screen.getByLabelText("Coding agent")).toHaveValue("claude");
+    await fireEvent.change(screen.getByLabelText("Coding agent"), {target:{value:"codex"}});
+    await fireEvent.click(screen.getByRole("button", {name:"Start agent"}));
+    await waitFor(() => expect(nav.overlay).toBeNull());
+    picker.unmount();
+    expect(open).toHaveBeenCalledWith({parentSession:"primary",location:"agent-tab",agentKind:"codex",agent:true,project:"stack",branch:""});
     expect(nav.focusedTerm).toBe(child.id);
     expect(terms.activeTab(child.id)).toBe(SSH);
     store.sessions = [owner,child] as never;
@@ -199,18 +207,15 @@ it("opens and switches independent Conversation tabs on the same checkout", asyn
   } finally {open.mockRestore();}
 });
 
-it("offers an agent in a new worktree when the shell cannot host one", async () => {
+it("never falls back to a new session when the shell cannot host an agent", async () => {
   const projects = store.projects;
   store.projects = [{ name: "other", path: "/other" }, { name: "web", path: "/web", sandboxed: true }] as never;
   store.sessions = [{ id: "s1", project: "web", location: "checkout", status: "shell", canOpenAgentTab: false }] as never;
   try {
     render(SessionEmbed, { sessionId: "s1" });
     await fireEvent.click(screen.getByRole("button", { name: "Add tab" }));
-    await fireEvent.click(screen.getByRole("menuitem", { name: "New agent session…" }));
-    expect(nav.overlay).toBe("newsession");
-    expect(nav.overlayProject).toBe("web");
-    expect(nav.sessionLocation).toBe("worktree");
-    expect(nav.sessionAgent).toBe(true);
+    expect(screen.getByRole("menuitem", { name: "New agent conversation…" })).toBeDisabled();
+    expect(screen.queryByRole("menuitem", { name: "New agent session…" })).toBeNull();
     expect(nav.focusedTerm).toBe("s1");
   } finally {
     nav.closeOverlay();
@@ -226,7 +231,7 @@ it("keeps the dev shell and its first agent conversation reachable from each oth
   const embed = render(SessionEmbed, { sessionId:owner.id });
   expect(screen.getByRole("complementary", {name:"Dev server"})).toBeVisible();
   await fireEvent.click(screen.getByRole("button", {name:"Add tab"}));
-  expect(screen.getByRole("menuitem", {name:"New agent conversation"})).toBeVisible();
+  expect(screen.getByRole("menuitem", {name:"New agent conversation…"})).toBeVisible();
   await fireEvent.keyDown(window, {key:"Escape"});
   store.sessions = [owner, child] as never;
   await fireEvent.click(await screen.findByRole("tab", {name:"Conversation"}));

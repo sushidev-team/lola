@@ -23,6 +23,17 @@ const { store } = await import("$lib/store.svelte");
 
 // Sandbox details live on the title's hover card; stack PRs live in PR status.
 describe("SessionBar sandbox + stack apps", () => {
+  it("keeps the stack issue and title when another conversation is active", () => {
+    store.sessions = [
+      { id: "stack", stack: true, issue: "WEB-42", title: "Fix login" },
+      { id: "tab", agentTabParent: "stack", title: "Agent · Fix login" },
+    ] as never;
+    const bar = render(SessionBar, { sessionId: "tab" });
+    expect(screen.getByText("WEB-42")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Fix login" })).toBeVisible();
+    bar.unmount();
+  });
+
   it("names the sandbox on hover and opens the focused app's PR from PR status", async () => {
     store.sessions = [
       {

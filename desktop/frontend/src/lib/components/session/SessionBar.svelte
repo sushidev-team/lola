@@ -27,8 +27,9 @@
   const session = $derived(store.sessionById(sessionId));
   // A session that left the list has only its record, and nothing here can act on it.
   const ended = $derived(session ? undefined : talk.ended(sessionId));
-  const title = $derived(session?.title || session?.branch || session?.issue || ended?.title || ended?.issue || "Session");
-  const issue = $derived(session?.issue || ended?.issue || "");
+  const owner = $derived(session?.agentTabParent ? store.sessionById(session.agentTabParent) ?? session : session);
+  const title = $derived(owner?.title || owner?.branch || owner?.issue || ended?.title || ended?.issue || "Session");
+  const issue = $derived(owner?.issue || ended?.issue || "");
   const agentless = $derived(!!session && isAgentless(session));
   // Only a session lola owns can be shared: not a plain shell, a stack, or a borrowed directory.
   const shareable = $derived(!!session && !agentless && !session.stack && (!session.location || session.location === "worktree"));
@@ -79,8 +80,8 @@
         </dl>
       {/snippet}
       {#if issue}<span class="selectable shrink-0 text-sm text-faint">{issue}</span>{/if}
-      {#if session}
-        <Button variant="bare" size="xs" class="h-auto! min-w-0 shrink! truncate px-0! text-[13px]! font-medium text-ink" title="Rename session" onclick={() => nav.openOverlay("rename-session", sessionId)}>
+      {#if owner}
+        <Button variant="bare" size="xs" class="h-auto! min-w-0 shrink! truncate px-0! text-[13px]! font-medium text-ink" title="Rename session" onclick={() => nav.openOverlay("rename-session", owner.id)}>
           <span class="min-w-0 truncate">{title}</span>
         </Button>
       {:else}

@@ -95,6 +95,9 @@ func (d *Daemon) addAppsLocked(ctx context.Context, nat NativeAPI, health func(s
 	}
 	d.mu.Unlock()
 	if sandboxed {
+		if d.hasAgentTabs(id) {
+			return protocol.AddAppsData{}, errAgentTabsOpen
+		}
 		switch s.AgentState {
 		case state.AgentWorking, state.AgentStarting:
 			return protocol.AddAppsData{}, fmt.Errorf("%s runs in a sandbox, which has to restart to mount another repository — stop the agent or wait for its turn to end, then add it", id)

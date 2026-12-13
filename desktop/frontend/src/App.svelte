@@ -1,5 +1,6 @@
 <script lang="ts">
   import NewSession from "$lib/components/NewSession.svelte";
+  import QuickAgent from "$lib/components/QuickAgent.svelte";
   import NewSSHSession from "$lib/components/ssh/NewSSHSession.svelte";
   import ConnectSSHHost from "$lib/components/ssh/ConnectSSHHost.svelte";
   import { ssh } from "$lib/ssh.svelte";
@@ -19,7 +20,7 @@
   import { updates } from "$lib/update.svelte";
   import { nav } from "$lib/nav.svelte";
   import { terms } from "$lib/terms.svelte";
-  import { visibleRoster } from "$lib/roster";
+  import { rosterOwner, visibleRoster } from "$lib/roster";
   import { sidebarWidth, sidebarLimit, PROJECTS_GIT_MIN } from "$lib/sidebarwidth";
   let windowWidth = $state(1280);
   let mountedDetail = $state(false);
@@ -269,7 +270,8 @@
   function moveSel(delta: number) {
     const rows = visibleRoster();
     if (rows.length === 0) return;
-    let i = rows.findIndex((r) => r.id === nav.selectedId);
+    const selected = rosterOwner(nav.selectedId);
+    let i = rows.findIndex((r) => r.id === selected);
     i = i < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, i + delta));
     nav.openSession(rows[i].id);
   }
@@ -581,6 +583,8 @@
   <ReviewWorkspace sessionId={reviewWorkspace.session} tab={reviewWorkspace.tab} initialTurn={reviewWorkspace.turn} />
 {:else if nav.overlay === "newsession"}
   <NewSession />
+{:else if nav.overlay === "quick-agent"}
+  <QuickAgent />
 {:else if nav.overlay === "sshsession"}
   <NewSSHSession />
 {:else if nav.overlay === "sshconnect"}

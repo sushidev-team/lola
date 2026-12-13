@@ -6,7 +6,7 @@ import { SIDEBAR_DEFAULT, SIDEBAR_MIN, SIDEBAR_MAX, PROJECTS_DEFAULT, clampProje
 export type View = "cockpit" | "home" | "detail" | "prpicker" | "ticketpicker" | "team";
 // There is no separate "poll" overlay any more: a project IS the poll unit, so
 // the project overlay covers repo setup, filter, labels and write-back in tabs.
-export type Overlay = null | "worktree-cleanup" | "doctor" | "settings" | "project" | "setup" | "update" | "help" | "bestof" | "newsession" | "dev-preview" | "commands" | "rename-session" | "activity" | "sshsession" | "sshconnect" | "pr-review" | "goals" | "knowledge" | "broadcast";
+export type Overlay = null | "worktree-cleanup" | "doctor" | "settings" | "project" | "setup" | "update" | "help" | "bestof" | "newsession" | "quick-agent" | "dev-preview" | "commands" | "rename-session" | "activity" | "sshsession" | "sshconnect" | "pr-review" | "goals" | "knowledge" | "broadcast";
 
 /** Webview-local sidebar preference. Deliberately NOT in config.toml. */
 const SIDEBAR_KEY = "lola.sidebar";

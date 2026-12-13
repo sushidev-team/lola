@@ -681,14 +681,14 @@ class SSHStore {
   // --- the session's views ---------------------------------------------------
 
   startingAgentTabs = new SvelteMap<string, Promise<string | undefined>>();
-  async startAgentTab(s: SessionInfo) {
+  async startAgentTab(s: SessionInfo, agentKind?: string) {
     const parent = s.agentTabParent || s.id;
     const pending = this.startingAgentTabs.get(parent);
     if (pending) return pending;
     const owner = store.sessionById(parent);
     if (!owner?.canOpenAgentTab) return;
     const launch = store.openManual({ location: "agent-tab", parentSession: parent, project: owner.project,
-      branch: "", agent: true, agentKind: isAgentless(owner) ? undefined : owner.agent }).then(result => result?.sessionId);
+      branch: "", agent: true, agentKind: agentKind ?? (isAgentless(owner) ? undefined : owner.agent) }).then(result => result?.sessionId);
     this.startingAgentTabs.set(parent, launch);
     try {
       return await launch;

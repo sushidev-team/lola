@@ -22,9 +22,21 @@ var errAgentTabsOpen = errors.New("close the other agent tabs using this checkou
 // has no agent to inherit, so its first tab follows the current project config.
 func agentTabKind(s session.Session, cfg *config.Config) string {
 	p := cfg.ProjectByName(s.Project)
-	if p == nil || p.IsStack() || s.Source != "native" || s.Stack || s.GoalManaged() || s.BestOf != "" ||
+	if p == nil || p.IsStack() != s.Stack || s.Source != "native" || s.GoalManaged() || s.BestOf != "" ||
 		s.Location == runtime.LocationSSH {
 		return ""
+	}
+	if s.Stack {
+		// A host tab borrows the stack folder. Docker tabs require a single
+		// pinned Git checkout, but a stack has a separate pin per member.
+		if p.Sandboxed() || s.Sandbox != "" || s.IsAgentless() || len(s.Apps) == 0 {
+			return ""
+		}
+		for _, app := range s.Apps {
+			if app.GitPin != nil || gitguard.Pinned(app.Worktree) {
+				return ""
+			}
+		}
 	}
 	kind := agent.Parse(s.Agent)
 	if s.IsAgentless() {
@@ -91,7 +103,7 @@ func (d *Daemon) agentTabsBlockRelaunch(s session.Session) bool {
 
 // The request names a session, never a path. The owner's lifecycle lock also
 // covers restore and removal so neither can race provisioning a new borrower.
-func (d *Daemon) openAgentTab(ctx context.Context, parent string) (protocol.OpenData, error) {
+func (d *Daemon) openAgentTab(ctx context.Context, parent, requested string) (protocol.OpenData, error) {
 	if parent == "" {
 		return protocol.OpenData{}, errors.New("choose a session for the agent tab")
 	}
@@ -113,6 +125,12 @@ func (d *Daemon) openAgentTab(ctx context.Context, parent string) (protocol.Open
 	d.mu.Unlock()
 	if kind == "" || nat == nil {
 		return protocol.OpenData{}, errors.New("agent tabs require a supported checkout with a Conversation-capable agent")
+	}
+	if requested != "" {
+		if !agent.Valid(requested) || !agent.Caps(agent.Parse(requested)).Feed {
+			return protocol.OpenData{}, errors.New("choose Claude or Codex for an agent tab")
+		}
+		kind = requested
 	}
 	owner.Agent = kind
 	worktree := sessionWorktree(d.home, owner)

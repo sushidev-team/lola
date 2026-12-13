@@ -50,11 +50,21 @@ export function recentSessionGroups<T extends RecentSession>(rows: T[], now: num
   return groups;
 }
 
+export function rosterOwner(id: string) {
+  const parent = store.sessionById(id)?.agentTabParent;
+  return parent && store.sessionById(parent) ? parent : id;
+}
+
 /** Read at each leaf so rendering, initial selection and keyboard navigation share the same rows. */
 export function sidebarRosterGroups(now = Date.now()) {
   const label = (name: string) => store.displayNameFor(name);
   const filter = { query: nav.sidebarQuery, triage: nav.triage, scoped: nav.scoped, project: nav.project, scope: makeScope(nav.scopeNames, store.projects) };
-  const rows = store.rosterSessions.filter(s => rosterMatches(s, filter, label(s.project)));
+  // Keep the full list for conversation routing and approvals. A tab belongs
+  // to its owner's row, even when only the tab matches the active filter.
+  const sessions = store.rosterSessions;
+  const matching = new Set(sessions.filter(s => rosterMatches(s, filter, label(s.project)))
+    .map(s => s.agentTabParent ? rosterOwner(s.id) : s.id));
+  const rows = sessions.filter(s => matching.has(s.id));
   if (nav.recents) {
     return recentSessionGroups(rows, now);
   }

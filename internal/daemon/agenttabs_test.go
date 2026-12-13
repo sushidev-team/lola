@@ -134,6 +134,55 @@ func TestAgentTabsShareCheckoutAndCloseIndependently(t *testing.T) {
 	}
 }
 
+func TestHostStackAgentTabBorrowsFolderAndSelectsAgent(t *testing.T) {
+	cfg := nativeTestConfig(nativePoll("p1"))
+	p := cfg.ProjectByName("p1")
+	p.Kind = config.ProjectKindStack
+	p.Path = ""
+	d := newTestDaemon(t, cfg, &linear.Fake{}, &fakeNative{})
+	dir := gitCanonical(t.TempDir())
+	owner := session.Session{ID: "original", Project: p.Name, Source: "native", Kind: session.KindLinear,
+		Agent: "claude", Worktree: dir, Stack: true, Apps: []session.App{{Name: "web", Worktree: filepath.Join(dir, "web")}}}
+	d.sessions.Upsert(owner)
+	if !d.sessionsData().Sessions[0].CanOpenAgentTab {
+		t.Fatal("stack tab not offered")
+	}
+	var checked string
+	d.runtimeHealth = func(bin string) error { checked = bin; return nil }
+	args := protocol.OpenManualArgs{ParentSession: owner.ID, Location: runtime.LocationAgentTab, AgentKind: "codex", Agent: true}
+	result, err := d.handleOpenManual(t.Context(), args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab, ok := d.sessions.Get(result.SessionID)
+	if !ok || tab.AgentTabParent != owner.ID || tab.Worktree != dir || tab.Agent != "codex" || checked != "codex" ||
+		tab.Stack || tab.OwnsBranch() || tab.Branch != "" {
+		t.Fatalf("unexpected tab %+v, checked %q", tab, checked)
+	}
+	if original, _ := d.sessions.Get(owner.ID); original.Agent != "claude" || len(original.Apps) != 1 {
+		t.Fatal("changed the original agent or stack")
+	}
+	for _, kind := range []string{"opencode", "unknown"} {
+		args.AgentKind = kind
+		if _, err := d.handleOpenManual(t.Context(), args); err == nil {
+			t.Fatalf("accepted %s tab", kind)
+		}
+	}
+	args.AgentKind = "codex"
+	p.Sandbox = config.SandboxDocker
+	if _, err := d.handleOpenManual(t.Context(), args); err == nil {
+		t.Fatal("launched a host tab after switching to Docker")
+	}
+	if _, err := d.handleRevive(t.Context(), tab.ID); err == nil {
+		t.Fatal("revived a host tab after switching to Docker")
+	}
+	p.Sandbox = ""
+	owner.Sandbox = config.SandboxDocker
+	if agentTabKind(owner, cfg) != "" {
+		t.Fatal("offered a host tab on a Docker stack")
+	}
+}
+
 func TestKillOwnerRetriesFailedAgentTabBeforeRemovingCheckout(t *testing.T) {
 	nat := &fakeNative{killErr: errors.New("tab still running")}
 	d := newTestDaemon(t, nativeTestConfig(nativePoll("p1")), &linear.Fake{}, nat)

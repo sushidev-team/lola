@@ -271,8 +271,13 @@ chat in an editable draft for the coding agent. Review it before sending.
 
 Sending preview annotations from a shell uses
 an agent tab in that checkout or starts one with the project's configured agent.
-You can also choose **+ → New agent conversation** in the session tab bar. The session’s Dev panel
-shows server controls and output, and **Open preview** returns to the page.
+Choose **+ → New agent conversation…** in the session tab bar to start Claude
+or Codex with a separate conversation history. The tab shares the session’s
+files and branch, so both agents can see each other’s edits. In a host-run
+stack, the tab shares the stack folder and its checked-out apps. The action
+is disabled when the checkout can’t be shared, including Docker stacks.
+The session’s Dev panel shows server controls and output, and **Open preview**
+returns to the page.
 
 **⌘K** opens or closes the command palette. Search for a project by name,
 repository, or path, or search for a session or action. **⌘L** shows or hides

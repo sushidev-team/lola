@@ -18,7 +18,7 @@
   import { ssh, sshClock } from "$lib/ssh.svelte";
   import { sessionMenu } from "$lib/sessionmenu.svelte";
   import { endedLine, lastTurnStopped, stateGlyph } from "$lib/sessionview";
-  import { recentSessionGroups, sidebarRosterGroups, rosterActivity } from "$lib/roster";
+  import { recentSessionGroups, sidebarRosterGroups, rosterActivity, rosterOwner } from "$lib/roster";
   import { stageFor, planStage } from "$lib/stage";
   import { isChord } from "$lib/keys";
   import { tooltip } from "$lib/tooltip";
@@ -63,7 +63,8 @@
     focusSeen = request;
     void tick().then(() => {
       const rows = root?.querySelectorAll<HTMLButtonElement>('[data-roster-row]:not([hidden] *), [data-roster-ended]');
-      const picked = Array.from(rows ?? []).find(el => el.dataset.rosterRow === nav.selectedId || el.dataset.rosterEnded === nav.selectedId) ?? rows?.[0];
+      const selected = rosterOwner(nav.selectedId);
+      const picked = Array.from(rows ?? []).find(el => el.dataset.rosterRow === selected || el.dataset.rosterEnded === selected) ?? rows?.[0];
       picked?.focus();
       picked?.scrollIntoView?.({ block: 'nearest' });
       if (!picked) document.querySelector<HTMLButtonElement>('[aria-label="Filter sessions"]')?.focus();
@@ -95,7 +96,7 @@
   // Line 2 and the ages are minutes old at their freshest, so the shared one-second clock is more
   // than they need, but it costs nothing extra to read and it stops when nobody does.
   const now = $derived(sshClock.now);
-  const open = $derived(nav.focusedTerm || nav.selectedId);
+  const open = $derived(rosterOwner(nav.focusedTerm || nav.selectedId));
 
   let collapsed = $state(new Set<string>());
   function toggleGroup(key: string) {
