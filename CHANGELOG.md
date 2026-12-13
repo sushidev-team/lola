@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.20.0](https://github.com/sushidev-team/lola/compare/v0.19.0...v0.20.0) (2026-12-13)
+
+
+### Features
+
+* **desktop:** add grouped recent sessions to the sidebar ([42df5ad](https://github.com/sushidev-team/lola/commit/42df5adb21e4a3d0a7bf181c8a9d5a6c606268f0))
+* **desktop:** add native session previews and refine session controls ([5c12e51](https://github.com/sushidev-team/lola/commit/5c12e51432c5e41323480689c63af63f6ad90ef1))
+* **desktop:** add project favorites and improve command palette navigation ([a4653ea](https://github.com/sushidev-team/lola/commit/a4653eaae762e18daa07759726d36e9d74d3c5aa))
+* **desktop:** add SSH connection history and an agent session menu fallback ([0c14569](https://github.com/sushidev-team/lola/commit/0c14569030e73911a3e59a861ea793f5068d0ff0))
+* **desktop:** connect preview quick chat to the coding conversation ([3473cd5](https://github.com/sushidev-team/lola/commit/3473cd5e4c4d62ea16e4d937ce6016644d59cedb))
+* **desktop:** give preview quick chat read-only repository access ([82a3894](https://github.com/sushidev-team/lola/commit/82a3894edd9fc2b70a69c77088334843d43dcf96))
+* **desktop:** launch project previews and route feedback to agent tabs ([f13bae5](https://github.com/sushidev-team/lola/commit/f13bae5f895513a4a1e987564fda9d0dad42d0a2))
+* **desktop:** offer PHP setup recovery when opening a PR ([6777f55](https://github.com/sushidev-team/lola/commit/6777f559baf50f71ae8642f59d09a63ddd802272))
+* **preview:** attach section screenshots to agent feedback ([89b5323](https://github.com/sushidev-team/lola/commit/89b53238bddf74640062edf6004db496d0d2399a))
+* **preview:** send pending comments with Command-Shift-Enter ([e8922d6](https://github.com/sushidev-team/lola/commit/e8922d60eacbff8387d826b0d59641ffdc11a303))
+* **review:** require screenshots and request missing previews ([8b04cf6](https://github.com/sushidev-team/lola/commit/8b04cf6cadf389e93f0e9bb5e390f74bc8e5871b))
+* **ssh:** scope hosts by project and support shell-only sessions ([ccff725](https://github.com/sushidev-team/lola/commit/ccff72581d3726665f1c1469c7f79c10c1d7add5))
+* **worktrees:** retry cleanup and offer daily desktop review ([9362126](https://github.com/sushidev-team/lola/commit/93621260da083c5ccb75dfc035dbd51494413767))
+
+
+### Bug Fixes
+
+* **conversation:** deliver queued messages while the terminal is attached ([ee3be32](https://github.com/sushidev-team/lola/commit/ee3be32008f8e9a1ee60416dac21e3af844b0f13))
+* **conversation:** deliver queued preview comments while the terminal is attached ([6eddafe](https://github.com/sushidev-team/lola/commit/6eddafe9bb10f87e8c296616c66aeaf0e06525d6))
+* **daemon:** discover PRs for recovered session worktrees ([b166a2c](https://github.com/sushidev-team/lola/commit/b166a2ca9ae39ac4e332100b6e03a6e7a33a58a0))
+* **daemon:** keep expired sessions out of restart recovery ([1b819eb](https://github.com/sushidev-team/lola/commit/1b819ebda2855351a81ca901dfb7369c67e26549))
+* **daemon:** prevent duplicate dispatch after restart ([1ca4684](https://github.com/sushidev-team/lola/commit/1ca4684530bfbbc7c3cf0fd78625c9ae841b55c2))
+* **desktop:** fit the setup checklist within the projects sidebar ([d18b6b2](https://github.com/sushidev-team/lola/commit/d18b6b2d412648b94e5528571a0cdc9c873cdde9))
+* **desktop:** make sidebar groups and stacks quick to fold ([a3457f9](https://github.com/sushidev-team/lola/commit/a3457f94aa6250a01e914cb5a0c05e0295e94717))
+* **desktop:** open the originating session from macOS notifications ([34ae9ba](https://github.com/sushidev-team/lola/commit/34ae9baa75a7c5c6dc14cc1d65354bcee52549c7))
+* **desktop:** preserve filenames and stabilize Git graph hover targets ([c019ac5](https://github.com/sushidev-team/lola/commit/c019ac53f2d495e4bfa73a0f4cd70df5725d55f8))
+* **desktop:** preserve git diff scroll position during refresh ([37b4a4b](https://github.com/sushidev-team/lola/commit/37b4a4b28f8812cb9d83d833fc87017fd8332d5d))
+* **desktop:** reconnect preview tabs after dev server restarts ([33a6a2d](https://github.com/sushidev-team/lola/commit/33a6a2dcb9dfaae4be6574314fc72e8e5ed112cc))
+* **desktop:** refresh and fetch Git repositories on activation ([097f1ad](https://github.com/sushidev-team/lola/commit/097f1ad7d15d712dbaee24f7bf7fd6f3a1958736))
+* **desktop:** refresh Git history immediately on navigation ([10cc949](https://github.com/sushidev-team/lola/commit/10cc949f99048943546a88a355fdbbd16e23bdbd))
+* **desktop:** show merged pull requests as a purple status pill ([ceb9cb9](https://github.com/sushidev-team/lola/commit/ceb9cb971d84c13d6fe8b2d23ef397c7d9100531))
+* **desktop:** show review progress and improve live preview navigation ([096f652](https://github.com/sushidev-team/lola/commit/096f65295d9e0b43c7ea7128c69936ea079b93cd))
+* **desktop:** show saved screenshot thumbnails in preview comments ([96061e4](https://github.com/sushidev-team/lola/commit/96061e4c6cb7eb91e0942af968d58001afa464f6))
+* **desktop:** update worktree change counts immediately after discard ([5ffadd6](https://github.com/sushidev-team/lola/commit/5ffadd6bfe72182c21b0db0ee682d011847b8e66))
+* **preview:** allow scrolling while annotation tools are active ([b218647](https://github.com/sushidev-team/lola/commit/b21864730270e4dd5452a13483afd149c87d662a))
+* **preview:** download attachments without leaving the page ([56aa705](https://github.com/sushidev-team/lola/commit/56aa7055d55dad26b836bf17afb3e88c7f6b1b61))
+* **preview:** keep annotations live and overlays visible ([bdca237](https://github.com/sushidev-team/lola/commit/bdca237519911f6938aee0873f3ceca407878e07))
+* **preview:** keep selected elements sharp in the native preview ([2eedc00](https://github.com/sushidev-team/lola/commit/2eedc00de3c8d754916adfd9cb4a7c2830ddad8f))
+* **sessions:** close conversation tabs when killing their parent ([85d8ddf](https://github.com/sushidev-team/lola/commit/85d8ddff819a1888fee45f6a75a3b4d0654cdfc7))
+* **worktrees:** recognize retained stack members during cleanup ([0643291](https://github.com/sushidev-team/lola/commit/0643291bafca047b345db2b1b7ca5e19c4ba7d63))
+
 ## [0.19.0](https://github.com/sushidev-team/lola/compare/v0.18.0...v0.19.0) (2026-11-24)
 
 
