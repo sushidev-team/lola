@@ -149,6 +149,59 @@ describe("SidebarProjects", () => {
     nav.closeOverlay();
   });
 
+  it("leads with the session shortcuts and targets the clicked project instead of the filter", async () => {
+    store.projects[0].repoConfigured = true;
+    nav.goCockpit("okane");
+    render(SidebarProjects);
+    await fireEvent.contextMenu(screen.getByRole("button", { name: "lola" }));
+    const rows = screen.getAllByRole("menuitem");
+    expect(rows.slice(0, 4).map(row => row.textContent?.trim())).toEqual([
+      "New session…", "Open a PR…", "Start a ticket…", "Project shell",
+    ]);
+    expect(screen.queryByRole("menuitem", { name: /Goals|Broadcast|Workspace learning|Remove project/ })).toBeNull();
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Open a PR…" }));
+    expect([nav.view, nav.project]).toEqual(["prpicker", "lola"]);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("starts a session on the clicked row and offers its stack's repositories for PRs", async () => {
+    store.projects = stackProjects().map(p => ({ ...p, repoConfigured: !!p.path }));
+    nav.goCockpit("lola");
+    render(SidebarProjects);
+    await fireEvent.contextMenu(screen.getByRole("button", { name: "web" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "New session…" }));
+    expect([nav.overlay, nav.overlayProject]).toEqual(["newsession", "web"]);
+    nav.closeOverlay();
+    await fireEvent.contextMenu(screen.getByRole("button", { name: "nori" }));
+    expect(screen.queryByRole("menuitem", { name: "Start dev and preview…" })).toBeNull();
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Open a PR…" }));
+    expect([nav.view, nav.project]).toEqual(["prpicker", "web"]);
+  });
+
+  it("navigates project actions by keyboard and returns focus to the row", async () => {
+    render(SidebarProjects);
+    const trigger = screen.getByRole("button", { name: "lola actions" });
+    await fireEvent.click(trigger);
+    const first = screen.getByRole("menuitem", { name: "New session…" });
+    expect(first).toHaveFocus();
+    await fireEvent.keyDown(first, { key: "ArrowDown" });
+    expect(screen.getByRole("menuitem", { name: "Start a ticket…" })).toHaveFocus();
+    await fireEvent.click(screen.getByRole("menuitem", { name: "More actions" }));
+    expect(screen.getByRole("menuitem", { name: "Goals" })).toHaveFocus();
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.getByRole("menuitem", { name: "New session…" })).toHaveFocus();
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(trigger).toHaveFocus();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("keeps workspace tools reachable for the clicked project", async () => {
+    render(SidebarProjects);
+    await moreActions(screen.getByRole("button", { name: "lola" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Workspace learning" }));
+    expect([nav.overlay, nav.overlayProject]).toEqual(["knowledge", "lola"]);
+  });
+
   it("opens the stack’s sessions in Code when selected from Git", async () => {
     store.projects = stackProjects();
     nav.goGit("lola");
@@ -838,16 +891,21 @@ describe("SidebarProjects", () => {
     });
   });
 
+  async function moreActions(row: HTMLElement) {
+    await fireEvent.contextMenu(row);
+    await fireEvent.click(screen.getByRole("menuitem", { name: "More actions" }));
+  }
+
   it("offers stack membership on a project row's context menu", async () => {
     store.projects = stackProjects();
     render(SidebarProjects);
-    await fireEvent.contextMenu(screen.getByRole("button", { name: "lola" }));
+    await moreActions(screen.getByRole("button", { name: "lola" }));
     await fireEvent.click(screen.getByRole("menuitem", { name: "Add to stack…" }));
     await fireEvent.click(screen.getByRole("menuitem", { name: "nori" }));
     expect(confirm.request?.subject).toBe("lola → nori");
 
     confirm.cancel();
-    await fireEvent.contextMenu(screen.getByRole("button", { name: "web" }));
+    await moreActions(screen.getByRole("button", { name: "web" }));
     await fireEvent.click(screen.getByRole("menuitem", { name: "Remove from stack" }));
     expect(confirm.request?.subject).toBe("web ← nori");
     confirm.accept();
@@ -857,7 +915,7 @@ describe("SidebarProjects", () => {
   it("adds a project to a stack from the stack row's context menu", async () => {
     store.projects = stackProjects();
     render(SidebarProjects);
-    await fireEvent.contextMenu(screen.getByRole("button", { name: "nori" }));
+    await moreActions(screen.getByRole("button", { name: "nori" }));
     await fireEvent.click(screen.getByRole("menuitem", { name: "Add project…" }));
     // Only projects outside every stack are offered.
     expect(screen.queryByRole("menuitem", { name: "web" })).not.toBeInTheDocument();
@@ -872,7 +930,7 @@ describe("SidebarProjects", () => {
     nav.project = "other";
     render(SidebarProjects);
     const openRemove = async () => {
-      await fireEvent.contextMenu(screen.getByRole("button", { name: "Lola App" }));
+      await moreActions(screen.getByRole("button", { name: "Lola App" }));
       await fireEvent.click(screen.getByRole("menuitem", { name: "Remove project…" }));
     };
     await openRemove();
@@ -891,10 +949,10 @@ describe("SidebarProjects", () => {
     RemoveProject.mockRejectedValueOnce(new Error("Could not save config"));
     const flash = vi.spyOn(store, "setFlash");
     render(SidebarProjects);
-    await fireEvent.contextMenu(screen.getByRole("button", { name: "lola" }));
+    await moreActions(screen.getByRole("button", { name: "lola" }));
     await fireEvent.click(screen.getByRole("menuitem", { name: "Remove project…" }));
     confirm.accept();
-    await vi.waitFor(() => expect(flash).toHaveBeenCalledWith("Error: Could not save config", "bad"));
+    await vi.waitFor(() => expect(flash).toHaveBeenCalledWith("Error: Could not save config", "bad", undefined));
     expect(store.projectByName("lola")).toBeDefined();
     flash.mockRestore();
   });
@@ -902,7 +960,7 @@ describe("SidebarProjects", () => {
   it("distinguishes removing a stack from removing a member's configuration", async () => {
     store.projects = stackProjects();
     render(SidebarProjects);
-    await fireEvent.contextMenu(screen.getByRole("button", { name: "web" }));
+    await moreActions(screen.getByRole("button", { name: "web" }));
     expect(screen.getByRole("menuitem", { name: "Remove from stack" })).toBeInTheDocument();
     await fireEvent.click(screen.getByRole("menuitem", { name: "Remove project…" }));
     expect(confirm.request?.title).toBe("Remove project?");
@@ -910,7 +968,7 @@ describe("SidebarProjects", () => {
     expect(RemoveProject).toHaveBeenCalledWith("web");
     expect(SetProjectStack).not.toHaveBeenCalled();
 
-    await fireEvent.contextMenu(screen.getByRole("button", { name: "nori" }));
+    await moreActions(screen.getByRole("button", { name: "nori" }));
     await fireEvent.click(screen.getByRole("menuitem", { name: "Remove stack…" }));
     expect(confirm.request?.title).toBe("Remove stack?");
     expect(confirm.request?.choices?.items.every((item) => item.checked)).toBe(true);
@@ -920,7 +978,7 @@ describe("SidebarProjects", () => {
   it("removes a member project from lola, not only from its stack", async () => {
     store.projects = stackProjects();
     render(SidebarProjects);
-    await fireEvent.contextMenu(screen.getByRole("button", { name: "web" }));
+    await moreActions(screen.getByRole("button", { name: "web" }));
     await fireEvent.click(screen.getByRole("menuitem", { name: "Remove project…" }));
     expect(confirm.request?.subject).toBe("web");
     confirm.accept();
@@ -930,7 +988,7 @@ describe("SidebarProjects", () => {
   it("removes a stack, keeping only the members left checked", async () => {
     store.projects = stackProjects();
     render(SidebarProjects);
-    await fireEvent.contextMenu(screen.getByRole("button", { name: "nori" }));
+    await moreActions(screen.getByRole("button", { name: "nori" }));
     expect(screen.queryByRole("menuitem", { name: "Add to stack…" })).not.toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "lola" })).not.toBeInTheDocument();
     await fireEvent.click(screen.getByRole("menuitem", { name: "Remove stack…" }));
@@ -989,7 +1047,7 @@ it("offers actions for several selected projects from a row's menu", async () =>
   await fireEvent.click(screen.getByRole("button", { name: "Alpha" }));
   await fireEvent.click(screen.getByRole("button", { name: "Beta" }), { metaKey: true });
   await fireEvent.contextMenu(screen.getByRole("button", { name: "Beta" }));
-  expect(screen.getByText("2 projects selected")).toBeInTheDocument();
+  await fireEvent.click(screen.getByRole("menuitem", { name: "2 projects selected" }));
   await fireEvent.click(screen.getByRole("menuitem", { name: "Remove 2 projects…" }));
   expect(confirm.request?.title).toBe("Remove 2 projects?");
   expect(confirm.request?.subject).toBe("Alpha, Beta");

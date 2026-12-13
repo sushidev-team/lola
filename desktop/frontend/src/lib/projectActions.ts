@@ -33,19 +33,34 @@ export function newSessionHere() {
   nav.newSession(nav.project || open || store.projects.find((p) => p.path)?.name || "");
 }
 
-// One action catalog for the project page, context menu and command launcher.
+// Shared by the Sessions menu and the project action catalog.
+export function projectSessionActions(p: ProjectInfo) {
+  return {
+    pr: { id: "pr", label: "Open a PR", enabled: p.repoConfigured, run: () => nav.goPRPicker(p.name) },
+    ticket: { id: "ticket", label: "Start a ticket", enabled: true, run: () => nav.goTicketPicker(p.name) },
+    shell: { id: "shell", label: "Open shell here", shortcut: "⌘O", enabled: !!p.path, run: () => { void openShell(p.name); } },
+  };
+}
+
+// Keep the project menu's groups independent of the command palette's order.
+export function projectTools(p: ProjectInfo) {
+  return {
+    open: { id: "open", icon: "◆", label: "Open project", shortcut: "↵", enabled: true, run: () => openProject(p.name) },
+    favorite: { id: "favorite", icon: "★", label: projectFavorites.names.includes(p.name) ? "Remove from Favorites" : "Add to Favorites", enabled: true, run: () => projectFavorites.toggle(p.name) },
+    preview: { id: "dev-preview", icon: "▸", label: "Start dev and preview…", enabled: !!p.path && p.kind !== "stack", run: () => nav.openOverlay("dev-preview", p.name) },
+    goals: { id: "goals", icon: "●", label: "Goals", enabled: true, run: () => nav.openOverlay("goals", p.name) },
+    knowledge: { id: "knowledge", icon: "⌕", label: "Workspace learning", enabled: true, run: () => nav.openOverlay("knowledge", p.name) },
+    broadcast: { id: "broadcast", icon: "↵", label: "Broadcast", enabled: true, run: () => nav.openOverlay("broadcast", p.name) },
+    edit: { id: "edit", icon: "⚙", label: "Edit project", enabled: true, run: () => nav.openOverlay("project", p.name, "repo") },
+  };
+}
+
 export function projectActions(p: ProjectInfo): ProjectAction[] {
+  const { pr, ticket, shell } = projectSessionActions(p);
+  const { open, favorite, preview, goals, knowledge, broadcast, edit } = projectTools(p);
   return [
-    { id: "open", label: "Open project", shortcut: "↵", enabled: true, run: () => openProject(p.name) },
-    { id: "favorite", label: projectFavorites.names.includes(p.name) ? "Remove from Favorites" : "Add to Favorites", enabled: true, run: () => projectFavorites.toggle(p.name) },
+    open, favorite,
     { id: "new", label: "New session…", shortcut: "⌘↵", enabled: !!p.path, run: () => nav.newSession(p.name) },
-    { id: "shell", label: "Open shell here", shortcut: "⌘O", enabled: !!p.path, run: () => { void openShell(p.name); } },
-    { id: "dev-preview", label: "Start dev and preview…", enabled: !!p.path && p.kind !== "stack", run: () => nav.openOverlay("dev-preview", p.name) },
-    { id: "ticket", label: "Start a ticket", enabled: true, run: () => nav.goTicketPicker(p.name) },
-    { id: "pr", label: "Open a PR", enabled: p.repoConfigured, run: () => nav.goPRPicker(p.name) },
-    { id: "goals", label: "Goals", enabled: true, run: () => nav.openOverlay("goals", p.name) },
-    { id: "knowledge", label: "Workspace learning", enabled: true, run: () => nav.openOverlay("knowledge", p.name) },
-    { id: "broadcast", label: "Broadcast", enabled: true, run: () => nav.openOverlay("broadcast", p.name) },
-    { id: "edit", label: "Edit project", enabled: true, run: () => nav.openOverlay("project", p.name, "repo") },
+    shell, preview, ticket, pr, goals, knowledge, broadcast, edit,
   ];
 }

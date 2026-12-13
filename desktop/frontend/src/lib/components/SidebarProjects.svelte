@@ -2,7 +2,7 @@
   import { openProject as openProjectWorkspace } from "$lib/workspacenav";
   import GlyphIcon from "$lib/components/GlyphIcon.svelte";
   import Icon from "$lib/components/Icon.svelte";
-  import { projectActions } from "$lib/projectActions";
+  import { projectTools } from "$lib/projectActions";
   import { projectFavorites } from "$lib/projectlists.svelte";
   import { matchesSearch, searchMatch } from "$lib/search";
   import SearchHighlight from "./SearchHighlight.svelte";
@@ -32,6 +32,8 @@
   import SidebarGroupRow from "./SidebarGroupRow.svelte";
   import Button from "./Button.svelte";
   import MenuItem from "./MenuItem.svelte";
+  import SidebarMenu from "./SidebarMenu.svelte";
+  import SidebarStartMenu from "./SidebarStartMenu.svelte";
   import { askRemoveProject, askRemoveStack } from "$lib/removeAsk";
   import { bulkProjectActions } from "$lib/projectbulk";
   import Modal from "./Modal.svelte";
@@ -317,9 +319,10 @@
   // --- project row context menu --------------------------------------------------
   // The pointer-free path to stack membership: the drag is otherwise the only
   // way in or out, exactly as with folders.
-  let rowMenu = $state<{ x: number; y: number; name: string; picking: boolean } | null>(null);
-  const menuName = $derived(rowMenu?.name ?? "");
-  const menuStack = $derived(rowMenu ? memberOf(store.projects, rowMenu.name) : "");
+  let rowMenu = $state<{ x: number; y: number; name: string } | null>(null);
+  let rowPage = $state<"root" | "more" | "membership" | "selected">("root");
+  let rowTrigger: HTMLElement | null = null;
+  const menuProject = $derived(rowMenu ? store.projectByName(rowMenu.name) : undefined);
   // Projects a stack's menu can pull in: not a stack, not already in any stack
   // (a member of another stack leaves that one first).
   const joinable = $derived(store.projects.filter((x) => !isStack(x) && !memberOf(store.projects, x.name)));
@@ -329,20 +332,26 @@
     if (!p) return;
     e.preventDefault();
     closeAddMenu();
-    rowMenu = { x: Math.min(e.clientX, window.innerWidth - 200), y: e.clientY, name, picking: false };
+    rowTrigger = (e.target as HTMLElement).closest("button") ?? (e.currentTarget as HTMLElement).querySelector("button");
+    const rect = rowTrigger?.getBoundingClientRect();
+    rowPage = "root";
+    rowMenu = { x: e.clientX || rect?.left || 0, y: e.clientY || rect?.bottom || 0, name };
   }
 
-  $effect(() => {
-    if (!rowMenu) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      e.stopPropagation();
-      rowMenu = null;
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  });
+  function closeRowMenu(focus = false) {
+    rowMenu = null;
+    if (focus) rowTrigger?.focus();
+  }
+
+  // Capture the target before closing clears the reactive menu project.
+  function chooseRowAction<T extends unknown[]>(run: (...args: T) => void, ...args: T) {
+    closeRowMenu();
+    run(...args);
+  }
+
+  function previousPage() {
+    rowPage = rowPage === "membership" ? "more" : "root";
+  }
 
   function askRemoveGroup(name: string, label: string) {
     confirm.ask({
@@ -935,104 +944,61 @@
   </div>
 {/if}
 
-{#if rowMenu}
-  <!-- Every read below goes through `menuName`/`menuStack`, never `rowMenu.x`:
-       closing the menu nulls `rowMenu` while a click handler is still on the
-       stack, and this block's expressions may be re-read once before it is
-       torn down. -->
-  <div class="fixed inset-0 z-40" role="presentation" onclick={() => (rowMenu = null)}></div>
-  <div
-    class="fixed z-50 max-h-[80vh] min-w-[12rem] overflow-auto rounded-lg border border-edge bg-panel p-1 shadow-xl"
-    style="left:{rowMenu?.x ?? 0}px;top:{Math.max(4, Math.min(rowMenu?.y ?? 0, window.innerHeight - 420))}px"
-    role="menu"
-    aria-label="{nameOf(menuName)} actions"
-  >
-    {#if !rowMenu?.picking && nav.scopeNames.length > 1 && nav.scopeNames.includes(menuName)}
-      <p class="px-2 py-1 text-sm text-faint">{nav.scopeNames.length} projects selected</p>
-      {#each bulkProjectActions(nav.scopeNames) as a (a.id)}
-        <MenuItem variant={a.variant} disabled={!a.enabled} onclick={() => { rowMenu = null; a.run(); }}>{a.label}</MenuItem>
-      {/each}
-      <div class="my-1 border-t border-edge"></div>
-    {/if}
-    {#if !rowMenu?.picking && store.projectByName(menuName)}
-      {#each projectActions(store.projectByName(menuName)!) as action (action.id)}
-        <MenuItem disabled={!action.enabled} onclick={() => { rowMenu=null; action.run(); }}>{action.label}</MenuItem>
-      {/each}
-    {/if}
-    {#if menuStack}
-      <div class="my-1 border-t border-edge"></div>
-      <MenuItem
-        icon="↖"
-        variant="danger"
-        onclick={() => {
-          const [name, stack] = [menuName, menuStack];
-          rowMenu = null;
-          askLeaveStack(name, stack);
-        }}>Remove from stack</MenuItem
-      >
-    {:else if !rowMenu?.picking && store.projectByName(menuName) && isStack(store.projectByName(menuName)!)}
-      <div class="my-1 border-t border-edge"></div>
-      <MenuItem
-        icon="◆"
-        trailing="›"
-        disabled={joinable.length === 0}
-        title={joinable.length === 0 ? "Every project is already in a stack" : undefined}
-        onclick={() => rowMenu && (rowMenu = { ...rowMenu, picking: true })}>Add project…</MenuItem
-      >
-    {:else if !rowMenu?.picking && !isStack(store.projectByName(menuName)!)}
-      <div class="my-1 border-t border-edge"></div>
-      <!-- A submenu in place: the stack list replaces the root items. -->
-      <MenuItem
-        icon="◆"
-        trailing="›"
-        disabled={stacks.length === 0}
-        title={stacks.length === 0 ? "No stacks yet — add one with + → New stack" : undefined}
-        onclick={() => rowMenu && (rowMenu = { ...rowMenu, picking: true })}>Add to stack…</MenuItem
-      >
-    {:else if rowMenu?.picking && store.projectByName(menuName) && isStack(store.projectByName(menuName)!)}
-      {#each joinable as pr (pr.name)}
-        <MenuItem
-          icon="◆"
-          onclick={() => {
-            const stack = menuName;
-            rowMenu = null;
-            askJoinStack(pr.name, stack);
-          }}>{displayName(pr)}</MenuItem
-        >
-      {/each}
-    {:else if rowMenu?.picking}
-      {#each stacks as st (st.name)}
-        <MenuItem
-          icon="◆"
-          onclick={() => {
-            const name = menuName;
-            rowMenu = null;
-            askJoinStack(name, st.name);
-          }}>{displayName(st)}</MenuItem
-        >
-      {/each}
-    {/if}
-    {#if !rowMenu?.picking && store.projectByName(menuName)}
-      <div class="my-1 border-t border-edge"></div>
-      {#if isStack(store.projectByName(menuName)!)}
-        <MenuItem variant="danger"
-          onclick={() => {
-            const name = menuName;
-            rowMenu = null;
-            askRemoveStack(name);
-          }}>Remove stack…</MenuItem
-        >
-      {:else}
-        <MenuItem variant="danger"
-          onclick={() => {
-            const name = menuName;
-            rowMenu = null;
-            askRemoveProject(name);
-          }}>Remove project…</MenuItem
-        >
+{#if rowMenu && menuProject}
+  {@const project = menuProject}
+  {@const name = project.name}
+  {@const stack = memberOf(store.projects, name)}
+  {@const tools = projectTools(project)}
+  {@const label = displayName(project) + " actions"}
+  <div class="fixed inset-0 z-40" role="presentation" onclick={() => closeRowMenu()}></div>
+  {#if rowPage === "root"}
+    <SidebarStartMenu point={rowMenu} {project} {label} onclose={closeRowMenu}>
+      {#if tools.preview.enabled}
+        <MenuItem icon={tools.preview.icon} onclick={() => chooseRowAction(tools.preview.run)}>{tools.preview.label}</MenuItem>
       {/if}
-    {/if}
-  </div>
+      <div class="my-1 border-t border-edge"></div>
+      {#each [tools.open, tools.favorite, tools.edit] as action (action.id)}
+        <MenuItem icon={action.icon} onclick={() => chooseRowAction(action.run)}>{action.label}</MenuItem>
+      {/each}
+      <MenuItem icon="…" trailing="›" onclick={() => rowPage = "more"}>More actions</MenuItem>
+      {#if nav.scopeNames.length > 1 && nav.scopeNames.includes(name)}
+        <div class="my-1 border-t border-edge"></div>
+        <MenuItem icon="✓" trailing="›" onclick={() => rowPage = "selected"}>{nav.scopeNames.length} projects selected</MenuItem>
+      {/if}
+    </SidebarStartMenu>
+  {:else}
+    {#key rowPage}
+      <SidebarMenu point={rowMenu} {label} onclose={() => closeRowMenu(true)} onback={previousPage}>
+        <MenuItem icon="‹" onclick={previousPage}>{rowPage === "membership" ? "More actions" : displayName(project)}</MenuItem>
+        <div class="my-1 border-t border-edge"></div>
+        {#if rowPage === "selected"}
+          {#each bulkProjectActions(nav.scopeNames) as action (action.id)}
+            <MenuItem variant={action.variant} disabled={!action.enabled} onclick={() => chooseRowAction(action.run)}>{action.label}</MenuItem>
+          {/each}
+        {:else if rowPage === "membership"}
+          {#each isStack(project) ? joinable : stacks as target (target.name)}
+            <MenuItem icon="◆" onclick={() => isStack(project) ? chooseRowAction(askJoinStack, target.name, name) : chooseRowAction(askJoinStack, name, target.name)}>{displayName(target)}</MenuItem>
+          {/each}
+        {:else}
+          {#each [tools.goals, tools.knowledge, tools.broadcast] as action (action.id)}
+            <MenuItem icon={action.icon} onclick={() => chooseRowAction(action.run)}>{action.label}</MenuItem>
+          {/each}
+          <div class="my-1 border-t border-edge"></div>
+          {#if stack}
+            <MenuItem icon="↖" variant="danger" onclick={() => chooseRowAction(askLeaveStack, name, stack)}>Remove from stack</MenuItem>
+          {:else if isStack(project)}
+            <MenuItem icon="◆" trailing="›" disabled={!joinable.length} title={!joinable.length ? "Every project is already in a stack" : undefined}
+              onclick={() => rowPage = "membership"}>Add project…</MenuItem>
+          {:else if stacks.length}
+            <MenuItem icon="◆" trailing="›" onclick={() => rowPage = "membership"}>Add to stack…</MenuItem>
+          {/if}
+          <MenuItem variant="danger" icon="−" onclick={() => chooseRowAction(isStack(project) ? askRemoveStack : askRemoveProject, name)}>
+            {isStack(project) ? "Remove stack…" : "Remove project…"}
+          </MenuItem>
+        {/if}
+      </SidebarMenu>
+    {/key}
+  {/if}
 {/if}
 
 {#if dialog}

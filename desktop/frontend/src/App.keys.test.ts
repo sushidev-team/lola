@@ -864,6 +864,20 @@ describe("the chords", () => {
 
 describe("in the sessions sidebar", () => {
   const sidebarRow = (id: string) => document.querySelector(`[data-roster-row="${id}"]`) as HTMLElement;
+  it("reloads the PR picker when the session menu chooses a different repository", async () => {
+    await mount([plain(A)]);
+    store.projects = ["web", "app"].map(name => ({ name, repoConfigured: true })) as typeof store.projects;
+    const prs = vi.spyOn(store, "prs").mockResolvedValue({ repo: "", prs: [], ageSeconds: 0, stale: false });
+    try {
+      const sidebar = document.querySelector("[data-sidebar-sessions]")!;
+      for (const name of ["web", "app"]) {
+        await fireEvent.contextMenu(sidebar);
+        await fireEvent.click(screen.getByRole("menuitem", { name: /Open a PR/ }));
+        await fireEvent.click(screen.getByRole("menuitem", { name }));
+        expect(prs).toHaveBeenLastCalledWith(name, false);
+      }
+    } finally { prs.mockRestore(); store.projects = []; }
+  });
   it("opens the first session automatically without rendering the old views", async () => {
     await mount([plain(A)]);
     expect(nav.focusedTerm).toBe(A);

@@ -561,9 +561,9 @@
           {#if nav.view === "home"}
             <Home />
           {:else if nav.view === "prpicker"}
-            <PRPicker />
+            {#key nav.project}<PRPicker />{/key}
           {:else if nav.view === "ticketpicker"}
-            <TicketPicker />
+            {#key nav.project}<TicketPicker />{/key}
           {:else if nav.view === "team"}
             <TeamView />
           {/if}

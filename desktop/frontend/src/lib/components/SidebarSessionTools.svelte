@@ -10,8 +10,9 @@
   import { waitingQueue } from '$lib/queue';
   import { STATUS_OPTIONS, ATTENTION, matchesTriageFor } from '$lib/filters';
   import { kanbanDotText } from '$lib/theme';
-  import { newSessionHere, openShell } from '$lib/projectActions';
+  import { openShell } from '$lib/projectActions';
   import Button from './Button.svelte';
+  import SidebarStartMenu from './SidebarStartMenu.svelte';
   import MenuItem from './MenuItem.svelte';
   let { contextTarget }: { contextTarget?: HTMLElement } = $props();
   const scope = $derived(makeScope(nav.scopeNames, store.projects) ?? (() => true));
@@ -20,7 +21,6 @@
   const endedCount = $derived(talk.endedList().filter(e => !store.sessionById(e.id) && scope(e)).length);
   let createOpen = $state(false);
   let createRoot: HTMLDivElement;
-  let menu = $state<HTMLDivElement>();
   let trigger: HTMLElement | undefined;
   let searchInput = $state<HTMLInputElement>();
   // The filter lives in a popover: search, then what to show. A live filter marks its button.
@@ -70,62 +70,31 @@
   });
   const bulk = $derived(bulkProjectActions(nav.scopeNames));
 
-  async function placeAndFocus() {
-    await tick();
-    if (!createOpen || !menu) return;
-    const { width, height } = menu.getBoundingClientRect();
-    position = {
-      x: Math.max(4, Math.min(position.x, window.innerWidth - width - 4)),
-      y: Math.max(4, Math.min(position.y, window.innerHeight - height - 4)),
-    };
-    menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-  }
-
-  async function toggleCreate(event: MouseEvent) {
+  function toggleCreate(event: MouseEvent) {
+    if (createOpen) { closeCreate(); return; }
     trigger = event.currentTarget as HTMLButtonElement;
     const rect = trigger.getBoundingClientRect();
     position = { x: rect.right - 224, y: rect.bottom + 4 };
-    createOpen = !createOpen;
-    if (createOpen) await placeAndFocus();
+    createOpen = true;
   }
-  async function openBackgroundMenu(event: MouseEvent) {
+  function openBackgroundMenu(event: MouseEvent) {
     // Session rows own their menu; editing fields keep native copy/paste actions.
     if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable], button, a, [role="menu"]'))) return;
     event.preventDefault();
     trigger = createRoot?.querySelector<HTMLElement>('button') ?? undefined;
     position = { x: event.clientX, y: event.clientY };
     createOpen = true;
-    await placeAndFocus();
   }
   $effect(() => {
     const target = contextTarget;
     target?.addEventListener('contextmenu', openBackgroundMenu);
     return () => target?.removeEventListener('contextmenu', openBackgroundMenu);
   });
-  $effect(() => {
-    if (!createOpen) return;
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault(); event.stopPropagation(); closeCreate(true);
-    };
-    window.addEventListener('keydown', escape, true);
-    return () => window.removeEventListener('keydown', escape, true);
-  });
   function closeCreate(focus = false) {
     createOpen = false;
     if (focus) trigger?.focus();
   }
   function choose(run: () => void) { closeCreate(); run(); }
-  function menuKey(event: KeyboardEvent) {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeCreate(true); return; }
-    if (event.key === 'Tab') { closeCreate(true); return; }
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-    event.preventDefault(); event.stopPropagation();
-    const items = Array.from(menu!.querySelectorAll<HTMLElement>('[role="menuitem"]'));
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (at + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
-    items[next]?.focus();
-  }
 </script>
 
 <svelte:window onpointerdown={e => { if (createOpen && !createRoot?.contains(e.target as Node)) closeCreate(); }} />
@@ -143,11 +112,10 @@
       <Button icon size="xs" aria-label="Filter sessions" title="Filter sessions" aria-haspopup="dialog" aria-expanded={filterAt !== null} aria-pressed={filtering} onclick={toggleFilter}><Icon name="list-filter" size={14} /></Button>
       <Button icon size="xs" aria-label="New session" title="New session" aria-haspopup="menu" aria-expanded={createOpen} onclick={toggleCreate}><Icon name="plus" size={14} /></Button>
       {#if createOpen}
-        <div bind:this={menu} role="menu" tabindex="-1" aria-label="Create session" style="left:{position.x}px;top:{position.y}px" class="fixed z-50 max-h-[calc(100vh-8px)] w-56 max-w-[calc(100vw-8px)] overflow-y-auto rounded-lg border border-edge bg-panel p-1 shadow-xl" onkeydown={menuKey} oncontextmenu={e => e.preventDefault()}>
-          <MenuItem icon="+" trailing="C" onclick={() => choose(newSessionHere)}>New session…</MenuItem>
+        <SidebarStartMenu point={position} label="Create session" onclose={closeCreate}>
           <MenuItem icon="⌁" trailing="⌘⇧H" onclick={() => choose(() => ssh.newSession())}>SSH session…</MenuItem>
           <MenuItem icon="$" trailing="⌘⇧N" onclick={() => choose(() => { void openShell(); })}>Temporary shell…</MenuItem>
-        </div>
+        </SidebarStartMenu>
       {/if}
     </div>
   </div>

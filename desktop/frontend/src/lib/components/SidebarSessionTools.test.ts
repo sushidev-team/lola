@@ -2,14 +2,16 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 
 vi.mock('@bindings/desktop', () => ({ SSHService: {}, DaemonService: {}, ConfigService: {}, TermService: {} }));
-const actions = vi.hoisted(() => ({ newSessionHere: vi.fn(), openShell: vi.fn() }));
-vi.mock('$lib/projectActions', () => actions);
 const { default: SidebarSessionTools } = await import('./SidebarSessionTools.svelte');
 const { store } = await import('$lib/store.svelte');
 const { nav } = await import('$lib/nav.svelte');
 const { ssh } = await import('$lib/ssh.svelte');
 
-beforeEach(() => { cleanup(); vi.clearAllMocks(); nav.triage = ''; nav.scoped = false; nav.sidebarQuery = ''; store.sessions = []; });
+beforeEach(() => {
+  cleanup(); vi.clearAllMocks();
+  nav.goCockpit(); nav.closeOverlay(); nav.triage = ''; nav.sidebarQuery = '';
+  store.sessions = []; store.projects = [];
+});
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('session tools', () => {
@@ -29,8 +31,55 @@ describe('session tools', () => {
     expect(screen.getAllByRole('menuitem')).toHaveLength(3);
     expect(screen.getByRole('menuitem', { name: /New session/ })).toHaveFocus();
     await fireEvent.click(screen.getByRole('menuitem', { name: /New session/ }));
-    expect(actions.newSessionHere).toHaveBeenCalledOnce();
+    expect(nav.overlayProject).toBe('nori');
     expect(nav.project).toBe('nori');
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('opens the filtered repository’s PRs from the background even with a different session open', async () => {
+    store.projects = [{ name: 'web', repoConfigured: true }, { name: 'app', repoConfigured: true }] as never;
+    store.sessions = [{ id: 'web-1', project: 'web' }] as never;
+    nav.openSession('web-1');
+    nav.scopeTo('app');
+    const { target } = background();
+    await fireEvent.contextMenu(target);
+    await fireEvent.click(screen.getByRole('menuitem', { name: /Open a PR/ }));
+    expect(nav.view).toBe('prpicker');
+    expect(nav.project).toBe('app');
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('offers only stack repositories for PRs and starts tickets on the stack', async () => {
+    store.projects = [
+      { name: 'suite', kind: 'stack' },
+      { name: 'web', label: 'Website', stack: 'suite', repoConfigured: true },
+      { name: 'app', label: 'Mobile app', stack: 'suite', repoConfigured: true },
+      { name: 'local', stack: 'suite', repoConfigured: false },
+      { name: 'outside', repoConfigured: true },
+    ] as never;
+    nav.scopeTo('suite');
+    render(SidebarSessionTools);
+    const plus = screen.getByRole('button', { name: 'New session' });
+    await fireEvent.click(plus);
+    await fireEvent.click(screen.getByRole('menuitem', { name: /Open a PR/ }));
+    expect(screen.getByRole('menuitem', { name: 'Website' })).toHaveFocus();
+    expect(screen.queryByRole('menuitem', { name: /local|outside|suite/ })).toBeNull();
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Back to session options' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: /Start a ticket/ }));
+    expect(nav.view).toBe('ticketpicker');
+    expect(nav.project).toBe('suite');
+  });
+
+  it('skips unavailable PRs with the keyboard and opens a shell in the project checkout', async () => {
+    store.projects = [{ name: 'local', path: '/local', repoConfigured: false }] as never;
+    const open = vi.spyOn(store, 'openManual').mockResolvedValue(undefined);
+    render(SidebarSessionTools);
+    await fireEvent.click(screen.getByRole('button', { name: 'New session' }));
+    expect(screen.getByRole('menuitem', { name: /Open a PR/ })).toBeDisabled();
+    await fireEvent.keyDown(screen.getByRole('menuitem', { name: /New session/ }), { key: 'ArrowDown' });
+    expect(screen.getByRole('menuitem', { name: /Start a ticket/ })).toHaveFocus();
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Project shell' }));
+    expect(open).toHaveBeenCalledWith({ project: 'local', branch: '', agent: false, location: 'main' });
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
@@ -86,10 +135,12 @@ describe('session tools', () => {
     expect(screen.queryByRole('menu')).toBeNull();
     await fireEvent.click(plus);
     await fireEvent.click(screen.getByRole('menuitem', { name: /Temporary shell/ }));
-    expect(actions.openShell).toHaveBeenCalledOnce();
+    expect(nav.sessionLocation).toBe('temporary');
+    expect(nav.overlay).toBe('newsession');
+    nav.closeOverlay();
     await fireEvent.click(plus);
     await fireEvent.click(screen.getByRole('menuitem', { name: /New session/ }));
-    expect(actions.newSessionHere).toHaveBeenCalledOnce();
+    expect(nav.overlay).toBe('newsession');
   });
 
   it('supports menu keyboard navigation and returns focus on Escape', async () => {
