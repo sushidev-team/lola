@@ -3,6 +3,10 @@
 // displayed or sent to the agent as quoted evidence.
 
 import type { PreviewChat } from "./previewchat";
+import type { DevGroup } from "./devurl";
+import { webURL } from "./previewplaces";
+import { forgetTabs, readTabs, saveTabs } from "./previewtabs";
+import { store } from "./store.svelte";
 
 export type ViewportId = "mobile" | "tablet" | "desktop";
 
@@ -210,6 +214,7 @@ export interface OpenPreviewTab {
 
 class PreviewStore {
   private nextId = 0;
+  readonly serverGroups = new WeakMap<PreviewRequest, DevGroup>();
   rightPanel = $state<"tools" | "conversation" | "chat" | null>(null);
   conversationSession = $state("");
   sidebarOpen = $state<boolean | null>(null);
@@ -240,16 +245,53 @@ class PreviewStore {
     delete tab.addressBase;
   }
 
+  private saved(sessionId: string) {
+    const owner = store.sessionById(sessionId);
+    return owner && readTabs(owner);
+  }
+
+  hasTabs(sessionId: string) {
+    return this.sessionId === sessionId || !!this.saved(sessionId);
+  }
+
+  remember() {
+    const owner = this.sessionId && store.sessionById(this.sessionId);
+    if (owner) saveTabs(owner, this.tabs, this.active, this.visible, this.serverGroups);
+  }
+
+  private restore(sessionId: string) {
+    const saved = this.saved(sessionId);
+    if (!saved) return false;
+    this.close();
+    this.tabs = saved.pages.map(page => this.tab(sessionId, page));
+    for (const [i, tab] of this.tabs.entries()) {
+      // Start disconnected, even if another stack app now owns the old port.
+      // The workspace reconciles against the live session before loading.
+      tab.serverMissing = !tab.request.external;
+      tab.visited = saved.pages[i].visited;
+      const server = saved.pages[i].server;
+      if (server) this.serverGroups.set(tab.request, server);
+    }
+    this.active = saved.active;
+    return true;
+  }
+
+  resume(sessionId: string) {
+    if (this.sessionId !== sessionId && !this.restore(sessionId)) return false;
+    this.select(this.active);
+    this.visible = true;
+    return true;
+  }
+
   open(sessionId: string, url: string, extra: Partial<Omit<PreviewTab, "url">> = {}) {
-    if (this.sessionId !== sessionId) this.close();
+    if (this.sessionId !== sessionId && !this.restore(sessionId)) this.close();
     this.tabs.push(this.tab(sessionId, { url, title: "", ...extra }));
     this.select(this.tabs.length - 1);
     this.visible = true;
   }
   openLink(sessionId: string, address: string, servers: string[], device?: string) {
-    let url: URL;
-    try { url = new URL(address); } catch { return; }
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return;
+    const url = webURL(address);
+    if (!url) return;
     const external = !isPreviewDevServer(url.href, servers);
     this.open(sessionId, url.href, { external, prep: !external && device ? { device } : undefined });
   }
@@ -271,6 +313,9 @@ class PreviewStore {
     copy.favicon = original.favicon;
     const next = this.active + 1;
     this.tabs.splice(next, 0, copy);
+    const server = this.serverGroups.get(original.request);
+    if (server) this.serverGroups.set(this.tabs[next].request, server);
+    this.tabs[next].serverMissing = original.serverMissing;
     this.select(next);
   }
 
@@ -301,10 +346,13 @@ class PreviewStore {
   }
 
   closeTab(index: number) {
-    if (!this.tabs[index]) return;
+    const tab = this.tabs[index];
+    if (!tab) return;
     this.tabs.splice(index, 1);
-    if (!this.tabs.length) this.close();
-    else this.select(index < this.active ? this.active - 1 : Math.min(this.active, this.tabs.length - 1));
+    if (!this.tabs.length) {
+      forgetTabs(tab.request.sessionId);
+      this.close();
+    } else this.select(index < this.active ? this.active - 1 : Math.min(this.active, this.tabs.length - 1));
   }
 
   close() {

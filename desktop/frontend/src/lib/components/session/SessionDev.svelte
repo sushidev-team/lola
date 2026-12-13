@@ -38,8 +38,8 @@
     <div class="flex items-center justify-between gap-2">
       <h3 class="cv-overview-heading">Dev</h3>
       <div class="flex flex-wrap justify-end gap-1">
-        {#if session.devActive && preview.sessionId === session.id}
-          <Button size="xs" variant="secondary" onclick={() => preview.visible = true}>Open preview</Button>
+        {#if session.devActive && preview.hasTabs(session.id)}
+          <Button size="xs" variant="secondary" onclick={() => preview.resume(session.id)}>Open preview</Button>
         {/if}
         <Button size="xs" selected={session.devActive} loading={store.devPending[session.id]} title={devToggleTitle(session)} onclick={() => store.dev(session.id, !session.devActive)}>
           {#if !store.devPending[session.id]}<Icon name={session.devActive ? 'square' : 'play'} size={14} />{/if}

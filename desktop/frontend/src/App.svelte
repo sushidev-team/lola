@@ -52,6 +52,7 @@
   import BestOfOverlay from "$lib/views/BestOfOverlay.svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import { preview } from "$lib/preview.svelte";
+  import { takeVisiblePreview } from "$lib/previewtabs";
   import { devUrlGroups } from "$lib/devurl";
   import PreviewWorkspace from "$lib/components/session/PreviewWorkspace.svelte";
   import BulkPickupDialog from "$lib/components/BulkPickupDialog.svelte";
@@ -83,7 +84,8 @@
     const stopTooltips = installTitleTooltips(document.body);
     store.start();
     const stopNotificationClicks = Events.On("app:notification-click", openNotificationSession);
-    void openNotificationSession();
+    const resume = takeVisiblePreview();
+    void openNotificationSession().then(opened => { if (!opened) pendingPreview = resume; });
     // Load the version + start launch and periodic update checks so the
     // sidebar's utility row can surface a badge when a release is out.
     void updates.init();
@@ -99,7 +101,8 @@
 
   async function openNotificationSession() {
     const id = await DaemonService.TakeNotificationSession();
-    if (!id) return;
+    if (!id) return false;
+    pendingPreview = null;
     preview.visible = false;
     sessionMenu.close();
     if (nav.overlay && !confirm.request && !overlayClose.request()) nav.closeOverlay();
@@ -108,7 +111,22 @@
     nav.sidebarQuery = "";
     nav.scopeTo(store.sessionById(id)?.project ?? "");
     nav.openSession(id);
+    return true;
   }
+
+  // Wait for the daemon roster. AutoSelect may already have focused its first row.
+  let pendingPreview = $state<string | null>(null);
+  $effect(() => {
+    if (!pendingPreview || !store.sessions.length) return;
+    const id = pendingPreview;
+    pendingPreview = null;
+    if (nav.view !== "cockpit" || nav.overlay || preview.sessionId) return;
+    const owner = store.sessions.find(s => s.id === id);
+    if (owner && preview.resume(id)) {
+      nav.scopeTo(owner.project);
+      nav.openSession(id);
+    }
+  });
 
   let previewWindow = $state<PreviewWorkspace>();
   const previewOpen = $derived(!!preview.request);
@@ -197,10 +215,7 @@
     switch (action) {
       case "toggle-preview": {
         const owner = s.agentTabParent ? store.sessionById(s.agentTabParent) ?? s : s;
-        if (preview.sessionId === owner.id || preview.sessionId === s.id) {
-          preview.visible = true;
-          break;
-        }
+        if (preview.resume(preview.sessionId === s.id ? s.id : owner.id)) break;
         const url = owner.devActive && devUrlGroups(owner.devUrls ?? [], owner.apps ?? []).find(group => group.urls.length)?.urls[0];
         if (url) preview.open(owner.id, url);
         else store.setFlash("This session has no running dev server address to preview.", "warn");

@@ -4,7 +4,7 @@ type Group = { name: string; urls: string[] };
 export type PreviewPlace = { address: string; app?: string };
 export type PreviewPlaces = { bookmarks: PreviewPlace[]; recent: PreviewPlace[] };
 
-function webURL(raw: string) {
+export function webURL(raw: string) {
   try {
     const url = new URL(raw);
     if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password) return url;

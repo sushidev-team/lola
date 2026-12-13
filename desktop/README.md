@@ -254,6 +254,13 @@ original URL, so absolute save requests use the same origin and login. Tabs
 for the same session and dev-server origin share a temporary browser store.
 On macOS 12 and 13, Preview uses its loopback iframe proxy.
 
+Lola remembers open tabs, their current URLs and the selected tab locally for
+each session. If Preview is visible when you quit, it reopens on launch.
+Otherwise **Open preview** brings those tabs back. Local pages wait for their
+dev server and follow port changes when Lola can identify the same server.
+Closing a tab removes it from the saved set. Restoring a page does not replay
+prepared review steps or restore temporary browser cookies.
+
 Open **Quick chat** or pick an element and choose **Ask in chat** to ask about
 the page. For a session's dev server, the helper can request up to two read-only
 source lookups in the checkout serving that page. Lola sends matching excerpts

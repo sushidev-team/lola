@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { devPageURL, isPreviewDevServer, preview, previewAddress, type OpenPreviewTab, type PreviewRequest } from "$lib/preview.svelte";
+  import { devPageURL, isPreviewDevServer, preview, previewAddress, type OpenPreviewTab } from "$lib/preview.svelte";
   import ConversationColumn from "./ConversationColumn.svelte";
   import ConversationUpdates from "./ConversationUpdates.svelte";
   import PreviewChat from "./PreviewChat.svelte";
@@ -12,7 +12,7 @@
   import { isAgentless } from "$lib/sessionview";
   import { displayFor } from "$lib/theme";
   import { store } from "$lib/store.svelte";
-  import { devUrlGroups, devUrlLabel, previewServerOrigin, type DevGroup } from "$lib/devurl";
+  import { devUrlGroups, devUrlLabel, previewServerOrigin } from "$lib/devurl";
   import { previewPlace, readPlaces, resolvePlace, savePlaces, type PreviewPlace, type PreviewPlaces } from "$lib/previewplaces";
   import Button from "../Button.svelte";
   import Icon from "../Icon.svelte";
@@ -98,22 +98,21 @@
   let pages = $state<Record<number, SessionPreview | ExternalPreview>>({});
   // Remember the owner of every local tab, including prepared pages that
   // have never been visited. A user navigation creates a new request.
-  const serverGroups = new WeakMap<PreviewRequest, DevGroup>();
   $effect(() => {
     for (const tab of preview.tabs) {
       const request = tab.request;
       if (request.external || !request.url) continue;
-      const previous = serverGroups.get(request);
+      const previous = preview.serverGroups.get(request);
       const group = previous ? groups.find(g => g.name === previous.name)
         : groups.find(g => isPreviewDevServer(request.url, g.urls));
       // Unattributed stack URLs can return on the same origin only.
       const canMove = group?.name || !session?.apps?.length;
       const origin = group && previewServerOrigin(request.url, group, canMove ? previous : undefined);
       if (!group || !origin) {
-        tab.serverMissing = !!previous;
+        if (previous) tab.serverMissing = true;
         continue;
       }
-      serverGroups.set(request, { ...group, urls: [...group.urls] });
+      preview.serverGroups.set(request, { ...group, urls: [...group.urls] });
       const old = new URL(request.url).origin;
       untrack(() => {
         if (old !== origin) {
@@ -126,6 +125,7 @@
         tab.serverMissing = false;
       });
     }
+    preview.remember();
   });
   const page = $derived(current ? pages[current.id] : undefined);
   const dimensions = $derived(page && "viewportSize" in page ? page.viewportSize() : { width: pageWidth, height: pageHeight });

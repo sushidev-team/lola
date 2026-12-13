@@ -545,6 +545,96 @@ describe("in a session", () => {
       expect(open.mock.calls).toEqual(Array(2).fill([A, moved + "/advertising?q=summer#offers"]));
     } finally { preview.close(); open.mockRestore(); }
   });
+  it("reopens the visible preview after relaunch and waits for the original stack member", async () => {
+    const root = "http://localhost:20006", moved = "http://localhost:20016", bundler = "http://localhost:5173";
+    const session = (web: string[], api: string[]) => plain(A, {
+      firstSeen: "2026-10-10T10:00:00Z",
+      apps: [{ name: "web", devUrls: web }, { name: "api", devUrls: api }],
+    });
+    const open = vi.spyOn(PreviewService, "Open").mockResolvedValue("about:blank");
+    await mount([session([root, bundler], [])]);
+    try {
+      preview.open(A, root + "/login", { title: "Orders", prep: { steps: [{ do: "fill", value: "private fill" }] } });
+      preview.visit(preview.tabs[0], root + "/orders?q=summer#details");
+      preview.tabs[0].chat.draft = "private draft";
+      preview.open(A, root + "/customers");
+      preview.openLink(A, "https://docs.example.com/", [root]);
+      preview.tabs[2].currentURL = "https://docs.example.com/guide";
+      preview.select(0);
+      flushSync();
+      expect(localStorage.getItem("lola.preview.tabs.v1/" + A)).not.toMatch(/private|login/);
+
+      cleanup();
+      preview.close();
+      nav.focusedTerm = "";
+      nav.selectedId = B;
+      open.mockClear();
+      await mount([plain(B), session([bundler], [root])]);
+      expect(await screen.findAllByText(/Waiting for this session’s dev server/)).toHaveLength(2);
+      expect(nav.focusedTerm).toBe(A);
+      expect(preview.active).toBe(0);
+      expect(preview.tabs.map(t => t.currentURL)).toEqual([root + "/orders?q=summer#details", root + "/customers", "https://docs.example.com/guide"]);
+      expect(preview.tabs[2].request.external).toBe(true);
+      expect(preview.request?.prep).toBeUndefined();
+      expect(open).not.toHaveBeenCalled();
+      store.sessions = [session([moved, bundler], [root])] as never;
+      await waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+      expect(open).toHaveBeenCalledWith(A, moved + "/orders?q=summer#details");
+      expect(open).toHaveBeenCalledWith(A, moved + "/customers");
+    } finally { preview.close(); open.mockRestore(); }
+  });
+  it("keeps hidden previews separate by session and forgets closed tabs across launches", async () => {
+    const root = "http://localhost:3000";
+    const sessions = [A, B].map(id => plain(id, { devActive: true, devUrls: [root] }));
+    await mount(sessions);
+    try {
+      preview.open(A, root + "/one");
+      preview.open(A, root + "/two");
+      preview.duplicate();
+      chord("toggle-preview");
+      nav.openSession(B);
+      chord("toggle-preview");
+      expect(preview.tabs.map(t => t.currentURL)).toEqual([root]);
+      preview.visit(preview.tabs[0], root + "/other");
+      chord("toggle-preview");
+      cleanup();
+      preview.close();
+      nav.focusedTerm = "";
+      await mount(sessions);
+      expect(preview.visible).toBe(false);
+      nav.openSession(A);
+      chord("toggle-preview");
+      expect(preview.tabs.map(t => t.currentURL)).toEqual([root + "/one", root + "/two", root + "/two"]);
+      expect(preview.active).toBe(2);
+      expect(preview.tabs.every(t => !t.serverMissing)).toBe(true);
+      chord("close-tab");
+      chord("toggle-preview");
+      nav.openSession(B);
+      chord("toggle-preview");
+      expect(preview.request?.url).toBe(root + "/other");
+      chord("close-tab");
+      expect(preview.hasTabs(B)).toBe(false);
+      nav.openSession(A);
+      chord("toggle-preview");
+      expect(preview.tabs.map(t => t.currentURL)).toEqual([root + "/one", root + "/two"]);
+    } finally { preview.close(); }
+  });
+  it("prioritizes a notification on launch and ignores tabs from a previous use of the session id", async () => {
+    const root = "http://localhost:3000";
+    const owner = plain(A, { firstSeen: "2026-10-10T10:00:00Z", devUrls: [root] });
+    await mount([owner]);
+    preview.open(A, root + "/previous");
+    flushSync();
+    cleanup();
+    preview.close();
+    takeNotification.mockResolvedValueOnce(B);
+    await mount([owner, plain(B)]);
+    await waitFor(() => expect(nav.focusedTerm).toBe(B));
+    expect(preview.visible).toBe(false);
+    expect(preview.hasTabs(A)).toBe(true);
+    store.sessions = [{ ...owner, firstSeen: "2026-10-11T10:00:00Z" }] as never;
+    expect(preview.resume(A)).toBe(false);
+  });
   it("uses ⌘R on a disconnected tab to discover a server back on its original port", async () => {
     const root = "http://localhost:20006";
     const running = plain(A, { devUrls: [root] });

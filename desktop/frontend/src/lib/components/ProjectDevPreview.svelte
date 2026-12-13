@@ -83,9 +83,7 @@
     const session = store.sessions.find(s => s.id === waiting);
     const url = session?.devActive && session.devUrls?.[0];
     if (!url) return;
-    const index = preview.tabs.findIndex(tab => tab.request.sessionId === waiting && tab.currentURL === url && !tab.request.external);
-    if (index >= 0) { preview.select(index); preview.visible = true; }
-    else preview.open(waiting, url);
+    if (!preview.resume(waiting)) preview.open(waiting, url);
     waiting = "";
     nav.closeOverlay();
   });
