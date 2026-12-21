@@ -30,6 +30,12 @@ describe("settings save errors", () => {
     expect(error.details).toBe("Affected projects: one, two.\ndefaults.global_cap must be > 0");
   });
 
+  it("keeps reload guidance above the older daemon's validation details", () => {
+    const summary = "Settings saved. The daemon kept its previous settings.";
+    const details = 'Update the Lola CLI and restart the daemon.\n\nconfig invalid, keeping previous: project "one" polling: dedup_mode=label requires match_labels\nproject "two" polling: dedup_mode=label requires on_sent_set_label';
+    expect(settingsSaveError(new Error("RuntimeError: " + summary + "\n\n" + details))).toEqual({ summary, details });
+  });
+
   it("retains other validation failures without the runtime wrapper", () => {
     expect(settingsSaveError("RuntimeError: defaults.global_cap must be > 0")).toEqual({ summary: "defaults.global_cap must be > 0" });
   });

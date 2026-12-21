@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sushidev-team/lola/internal/config"
+	"github.com/sushidev-team/lola/internal/protocol"
 )
 
 // writeTestConfig isolates $LOLA_HOME to a temp dir and seeds a minimal VALID
@@ -389,27 +390,102 @@ func TestGetProjectNewIsBlank(t *testing.T) {
 	}
 }
 
-// A daemon rejecting a config this build just validated means version skew, not
-// a bad config — and the desktop used to DISCARD that entirely, so a live
-// daemon could sit on stale config while the UI reported a clean save.
+// A project setting can block an unrelated workspace reload. Both writes
+// must survive, and both forms must identify the CLI used on the next restart.
+func TestSaveWithOlderDaemon(t *testing.T) {
+	const rejection = `config invalid, keeping previous: project "web": port_range must be "lo-hi" (e.g. "4100-4999"), got "auto"`
+	daemon := startFakeDaemon(t, func(req protocol.Request) protocol.Response {
+		return protocol.Response{Error: rejection}
+	})
+	path, err := config.DefaultPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(minimalConfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LOLA_BIN", "/custom/bin/lola")
+	check := func(err error) {
+		t.Helper()
+		for _, want := range []string{"Settings saved", "Update the Lola CLI and restart", "/custom/bin/lola (LOLA_BIN)", rejection} {
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("want %q in %v", want, err)
+			}
+		}
+	}
+	svc := &ConfigService{}
+	project, err := svc.GetProject("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project.Name, project.Path, project.PortRange = "web", "/repo/web", "auto"
+	check(svc.SaveProject(project))
+	settings, err := svc.GetSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.GlobalCap = 7
+	check(svc.SaveSettings(settings))
+	saved, _, err := loadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := saved.ProjectByName("web"); p == nil || p.PortRange != "auto" || saved.Defaults.GlobalCap != 7 {
+		t.Fatal("lost saved project or workspace settings")
+	}
+	if got := daemon.requests(); len(got) != 2 || got[0].Cmd != "reload" || got[1].Cmd != "reload" {
+		t.Fatalf("unexpected daemon actions: %v", got)
+	}
+}
+
 func TestReloadRejectionHint(t *testing.T) {
-	stale := `config invalid, keeping previous: project "Okane" polling: dedup_mode=label requires on_sent_set_label`
-	got := reloadRejectionHint(stale)
-	if !strings.Contains(got, "Update the Lola CLI and restart") {
-		t.Errorf("an inherited-key complaint must name the stale daemon:\n%s", got)
+	isolatePATH(t)
+	fakeBundle(t, true)
+	path := writeTestConfig(t, minimalConfig)
+	const msg = "config invalid, keeping previous: unrecognized future setting"
+	if got := reloadRejectionHint(path, msg); !strings.Contains(got, "bundled") {
+		t.Fatalf("missing bundled restart guidance: %q", got)
 	}
-
-	// A real config problem is reported as-is, not blamed on the daemon.
-	real := `config invalid, keeping previous: project "web": path is required`
-	if got := reloadRejectionHint(real); got != real {
-		t.Errorf("a real error must pass through, got:\n%s", got)
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	cli := filepath.Join(dir, "lola")
+	if err := os.Symlink(bundledLolaPath(), cli); err != nil {
+		t.Fatal(err)
 	}
+	if got := reloadRejectionHint(path, msg); !strings.Contains(got, "bundled") {
+		t.Fatalf("bundled CLI linked on PATH should only need a restart: %q", got)
+	}
+	if got := reloadRejectionHint(path, "config.toml kept changing during reload"); got != "" {
+		t.Errorf("unrelated reload failure blamed on CLI: %q", got)
+	}
+	for _, body := range []string{"broken = [", "[[project]]\nname = 'web'\n"} {
+		if got := reloadRejectionHint(writeTestConfig(t, body), msg); got != "" {
+			t.Errorf("invalid file blamed on CLI: %q", got)
+		}
+	}
+	if got := reloadRejectionHint(filepath.Join(t.TempDir(), "missing"), msg); got != "" {
+		t.Errorf("missing file blamed on CLI: %q", got)
+	}
+}
 
-	// A daemon that is simply down, or too old to know the command, is not a
-	// failure worth interrupting a successful save for.
-	for _, msg := range []string{"connection refused", `unknown cmd "reload"`} {
-		if got := reloadRejectionHint(msg); got != "" {
-			t.Errorf("a non-rejection must be silent, got %q", got)
+func TestSaveReloadResponses(t *testing.T) {
+	for _, tc := range []struct {
+		reply     protocol.Response
+		wantError bool
+	}{
+		{protocol.Response{OK: true}, false},
+		{protocol.Response{Error: `unknown cmd "reload"`}, false},
+		{protocol.Response{Error: "config.toml kept changing during reload, keeping previous; try again"}, true},
+	} {
+		startFakeDaemon(t, func(protocol.Request) protocol.Response { return tc.reply })
+		cfg, path, err := loadConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Defaults.GlobalCap = 4
+		err = saveConfig(cfg, path)
+		if (err != nil) != tc.wantError || err != nil && !strings.Contains(err.Error(), tc.reply.Error) {
+			t.Errorf("reply %+v: %v", tc.reply, err)
 		}
 	}
 }

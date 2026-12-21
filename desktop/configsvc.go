@@ -119,36 +119,49 @@ func saveConfig(cfg *config.Config, path string) error {
 	if err := cfg.Save(path); err != nil {
 		return err
 	}
-	// The write SUCCEEDED; the reload is advisory. A down daemon is fine (it
-	// reads the file on next start), but a daemon that is up and REJECTS the
-	// config is worth surfacing — it used to be discarded, so a live daemon
-	// could sit on stale config indefinitely with the UI reporting success.
-	if err := call(protocol.Request{Cmd: "reload"}, shortTimeout, nil); err != nil {
-		if hint := reloadRejectionHint(err.Error()); hint != "" {
-			return errors.New("saved, but the running daemon rejected it: " + hint)
-		}
+	// A down daemon reads the file at startup. Distinguish a live daemon's
+	// refusal from transport errors, even if the refusal isn't a validation
+	// error (for example, another writer kept changing the file).
+	resp, err := roundTrip(protocol.Request{Cmd: "reload"}, shortTimeout)
+	if err != nil || resp.OK || resp.Error == `unknown cmd "reload"` {
+		return nil
 	}
-	return nil
+	const saved = "Settings saved. The daemon kept its previous settings."
+	hint := reloadRejectionHint(path, resp.Error)
+	if hint != "" {
+		hint += "\n\n"
+	}
+	return errors.New(saved + "\n\n" + hint + resp.Error)
 }
 
-// reloadRejectionHint returns a user-facing explanation for a daemon reload
-// rejection, or "" when the reload merely failed to reach a daemon (down, or a
-// command an older daemon does not know) — neither of which is a problem worth
-// interrupting a successful save for.
-//
-// A rejection means the daemon disagrees with the validation this build just
-// ran. It may predate inheritance or allowing incomplete inactive pickup
-// settings; reloading config does not update the daemon binary.
-func reloadRejectionHint(msg string) string {
-	if !strings.Contains(msg, "config invalid") {
+// Re-read what the daemon validates. The in-memory config passing validation
+// before Save doesn't rule out a serialization issue or another writer.
+// Only advise a CLI update when the two validators actually disagree.
+func reloadRejectionHint(path, msg string) string {
+	if !strings.HasPrefix(msg, "config invalid") {
 		return ""
 	}
-	for _, key := range []string{"match_mode", "dedup_mode", "on_sent_set_label", "priority_sort", "blocked_label_id", "match_labels"} {
-		if strings.Contains(msg, key) {
-			return msg + "  — this app accepts the config, but the daemon uses older validation rules. Update the Lola CLI and restart the daemon from its controls."
-		}
+	// Load treats a missing file as a valid empty config.
+	if _, err := os.Stat(path); err != nil {
+		return ""
 	}
-	return msg
+	saved, err := config.Load(path)
+	if err != nil || saved.Validate() != nil {
+		return ""
+	}
+	const mismatch = "This app accepts the saved file. The daemon may be out of date. "
+	bin, err := resolveLola()
+	if err != nil {
+		return mismatch + "Install the current Lola CLI and restart the daemon."
+	}
+	// InstallCLI puts a symlink on PATH. Updating that CLI separately
+	// would mean overwriting a file inside the signed app bundle.
+	bundled, bundleErr := os.Stat(bundledLolaPath())
+	chosen, chosenErr := os.Stat(bin.Path)
+	if bin.Source == srcBundled || (bundleErr == nil && chosenErr == nil && os.SameFile(bundled, chosen)) {
+		return mismatch + "Restart the daemon to use the CLI bundled with this app."
+	}
+	return mismatch + "Update the Lola CLI and restart the daemon. This app uses " + bin.Path + " (" + string(bin.Source) + ") on restart."
 }
 
 // --- settings ([defaults]/[notify]/[brain]/[review]/[coderabbit]) -----------

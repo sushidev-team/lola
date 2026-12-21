@@ -16,7 +16,7 @@
   import HelpText from "$lib/components/HelpText.svelte";
   import Button from "$lib/components/Button.svelte";
   import CheckboxOptions from "$lib/components/CheckboxOptions.svelte";
-  import { PICKUP_FIELDS, LABEL_MATCHING, REPEAT_PICKUP, ENTRY_FORMAT, FIELD_KEYS } from "$lib/settingsFields";
+  import { PICKUP_FIELDS, LABEL_MATCHING, REPEAT_PICKUP, ENTRY_FORMAT, FIELD_KEYS, settingsSaveError } from "$lib/settingsFields";
   import Checkbox from "$lib/components/Checkbox.svelte";
   import AgentModelFields from "$lib/components/AgentModelFields.svelte";
   import PresetInput from "$lib/components/PresetInput.svelte";
@@ -639,8 +639,9 @@
       if (reviewAfter) portReviewProject = id;
       else nav.closeOverlay();
     } catch (e) {
-      saveErr = String(e);
-      store.setFlash(String(e), "bad");
+      const failure = settingsSaveError(e);
+      saveErr = [failure.summary, failure.description, failure.details].filter(Boolean).join('\n\n');
+      store.setFlash(failure.summary, "bad");
       saving = false;
     }
   }

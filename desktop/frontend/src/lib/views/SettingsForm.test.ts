@@ -697,7 +697,8 @@ describe("SettingsForm", () => {
     await fireEvent.input(screen.getByLabelText("Blocked label"), { target: { value: "manual-label" } });
     await fireEvent.click(screen.getByRole("button", { name: "Retry workspace labels" }));
     await screen.findByRole("checkbox", { name: "agent" });
-    expect(screen.getByLabelText("Blocked label")).toHaveValue("manual-label");
+    // Once the picker loads, unmatched entries live in the free-text field.
+    expect(screen.getByLabelText("Blocked label by name")).toHaveValue("manual-label");
     expect(WorkspaceLabels).toHaveBeenCalledTimes(2);
     await fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
     await waitFor(() => expect(SaveSettings).toHaveBeenCalledTimes(1));
@@ -1522,6 +1523,20 @@ describe("SettingsForm", () => {
   // A failed save used to vanish into the footer flash behind this backdrop; it
   // now stays visible inline until the next attempt.
   describe("save errors", () => {
+    it("keeps the reload warning ahead of older pickup rules", async () => {
+      const summary = "Settings saved. The daemon kept its previous settings.";
+      SaveSettings.mockRejectedValueOnce(new Error(
+        `RuntimeError: ${summary}\n\nUpdate the Lola CLI and restart the daemon.\n\nconfig invalid, keeping previous: project "web": port_range\nproject "two" polling: dedup_mode=label requires match_labels`,
+      ));
+      render(SettingsForm);
+      await screen.findByDisplayValue("60s");
+      await fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
+      const warning = await screen.findByText(/Settings saved\./);
+      expect(warning).toHaveTextContent("Update the Lola CLI");
+      expect(warning).toHaveTextContent("port_range");
+      expect(setFlash).toHaveBeenCalledWith(summary, "bad");
+    });
+
     it("renders a rejected save inline and keeps the modal open", async () => {
       SaveSettings.mockRejectedValueOnce(
         new Error(

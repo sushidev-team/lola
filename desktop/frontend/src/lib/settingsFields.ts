@@ -36,6 +36,13 @@ export const FIELD_KEYS: Record<string, string> = {
 
 export function settingsSaveError(error: unknown): { summary: string; description?: string; details?: string } {
   const message = String(error).replace(/^(?:(?:RuntimeError|Error):\s*)+/, '');
+  // A reload rejection may contain several projects' old validation errors.
+  // Keep the recovery advice first. Recommending edits here would send the
+  // user back to change settings the app already validated and saved.
+  if (message.startsWith("Settings saved.")) {
+    const [summary, ...details] = message.split("\n\n");
+    return { summary, details: details.join("\n\n") };
+  }
   const projects = new Set<string>();
   const other: string[] = [];
   for (const line of message.split('\n')) {

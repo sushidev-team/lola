@@ -1244,6 +1244,17 @@ describe("ProjectForm", () => {
   // A failed save used to vanish into the footer flash behind this backdrop; it
   // now stays visible inline until the next attempt.
   describe("save errors", () => {
+    it("shows a saved project's reload warning without the runtime wrapper", async () => {
+      saveProject.mockRejectedValueOnce(new Error('RuntimeError: Settings saved. The daemon kept its previous settings.\n\nUpdate the Lola CLI and restart the daemon.\n\nconfig invalid, keeping previous: project "web": port_range'));
+      render(ProjectForm);
+      await screen.findByLabelText("Path");
+      await fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
+      const warning = await screen.findByText(/Settings saved\./);
+      expect(warning).toHaveTextContent("Update the Lola CLI");
+      expect(warning).toHaveTextContent("port_range");
+      expect(warning).not.toHaveTextContent("RuntimeError");
+    });
+
     it("renders a rejected save inline and keeps the modal open", async () => {
       saveProject.mockRejectedValueOnce(new Error("SaveProject: repo owner/name is invalid\n  (line 2)"));
       render(ProjectForm);
