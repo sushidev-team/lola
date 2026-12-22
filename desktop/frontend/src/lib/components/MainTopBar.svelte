@@ -7,8 +7,8 @@
   import { nav } from "$lib/nav.svelte";
   import { triaged } from "$lib/filters";
   import Button from "./Button.svelte";
-  import { budgetPercent, headerLabel, headerLevel } from "$lib/usage";
-  import QuotaBars, { BUDGET_WARN, pressing } from "./QuotaBars.svelte";
+  import { budgetLabel, headerLabel, headerLevel } from "$lib/usage";
+  import QuotaBars from "./QuotaBars.svelte";
   import { widthOf } from "./session/measure";
   import HoverCard from "./HoverCard.svelte";
   import SpendCard from "./SpendCard.svelte";
@@ -90,16 +90,9 @@
     return level === "near" ? "text-warn" : "text-faint";
   });
 
-  // An open session's title comes first: below this width only the limits that press stay beside it.
+  // An open session's title comes first: below this width its token count moves into its facts card.
   let width = $state(0);
   const compact = $derived(inSession && width > 0 && width < 1100);
-  const quotas = $derived(compact ? pressing(spend?.quotas ?? []) : (spend?.quotas ?? []));
-  const budget = $derived.by(() => {
-    const pct = spend ? budgetPercent(spend.weighted, spend.budgetTokens) : -1;
-    return compact && pct < BUDGET_WARN ? -1 : pct;
-  });
-  const limitsShown = $derived(!!spend && (!compact || quotas.length > 0 || budget >= 0 || !!spend.load?.busy));
-
 </script>
 
 <header
@@ -158,13 +151,14 @@
     {#if !inSession && !nav.sidebarOpen}
       <Button size="xs" onclick={() => nav.openOverlay("commands")} title="Search projects, sessions and actions (⌘K)"><Icon name="search" size={13} />Search <span aria-hidden="true">⌘K</span></Button>
     {/if}
-    {#if spend && limitsShown}
-      <HoverCard class="num inline-flex items-center text-sm whitespace-nowrap rounded outline-none focus-visible:outline-2 focus-visible:outline-accent {spend.quotas?.length ? 'text-faint' : spendCls}">
+    {#if spend}
+      <HoverCard class="num inline-flex items-center text-sm whitespace-nowrap rounded outline-none focus-visible:outline-2 focus-visible:outline-accent {spendCls}">
         {#snippet card()}<SpendCard usage={spend} />{/snippet}
         {#if spend.quotas?.length}
-          <!-- Each number carries its own tone, so the wrapper stays grey. -->
-          <QuotaBars {quotas} {budget} />
-        {:else if !compact || budget >= 0}
+          <!-- Limits as bars; each bar carries its own tone, so the wrapper's
+               colour only reaches the budget beside them. -->
+          <QuotaBars quotas={spend.quotas} />{#if budgetLabel(spend)}<span class="ml-2">· {budgetLabel(spend)}</span>{/if}
+        {:else}
           {headerLabel(spend)}
         {/if}{#if spend.load?.busy}<span class="ml-3 text-bad">On hold</span>{/if}
       </HoverCard>
