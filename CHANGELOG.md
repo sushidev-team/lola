@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/sushidev-team/lola/compare/v0.21.0...v0.22.0) (2026-12-22)
+
+
+### Features
+
+* **desktop:** redesign the app's surfaces and fix hidden dialogs and keyboard leaks ([41230e9](https://github.com/sushidev-team/lola/commit/41230e9790f26114346ffd19f60c63447586b2e7))
+
 ## [0.21.0](https://github.com/sushidev-team/lola/compare/v0.20.0...v0.21.0) (2026-12-21)
 
 
