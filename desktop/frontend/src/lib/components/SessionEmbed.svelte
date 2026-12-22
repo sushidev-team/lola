@@ -243,7 +243,7 @@
         onLeave={leave}
       />
       {#if shellDev && session}
-        <aside aria-label="Dev server" class="min-h-0 overflow-auto border-edge bg-panel"
+        <aside aria-label="Dev server" class="min-h-0 overflow-auto border-edge bg-panel px-4 pb-3"
           class:border-l={width >= SIDE_MIN_WIDTH} style:grid-area={width >= SIDE_MIN_WIDTH ? "1/2" : "2/1"}>
           <SessionDev {session} />
         </aside>
