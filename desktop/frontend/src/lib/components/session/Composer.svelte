@@ -134,6 +134,7 @@
   // A digit is centred by trimming its box to the digit, because line metrics differ between WebKits:
   // the packaged app drew it a pixel low where the test browser did not.
   let mirror = $state<HTMLElement | null>(null);
+  let fromCard = false;
   let composing = false;
   const segments = $derived(pasted.length ? fieldSegments(text, view.pastes) : []);
   function syncMirror() {
@@ -654,8 +655,9 @@
       e.preventDefault();
       e.stopPropagation();
       field?.blur(); // leaves the field and keeps the draft
-    } else if (e.key === "Tab" && !e.shiftKey && !text && cards.length) {
-      // The tray precedes the field in the DOM, so a plain Tab would walk on to the footer.
+    } else if (e.key === "Tab" && !e.shiftKey && !text && cards.length && !fromCard) {
+      // The tray precedes the field in the DOM, so a plain Tab would walk on to the footer. Coming
+      // from the card it may: otherwise Tab loops between the two and never leaves.
       e.preventDefault();
       view.dockFocus++;
     } else if (e.key === "ArrowUp" && !text && walked < 0) {
@@ -842,6 +844,7 @@
           rows="1"
           spellcheck={!running}
           onscroll={syncMirror}
+          onfocus={(e) => fromCard = !!(e.relatedTarget as Element | null)?.closest?.("[data-card]")}
           class="composer-text relative block {phone ? 'max-h-[min(9rem,30vh)]' : 'max-h-[min(160px,30cqh)]'} w-full min-w-0 resize-none overflow-y-auto bg-transparent {segments.length ? 'text-transparent' : 'text-ink'} caret-accent outline-none placeholder:text-placeholder focus-visible:outline-none!"
           {placeholder}
           aria-label={placeholder}
@@ -882,7 +885,7 @@
         {:else if act === "stop" && phone}
           <!-- The phone has no checkbox Stop: the round button stops, and only when the field is empty. -->
         {:else if act === "stop"}
-            <Button variant="danger" size="xs" class="h-5!" title={stopNote} onclick={stop} data-footer-stop><span aria-hidden="true"><Icon name="square" size={14} /></span> Stop <span class="text-faint" data-chord>⌘.</span></Button>
+            <Button variant="danger" size="xs" class="text-ink-2!" title={stopNote} onclick={stop} data-footer-stop><span aria-hidden="true"><Icon name="square" size={10} class="fill-current" /></span> Stop <span class="text-faint" data-chord>⌘.</span></Button>
           {:else if act === "terminal" && modalNow}
             <!-- The dialog card owns "Open terminal". -->
           {:else if act === "terminal"}
@@ -896,14 +899,15 @@
             <Button variant="secondary" size="xs" class="h-5!" aria-haspopup="menu" aria-expanded={!!switching} onclick={openSwitch}>Switch agent…</Button>
           {/if}
         {/each}
-        {#if picker && !running}<Button size="xs" icon class="h-5! w-5!" aria-label="Attach image" title="Attach image" onclick={() => prepareImage(picker)} data-footer-attach><AttachGlyph kind="image" class="size-4" /></Button>{/if}
-        {#if !running}{#key sessionId + (session?.agent || "claude")}<span class="contents" data-model-settings><ModelSettings {sessionId} /></span>{/key}{/if}
+        {#if picker && !running}<Button size="xs" icon class="ml-auto" aria-label="Attach image" title="Attach image" onclick={() => prepareImage(picker)} data-footer-attach><AttachGlyph kind="image" class="size-4" /></Button>{/if}
+        {#if !running}{#key sessionId + (session?.agent || "claude")}<span class={picker ? "" : "ml-auto"} data-model-settings><ModelSettings {sessionId} /></span>{/key}{/if}
       </div>
       <div class="flex items-center gap-1">
         {#if footer.hint && composerNow !== "card" && composerNow !== "modal"}<span class="truncate text-sm text-faint" data-footer-hint>{footer.hint}</span>
         {:else if !running && composerNow === "resting"}<span class="cv-compose-hint" data-footer-hint><kbd>⇧ ↵</kbd> new line</span>{/if}
         {#each footer.secondary as b (b.act)}
-          {#if !(phone && b.act === "stopSend")}
+          <!-- An exited agent with nothing typed has one thing to offer, and it is Revive. -->
+          {#if !(phone && b.act === "stopSend") && !(footer.state === "gone" && b.act === "queue" && b.disabled)}
           <Button variant="secondary" size="sm" disabled={b.disabled || (busy && b.act !== "revive") || (attachmentsBlocked && ["send", "queue", "stopSend"].includes(b.act))} title={b.act === "run" ? (canRun ? route.note : `Not connected, so nothing can run on ${hostName(conn)}.`) : undefined} onclick={() => onPrimary(b)} data-footer-secondary={b.act}>
             {@render keys(b)}
           </Button>

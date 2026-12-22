@@ -9,7 +9,9 @@
   import { reviewSessionId } from '$lib/reviewworkspace.svelte';
   import { readPRReadiness } from '$lib/prreadiness';
   import { store } from '$lib/store.svelte';
+  import { daemonDown, DAEMON_DOWN } from '$lib/daemondown';
   import { nav } from '$lib/nav.svelte';
+  import { confirm } from '$lib/confirm.svelte';
   import { annotationCaption, feedback } from '$lib/feedback.svelte';
   import { feed } from '$lib/feed.svelte';
   import { ssh } from '$lib/ssh.svelte';
@@ -96,6 +98,14 @@
   let generation = 0;
   let reviewWrite = 0;
   // The desktop keeps Checks & feedback beside the work at all times; the phone's sheet draws its own.
+  function discardFeedback() {
+    confirm.ask({
+      title: 'Discard feedback?',
+      body: `${count} unsent comment${count === 1 ? '' : 's'} will be lost.`,
+      confirmLabel: 'Discard',
+      onConfirm: () => feedback.clear(sessionId),
+    });
+  }
   let panelOpen = $state(untrack(() => !embedded));
   const widths = { left: { key: "lola.review.left", def: 300, min: 220 }, aside: { key: "lola.review.aside", def: 300, min: 260 } };
   const stored = (k: string, def: number) => { try { const n = Number(localStorage.getItem(k)); return n > 0 ? n : def; } catch { return def; } };
@@ -141,6 +151,7 @@
   let captureBusy = $state(false);
   const captureHost = $derived(!phone && can('reviewPackageCapture') && !!session && !session.goalId && session.location !== 'ssh' && (!session.sandbox || session.sandbox === 'none'));
   const canVerify = $derived(!phone && can('reviewPackageVerify') && !!session && !session.goalId && (!session.sandbox || session.sandbox === 'none'));
+  const down = $derived(daemonDown());
   const canComment = $derived(!!session && can('feedback'));
   let canvas = $state<ReviewCanvas>();
   const packageIdentity = $derived(current?.id);
@@ -175,7 +186,7 @@
     return `Version: ${i === 0 ? 'Latest, ' : ''}${full.replace(',', '')}`;
   });
   const freshness = $derived(current ? reviewFreshness(current,facts) : 'unknown');
-  const captureReason = $derived(!current ? 'Prepare review material first' : !captureHost ? 'Capture requires a local host checkout' : freshness === 'stale' ? 'Prepare review material for the current revision first' : 'Capture a page or element into this review');
+  const captureReason = $derived(down ? DAEMON_DOWN : !current ? 'Prepare review material first' : !captureHost ? 'Capture requires a local host checkout' : freshness === 'stale' ? 'Prepare review material for the current revision first' : 'Capture a page or element into this review');
   const sections = $derived(current ? reviewSections(current.body) : []);
   const tabList = $derived([{id:'material',label:split ? 'Review' : 'Overview'}, ...(!split && (current?.screens?.length || (embedded && captureHost)) ? [{id:'visuals',label:'Screenshots'}] : []), ...(session ? [{id:'code',label:phone ? 'Changes' : 'Code changes'}] : []), ...(comparable ? [{id:'since',label:'Since review'}] : [])]);
   $effect(() => { onstatus?.({ tabs: tabList, canMark: !!current && reviewSupported && can('reviewPackageMark'), reviewed: reviewed?.package === current?.id, marking, mark: markReviewed }); });
@@ -337,7 +348,8 @@
 {/snippet}
 {#snippet reviewFeedback()}
   <section aria-label="Review feedback" class="review-feedback">
-    <div class="feedback-heading"><h2><Icon name="send" size={16}/>Feedback</h2></div>
+    <div class="feedback-heading"><h2><Icon name="send" size={16}/>Feedback</h2>{#if count && !phone}<Button size="xs" variant="danger" onclick={discardFeedback}>Discard all…</Button>{/if}</div>
+    {#if session?.feedbackPending && !phone}<p class="text-sm text-ink-2" title="The agent is mid-turn. lola sends it once its pane is waiting.">Earlier feedback queued</p>{/if}
     {#if canComment && current}
       <Select aria-label="Comment section" value={subject} onchange={e => { subject = e.currentTarget.value; editDraft(draft); }}><option value="Write-up">Whole write-up</option>{#each sections as section,i}<option value={`Section ${i+1}: ${section.title}`}>{section.title}</option>{/each}</Select>
       {#if subject !== 'Write-up' && draft}<p class="text-sm text-ink-2">Restored draft: {subject}</p>{/if}
@@ -355,14 +367,14 @@
       {/each}
       {#if notes}<details><summary><Chevron class="disclosure-chevron" />Inspect feedback draft</summary><textarea aria-label="Feedback draft" class="review-input mt-2" rows="6" value={notes} oninput={e => feedback.setNote(sessionId,e.currentTarget.value)}></textarea></details>{/if}
     {/if}
-    {#if can('feedback')}<div class="send-row"><span>{count ? `${count} ready` : 'Nothing to send yet'}</span><Button size="sm" variant="primary" loading={feedback.isSending(sessionId)} disabled={!session || (!count && !draft.trim())} aria-label="Send feedback to agent" onclick={sendAll}><Icon name="arrow-up" size={14}/>Send</Button></div>{/if}
+    {#if can('feedback')}<div class="send-row"><span>{down ? 'The daemon is down. Your notes are kept.' : count ? `${count} ready` : 'Nothing to send yet'}</span><Button size="sm" variant="primary" loading={feedback.isSending(sessionId)} disabled={!session || down || (!count && !draft.trim())} title={down ? DAEMON_DOWN : undefined} aria-label="Send feedback to agent" onclick={sendAll}><Icon name="arrow-up" size={14}/>Send</Button></div>{/if}
     {#if notice}<p role="status" class="text-sm text-ink-2">{notice}</p>{/if}
   </section>
 {/snippet}
 
 {#snippet requestPreview()}
   {#if missingPreview && canRequest}
-    <Button size="sm" variant="secondary" loading={previewRequest?.state === 'sending'} disabled={previewRequest?.state === 'accepted'} onclick={() => requestMaterial('preview')}>
+    <Button size="sm" variant="secondary" loading={previewRequest?.state === 'sending'} disabled={down || previewRequest?.state === 'accepted'} title={down ? DAEMON_DOWN : undefined} onclick={() => requestMaterial('preview')}>
       <Icon name="image" size={14}/>{previewRequest?.state === 'accepted' ? 'Preview requested' : previewRequest?.state === 'error' ? 'Retry preview request' : 'Ask agent to add preview'}
     </Button>
     {#if previewRequest?.message}<p role={previewRequest.state === 'error' ? 'alert' : 'status'} class="text-sm text-ink-2">{previewRequest.message}</p>{/if}
@@ -383,7 +395,7 @@
             <p class="mt-2 text-prose text-ink-2">Get a summary of the changes, verification results, and screenshots from the agent.</p>
             <div class="mt-5 flex flex-wrap items-center gap-2">
               {#if canRequest}
-                <Button variant="primary" size="md" loading={request?.state === 'sending'} disabled={request?.state === 'accepted'} onclick={() => requestMaterial()}>{request?.state === 'accepted' ? 'Review requested' : request?.state === 'error' ? 'Retry request' : 'Ask agent to prepare review'}</Button>
+                <Button variant="primary" size="md" loading={request?.state === 'sending'} disabled={down || request?.state === 'accepted'} title={down ? DAEMON_DOWN : undefined} onclick={() => requestMaterial()}>{request?.state === 'accepted' ? 'Review requested' : request?.state === 'error' ? 'Retry request' : 'Ask agent to prepare review'}</Button>
               {/if}
               {#if session}<Button variant="secondary" size="md" onclick={() => tab = 'code'}>View code changes</Button>{/if}
             </div>
@@ -402,14 +414,14 @@
       {#if lanes.length}<Select aria-label="Review repository" value={lane?.id} onchange={e => app = e.currentTarget.value}>{#each lanes as a}<option value={a.id}>{a.label}</option>{/each}</Select>{/if}
       {#if embedded && !phone && packages.length}<span class="text-sm text-faint">Version:</span>{/if}
       {#if packages.length}<Select aria-label={phone ? versionAria : 'Review version'} value={current?.id} onchange={e => selected = e.currentTarget.value}>{#each packages as p,i}<option value={p.id} data-selected-label={phone ? phoneVersion(p, i) : i === 0 ? 'Latest' : undefined} data-description={`Commit ${p.head.slice(0,8)}`}>{#if phone}{phoneVersion(p, i)}{:else}{i === 0 ? 'Latest · ' : ''}{new Date(p.createdAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'medium'})}{/if}</option>{/each}</Select>{/if}
-      {#if !embedded && current && reviewSupported && can('reviewPackageMark')}<Button size="sm" variant="secondary" loading={marking} disabled={reviewed?.package === current.id || !!error} title="Remember this package as inspected. This does not approve or merge the PR." onclick={markReviewed}>{reviewed?.package === current.id ? 'Reviewed' : 'Mark reviewed'}</Button>{/if}
-      <Button size="sm" icon aria-label="Refresh review" title="Refresh review" loading={loading} onclick={refresh}><Icon name="refresh-cw" size={14} /></Button>
+      {#if !embedded && current && reviewSupported && can('reviewPackageMark')}<Button size="sm" variant="secondary" loading={marking} disabled={down || reviewed?.package === current.id || !!error} title={down ? DAEMON_DOWN : 'Remember this package as inspected. This does not approve or merge the PR.'} onclick={markReviewed}>{reviewed?.package === current.id ? 'Reviewed' : 'Mark reviewed'}</Button>{/if}
+      <Button size="sm" icon aria-label="Refresh review" title={down ? DAEMON_DOWN : 'Refresh review'} disabled={down} loading={loading} onclick={refresh}><Icon name="refresh-cw" size={14} /></Button>
     </div>
     {#if markError}<p role="alert" class="w-full text-sm text-warn">{markError} Reopen the review and retry.</p>{/if}
   </div>
   <div class="review-layout" class:panel-open={panelOpen && (tab !== 'material' || !current)}>
     <div class="review-main" class:capturing={captureOpen}>
-      <div class="review-tabs" class:embedded>{#if !embedded}<Tabs tabs={[{id:'material',label:'Overview'}, ...(current?.screens?.length ? [{id:'visuals',label:'Screenshots'}] : []), ...(session ? [{id:'code',label:'Code changes'}] : []), ...(comparable ? [{id:'since',label:'Since review'}] : [])]} active={tab} onSelect={id => { tab = id; reviewCode = false; }} />{/if}<div class="review-tab-actions">{#if (!embedded || tab === 'visuals') && !phone && can('reviewPackageCapture')}<Button size="sm" icon variant="secondary" data-review-capture title={captureReason} aria-label="Capture screenshot" aria-expanded={captureOpen} disabled={captureBusy || !current || !captureHost || freshness === 'stale'} onclick={() => { captureOpen = !captureOpen; }}><Icon name="image" size={14}/></Button>{/if}{#if tab !== 'material' || !current}<Button size="sm" title={tab === 'visuals' ? 'Checks & feedback · B' : 'Checks & feedback'} aria-keyshortcuts={tab === 'visuals' ? 'b' : undefined} selected={panelOpen} aria-expanded={panelOpen} onclick={() => panelOpen = !panelOpen}>Checks &amp; feedback{count ? ` · ${count}` : ''}</Button>{/if}</div></div>
+      <div class="review-tabs" class:embedded>{#if !embedded}<Tabs tabs={[{id:'material',label:'Overview'}, ...(current?.screens?.length ? [{id:'visuals',label:'Screenshots'}] : []), ...(session ? [{id:'code',label:'Code changes'}] : []), ...(comparable ? [{id:'since',label:'Since review'}] : [])]} active={tab} onSelect={id => { tab = id; reviewCode = false; }} />{/if}<div class="review-tab-actions">{#if (!embedded || tab === 'visuals') && !phone && can('reviewPackageCapture')}<Button size="sm" icon variant="secondary" data-review-capture title={captureReason} aria-label="Capture screenshot" aria-expanded={captureOpen} disabled={down || captureBusy || !current || !captureHost || freshness === 'stale'} onclick={() => { captureOpen = !captureOpen; }}><Icon name="image" size={14}/></Button>{/if}{#if tab !== 'material' || !current}<Button size="sm" title={tab === 'visuals' ? 'Checks & feedback · B' : 'Checks & feedback'} aria-keyshortcuts={tab === 'visuals' ? 'b' : undefined} selected={panelOpen} aria-expanded={panelOpen} onclick={() => panelOpen = !panelOpen}>Checks &amp; feedback{count ? ` · ${count}` : ''}</Button>{/if}</div></div>
       {#if captureOpen && current}{#key current.id}<ReviewCapture pkg={current} bind:busy={captureBusy} initialURL={session?.devUrls?.[0] || current.screens?.[0]?.url || ''} initialScreen={tab === 'visuals' ? canvasScreen : -1} onCaptured={captured} onClose={closeCapture}/>{/key}{/if}
       {#if tab === 'code' && session}
         <div class="review-code grid min-h-0 grid-rows-[minmax(0,1fr)]"><DiffView {sessionId} turn={Math.max(0, initialTurn)} /></div>
@@ -446,12 +458,12 @@
         {#if number}<span class="chip"><Icon name="git-pull-request" size={12}/>PR #{number}</span>{/if}
         {#if current}<span class="chip" data-fresh={freshness} title={freshness === 'current' ? 'Matches the PR head GitHub reports' : freshness === 'stale' ? 'The branch moved on since this was published' : 'Cannot tell whether this matches the branch'}>{freshness === 'current' ? 'Current' : freshness === 'stale' ? 'Outdated' : 'Unverified'}</span>{/if}
       </div>
-      <div class="head-tabs"><Tabs tabs={tabList} active={tab} onSelect={id => { tab = id; reviewCode = false; }} /></div>
+      <div class="head-tabs"><Tabs segmented tabs={tabList} active={tab} onSelect={id => { tab = id; reviewCode = false; }} /></div>
       <div class="head-actions">
         {#if lanes.length}<Select aria-label="Review repository" value={lane?.id} onchange={e => app = e.currentTarget.value}>{#each lanes as a}<option value={a.id}>{a.label}</option>{/each}</Select>{/if}
         {@render versionPicker()}
-        {#if can('reviewPackageCapture') && captureHost}<Button size="sm" variant="secondary" data-review-capture title={captureReason} aria-label="Capture screenshot" aria-expanded={captureOpen} disabled={captureBusy || !current || !captureHost || freshness === 'stale'} onclick={() => { captureOpen = !captureOpen; }}><Icon name="image" size={14}/>Capture</Button>{/if}
-        {#if canRequest && current}<Button size="sm" variant="secondary" aria-label={confidenceRequest?.state === 'accepted' ? 'Update requested' : 'Update review'} title={confidenceRequest?.state === 'accepted' ? 'Update requested' : 'Ask the agent to update the review and its confidence'} loading={confidenceRequest?.state === 'sending'} disabled={confidenceRequest?.state === 'accepted'} onclick={() => requestMaterial('confidence')}><Icon name={confidenceRequest?.state === 'accepted' ? 'check' : 'refresh-cw'} size={14} />{confidenceRequest?.state === 'accepted' ? 'Requested' : 'Update review'}</Button>{/if}
+        {#if can('reviewPackageCapture') && captureHost}<Button size="sm" variant="secondary" data-review-capture title={captureReason} aria-label="Capture screenshot" aria-expanded={captureOpen} disabled={down || captureBusy || !current || !captureHost || freshness === 'stale'} onclick={() => { captureOpen = !captureOpen; }}><Icon name="image" size={14}/>Capture</Button>{/if}
+        {#if canRequest && current}<Button size="sm" variant="secondary" aria-label={confidenceRequest?.state === 'accepted' ? 'Update requested' : 'Update review'} title={down ? DAEMON_DOWN : confidenceRequest?.state === 'accepted' ? 'Update requested' : 'Ask the agent to update the review and its confidence'} loading={confidenceRequest?.state === 'sending'} disabled={down || confidenceRequest?.state === 'accepted'} onclick={() => requestMaterial('confidence')}><Icon name={confidenceRequest?.state === 'accepted' ? 'check' : 'refresh-cw'} size={14} />{confidenceRequest?.state === 'accepted' ? 'Requested' : 'Update review'}</Button>{/if}
         <span class="toolbar-divider"></span>
         <Button size="sm" title="Checks & feedback · B" aria-label="Checks & feedback" aria-keyshortcuts="b" selected={panelOpen} aria-expanded={panelOpen} onclick={() => panelOpen = !panelOpen}><Icon name="panel-right" size={14}/>{count ? count : ''}</Button>
       </div>
@@ -462,8 +474,8 @@
   {#if current && reviewSupported && can('reviewPackageMark')}
     {@const done = reviewed?.package === current.id}
     {@const label = done ? 'Reviewed' : 'Mark reviewed'}
-    <Button size="sm" icon={iconOnly} variant={done ? 'secondary' : 'primary'} loading={marking} disabled={done || !!error}
-      aria-label={label} title={done ? 'Reviewed' : 'Mark reviewed · Remember this package as inspected'} onclick={markReviewed}>
+    <Button size="sm" icon={iconOnly} variant={done ? 'secondary' : 'primary'} loading={marking} disabled={done || down || !!error}
+      aria-label={label} title={down && !done ? DAEMON_DOWN : done ? 'Reviewed' : 'Mark reviewed · Remember this package as inspected'} onclick={markReviewed}>
       <Icon name={done ? 'circle-check' : 'check'} size={16} />{#if !iconOnly}{label}{/if}
     </Button>
   {/if}
@@ -476,7 +488,7 @@
     <div class="review-main" class:capturing={captureOpen}>
       {#if captureOpen && current}{#key current.id}<ReviewCapture pkg={current} bind:busy={captureBusy} initialURL={session?.devUrls?.[0] || current.screens?.[0]?.url || ''} initialScreen={-1} onCaptured={captured} onClose={closeCapture}/>{/key}{/if}
       {#if tab === 'code' && session}
-        <div class="review-code grid min-h-0 grid-rows-[minmax(0,1fr)]"><ChangesView {sessionId} {initialTurn} /></div>
+        <div class="review-code grid min-h-0 grid-rows-[minmax(0,1fr)]"><ChangesView {sessionId} {initialTurn} hideFeedbackBar={panelOpen && canComment && !!current} /></div>
       {:else if tab === 'since' && comparable && previous && current}
         {#if reviewCode && session}<div class="review-code grid min-h-0 grid-rows-[auto_minmax(0,1fr)]"><div class="px-4 py-2 text-xs text-faint"><Button size="xs" onclick={() => reviewCode = false}>Back to material comparison</Button><p>Exact published heads: {previous.head.slice(0,12)} to {current.head.slice(0,12)}. Uncommitted changes are excluded.</p></div><DiffView sessionId={target} reviewRange={{from:previous.id,to:current.id}}/></div>
         {:else}<div class="review-material"><ReviewChanges before={previous} after={current} onCode={session ? () => reviewCode = true : undefined}/></div>{/if}
@@ -494,7 +506,7 @@
                   {@render reviewAction(false)}
                   <Icon name="image" size={28}/><h2>No preview attached</h2>
                   {@render requestPreview()}
-                  {#if captureHost && freshness !== 'stale'}<Button size="sm" variant="secondary" onclick={() => captureOpen = true}>Capture screenshot</Button>{/if}
+                  {#if captureHost && freshness !== 'stale'}<Button size="sm" variant="secondary" disabled={down} title={down ? DAEMON_DOWN : undefined} onclick={() => captureOpen = true}>Capture screenshot</Button>{/if}
                 </div>
               {/if}
             </section>
@@ -505,7 +517,8 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     {#if panelOpen}<div class="resizer" role="separator" aria-orientation="vertical" aria-label="Resize checks column" tabindex="0" aria-valuenow={asideEff} style:right={`${asideEff - 4}px`} onpointerdown={e => drag(e, "aside")} onkeydown={e => nudge(e, "aside")} ondblclick={() => { asideW = widths.aside.def; save(widths.aside.key, asideW); }}></div>
     <aside class="review-aside desk-aside" aria-label="Review actions">
-      <div class="aside-scroll">{#if current}<ReviewConfidence pkg={current} {facts} {checking} {confidenceRequest}/>{/if}{@render checks()}<div class="aside-feedback">{@render reviewFeedback()}</div></div>
+      <div class="aside-scroll">{#if current}<ReviewConfidence pkg={current} {facts} {checking} {confidenceRequest}/>{/if}{@render checks()}</div>
+      <div class="aside-feedback">{@render reviewFeedback()}</div>
     </aside>{/if}
   </div>
   </div>
@@ -530,7 +543,7 @@
   .review-layout.panel-open { grid-template-columns:minmax(0,1fr) 330px; }
   .review-tabs :global([role=tablist]) { margin-bottom:0; border:0; gap:4px; }
   .review-tabs :global([role=tab]) { margin:0; border:0; border-radius:7px; padding:7px 14px; font-size:12px; color:var(--color-ink-2); }
-  .review-tabs :global([role=tab][aria-selected=true]) { background:var(--color-accent-fill); color:var(--color-accent-ink); }
+  .review-tabs :global([role=tab][aria-selected=true]) { background:var(--color-sel); color:var(--color-ink); }
   .review-tabs :global([role=tab]:hover) { color:var(--color-ink); }
   .review-tabs { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 28px 12px; background:var(--color-canvas); border-bottom:1px solid color-mix(in srgb,var(--color-edge) 55%,transparent); }
   .review-tab-actions { display:flex; align-items:center; gap:8px; flex-shrink:0; }
@@ -569,12 +582,7 @@
   .desk-head { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:12px; min-height:32px; padding:0; }
   .head-title { display:flex; align-items:center; gap:8px; min-width:0; }
   .chip { display:inline-flex; align-items:center; gap:4px; flex-shrink:0; padding:2px 8px; border-radius:999px; font-size:11px; line-height:16px; color:var(--color-ink-2); background:color-mix(in srgb,var(--color-ink) 7%,transparent); }
-  .chip[data-fresh=current] { color:var(--color-ok,var(--color-accent-ink)); background:color-mix(in srgb,var(--color-ok,var(--color-accent)) 14%,transparent); }
   .chip[data-fresh=stale] { color:var(--color-warn); background:color-mix(in srgb,var(--color-warn) 14%,transparent); }
-  .head-tabs :global([role=tablist]) { margin-bottom:0; border:0; gap:2px; padding:3px; border-radius:9px; background:color-mix(in srgb,var(--color-ink) 6%,transparent); }
-  .head-tabs :global([role=tab]) { margin:0; border:0; border-radius:7px; padding:5px 14px; font-size:12px; color:var(--color-ink-2); }
-  .head-tabs :global([role=tab][aria-selected=true]) { background:var(--color-panel); color:var(--color-ink); box-shadow:0 1px 2px #0003; }
-  .head-tabs :global([role=tab]:hover) { color:var(--color-ink); }
   .head-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; min-width:0; }
   .head-actions :global(.lola-select) { width:auto; max-width:170px; }
   .toolbar-divider { width:1px; height:20px; background:var(--color-edge); margin:0 2px; }
@@ -596,15 +604,16 @@
   .no-shots { display:grid; justify-items:center; align-content:center; gap:10px; height:100%; padding:32px; text-align:center; color:var(--color-faint); }
   .no-shots h2 { font-size:15px; font-weight:600; color:var(--color-ink); }
   .no-shots p { max-width:38ch; font-size:13px; line-height:1.6; color:var(--color-ink-2); }
-  .desk-aside { display:flex; flex-direction:column; gap:0; padding:0; overflow:hidden; }
-  .aside-scroll { flex:1 1 0; min-height:0; overflow:auto; display:grid; align-content:start; gap:10px; padding:10px 10px 0; }
-  .aside-feedback { position:sticky; bottom:0; z-index:2; margin:0 -10px; padding:10px 10px 12px; border-top:1px solid var(--color-edge); background:color-mix(in srgb,var(--color-info) 6%,var(--color-canvas)); }
-  @media(max-width:1180px) { .review-split .resizer { display:none; } .review-split { grid-template-columns:minmax(0,1fr); overflow:auto; } .split-left.review-material { overflow:visible; border-right:0; } .split-right { min-height:560px; } }
+  .review-aside.desk-aside { display:flex; flex-direction:column; gap:0; padding:0; overflow:hidden; }
+  .aside-scroll { flex:1 1 0; min-height:0; overflow:auto; display:grid; align-content:start; gap:16px; padding:14px 14px 20px; }
+  .aside-scroll > :global(* + *) { padding-top:16px; border-top:1px solid var(--color-edge); }
+  .aside-feedback { flex:0 0 auto; max-height:55%; overflow:auto; padding:12px 14px; border-top:1px solid var(--color-edge); background:var(--color-panel); }
+  @media(max-width:1180px) { .review-split .resizer { display:none; } .review-split { grid-template-columns:minmax(0,1fr); grid-template-rows:max-content minmax(560px,1fr); overflow:auto; } .split-left.review-material { overflow:visible; border-right:0; } .split-right { min-height:560px; } }
   @media(max-width:900px) { .desk-head { grid-template-columns:minmax(0,1fr) auto; } .head-tabs { grid-row:2; grid-column:1 / -1; padding-bottom:8px; } }
   .review-aside { display:grid; align-content:start; gap:28px; min-width:0; overflow:auto; padding:24px 20px; border-left:1px solid var(--color-edge); background:var(--color-canvas); }
   .review-input { width:100%; resize:vertical; padding:12px; border:1px solid color-mix(in srgb,var(--color-edge) 70%,transparent); border-radius:8px; background:var(--color-canvas); color:var(--color-ink); font-size:13px; line-height:20px; }
   .review-input:focus { border-color:var(--color-accent); outline:none; }
-  .feedback-heading h2 :global(svg) { color:var(--color-info); }
+  .feedback-heading h2 :global(svg) { color:var(--color-faint); }
   .empty-review { max-width:48ch; padding-top:24px; }
   @media(max-width:1000px) { .review-material { padding:24px 20px; } }
   @media(max-width:740px) { .review-layout > .resizer { display:none; } .review-layout { display:block; overflow:auto; } .review-main { display:grid; min-height:0; } .review-visuals { height:calc(100dvh - 210px); min-height:500px; } .review-tabs { flex-wrap:wrap; padding-right:8px; gap:4px; } .review-material { overflow:visible; } .review-code { height:70vh; } .review-aside { overflow:visible; border-left:0; border-top:1px solid var(--color-edge); } .review-toolbar { padding:12px 16px; } }

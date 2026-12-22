@@ -8,6 +8,7 @@
   import { nav } from "$lib/nav.svelte";
   import { devTabIndex, terms } from "$lib/terms.svelte";
   let { session }: { session: SessionInfo } = $props();
+  const DOWN = 'The daemon is down. Start it to do this.';
   function showOutput(tab: string) {
     preview.visible = false;
     if (nav.overlay === "pr-review") nav.closeOverlay();
@@ -41,23 +42,23 @@
         {#if session.devActive && preview.hasTabs(session.id)}
           <Button size="xs" variant="secondary" onclick={() => preview.resume(session.id)}>Open preview</Button>
         {/if}
-        <Button size="xs" selected={session.devActive} loading={store.devPending[session.id]} title={devToggleTitle(session)} onclick={() => store.dev(session.id, !session.devActive)}>
-          {#if !store.devPending[session.id]}<Icon name={session.devActive ? 'square' : 'play'} size={14} />{/if}
+        <Button size="xs" loading={store.devPending[session.id]} disabled={!store.alive} title={store.alive ? devToggleTitle(session) : DOWN} onclick={() => store.dev(session.id, !session.devActive)}>
+          {#if !store.devPending[session.id]}<Icon name={session.devActive ? 'square' : 'play'} size={session.devActive ? 10 : 14} class={session.devActive ? 'fill-current' : ''} />{/if}
           {session.devActive ? 'Stop dev' : 'Start dev'}
         </Button>
       </div>
     </div>
     {#if startAsk}
-      <div class="mt-2 grid gap-1.5 rounded-lg border border-edge bg-canvas/50 p-2" role="status" data-dev-start-ask>
+      <div class="mt-2 grid gap-1.5 border-l-2 border-orange pl-3" role="status" data-dev-start-ask>
         <p class="text-sm text-ink">The agent asks you to start the dev server</p>
         <p class="text-sm wrap-anywhere text-faint">{startAsk}</p>
         <div class="flex gap-1">
-          <Button size="xs" loading={store.devPending[session.id]} onclick={() => store.dev(session.id, true)}>Start dev</Button>
+          <Button size="xs" loading={store.devPending[session.id]} disabled={!store.alive} title={store.alive ? undefined : DOWN} onclick={() => store.dev(session.id, true)}>Start dev</Button>
         </div>
       </div>
     {/if}
     {#if ask}
-      <div class="mt-2 grid gap-1.5 rounded-lg border border-edge bg-canvas/50 p-2" role="status" data-port-ask>
+      <div class="mt-2 grid gap-1.5 border-l-2 border-orange pl-3" role="status" data-port-ask>
         <p class="text-sm text-ink">The agent asks for dynamic ports</p>
         <p class="text-sm wrap-anywhere text-faint">{ask}</p>
         <div class="flex gap-1">
@@ -71,9 +72,9 @@
         {#if group.label && (group.name || group.urls.length)}
           <h4 class="max-w-full py-1 text-sm font-medium leading-4 wrap-anywhere text-ink">{group.label}</h4>
         {/if}
-        <ul class="flex min-w-0 flex-[1_1_9rem] flex-wrap items-center gap-x-1" aria-label={group.name || group.urls.length ? group.label || undefined : "Dev terminals"}>
+        <ul class="flex min-w-0 flex-[1_1_9rem] flex-wrap items-center gap-x-2" aria-label={group.name || group.urls.length ? group.label || undefined : "Dev terminals"}>
           {#each group.urls as url (url)}
-            <li class="min-w-0 max-w-full"><Button size="xs" class="max-w-full font-mono!" title="Preview {url}" onclick={() => preview.open(session.id, url)}><span class="min-w-0 truncate">{devUrlLabel(url)}</span></Button></li>
+            <li class="min-w-0 max-w-full"><Button size="xs" variant="bare" class="max-w-full px-0! font-mono! text-info! enabled:hover:underline" title="Preview {url}" onclick={() => preview.open(session.id, url)}><span class="min-w-0 truncate">{devUrlLabel(url)}</span></Button></li>
           {/each}
           {#each group.tabs as tab (tab)}
             {@const label = `View output for ${terms.labelFor(session.id, tab)}`}
@@ -87,8 +88,6 @@
 
 <style>
   [data-side-dev] {
-    padding: 10px 15px;
-    border-top: 1px solid color-mix(in srgb, var(--color-edge) 65%, transparent);
-    background: color-mix(in srgb, var(--color-accent) 5%, var(--color-panel));
+    margin-top: 12px;
   }
 </style>

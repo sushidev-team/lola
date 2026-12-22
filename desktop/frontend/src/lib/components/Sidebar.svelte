@@ -7,13 +7,13 @@
   import Button from "./Button.svelte";
   import SidebarSessionTools from "./SidebarSessionTools.svelte";
   import SidebarResize from "./SidebarResize.svelte";
-  let { width = 540, maxWidth = 760 }: { width?: number; maxWidth?: number } = $props();
+  let { width = SIDEBAR_DEFAULT, maxWidth = 760 }: { width?: number; maxWidth?: number } = $props();
   import SidebarProjects from "./SidebarProjects.svelte";
   import SidebarStatus from "./SidebarStatus.svelte";
   import SidebarVersion from "./SidebarVersion.svelte";
   import SidebarRoster from "./SidebarRoster.svelte";
   import { toggleGitWorkspace } from "$lib/workspacenav";
-  import { SESSIONS_MIN, PROJECTS_MIN, PROJECTS_GIT_MIN } from "$lib/sidebarwidth";
+  import { SIDEBAR_DEFAULT, SESSIONS_MIN, SPLIT_MIN, PROJECTS_MIN, PROJECTS_GIT_MIN } from "$lib/sidebarwidth";
   import ProjectsResize from "./ProjectsResize.svelte";
   import Tabs from "./Tabs.svelte";
 
@@ -21,7 +21,7 @@
 
   const git = $derived(nav.gitMode);
   // Too narrow for two columns: Projects and Sessions become tabs over one column.
-  const narrow = $derived(width < nav.projectsWidth + SESSIONS_MIN);
+  const narrow = $derived(width < SPLIT_MIN);
   $effect(() => { nav.sidebarSplit = !narrow && !git; });
   // In Git the projects column is the whole sidebar; beside the sessions it leaves them their minimum.
   const projectsCol = $derived(git ? width : Math.min(nav.projectsWidth, Math.max(0, width - SESSIONS_MIN)));
@@ -83,8 +83,8 @@
 </script>
 
 <aside
-  class="sidebar group/side relative grid h-full min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] border-r border-edge bg-canvas {nav.sidebarOpen ? '' : 'overflow-hidden'}"
-  style="grid-template-rows:44px 36px minmax(0,1fr) 44px"
+  class="sidebar group/side relative grid h-full min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] bg-canvas {nav.sidebarOpen ? 'border-r border-edge' : 'overflow-hidden'}"
+  style="grid-template-rows:44px 40px minmax(0,1fr) 44px"
   aria-label="Sidebar"
   inert={!nav.sidebarOpen}
   {@attach reflowGridRows}
@@ -98,19 +98,19 @@
   <div class="drag flex min-w-0 items-center gap-2 overflow-hidden pr-3 pl-[82px]">
     <LolaLogo class="h-[18px] w-auto shrink-0" />
     {#if updates.isDev}
-      <span class="shrink-0 rounded border border-accent/35 bg-accent/10 px-1.5 py-0.5 font-mono text-[10px] leading-none font-semibold tracking-wide text-accent-ink">Dev</span>
+      <span class="shrink-0 rounded border border-accent/35 bg-accent/10 px-1 text-sm leading-4 font-medium text-accent-ink">Dev</span>
     {/if}
     <Button
       icon
       class="ml-auto opacity-0 transition-opacity group-hover/side:opacity-100 focus-visible:opacity-100"
-      title="hide sidebar (⌘B)"
+      title="Hide sidebar (⌘B)"
       aria-label="Hide sidebar"
       onclick={() => nav.toggleSidebar()}><Icon name="chevrons-left" size={14} /></Button
     >
   </div>
 
   <!-- 2. Workspace row: the Code/Git switch, and a search that opens the command palette. -->
-  <div class="flex min-w-0 items-center gap-2 px-3">
+  <div class="flex min-w-0 items-center gap-2 px-3 pb-1">
     <div role="group" aria-label="Workspace" class="mode-switch shrink-0" data-mode={git ? "git" : "code"}>
       <span class="mode-thumb" aria-hidden="true"></span>
       {#each MODES as m (m.id)}
@@ -137,12 +137,12 @@
       <Tabs tabs={TABS} active={nav.sidebarTab} quiet onSelect={(t) => (nav.sidebarTab = t === "projects" ? "projects" : "sessions")} />
     {/if}
     <div class="grid min-h-0 min-w-0 {git ? '' : narrow ? (nav.sidebarTab === 'projects' ? '' : 'hidden') : 'border-r border-edge'}" style="grid-template-rows:minmax(0,1fr) auto">
-      <div class="min-h-0 overflow-auto"><SidebarProjects /></div>
+      <div class="sidebar-scroll"><SidebarProjects /></div>
       <SidebarVersion />
     </div>
     <div bind:this={sessionsArea} class="grid min-h-0 min-w-0 {git || (narrow && nav.sidebarTab !== 'sessions') ? 'hidden' : ''}" inert={git} style="grid-template-rows:auto minmax(0,1fr)" data-sidebar-sessions>
-      <SidebarSessionTools contextTarget={sessionsArea} />
-      <div class="min-h-0 overflow-auto"><SidebarRoster /></div>
+      <SidebarSessionTools contextTarget={sessionsArea} titled={!narrow} />
+      <div class="sidebar-scroll"><SidebarRoster /></div>
     </div>
     {#if !(narrow && !git)}<ProjectsResize width={projectsCol} minWidth={git ? PROJECTS_GIT_MIN : PROJECTS_MIN} maxWidth={git ? 440 : width - SESSIONS_MIN} />{/if}
   </div>
@@ -155,10 +155,10 @@
 <style>
   .mode-switch { position:relative; display:grid; grid-template-columns:1fr 1fr; padding:2px; border-radius:9px; background:var(--color-panel); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--color-edge) 80%,transparent); }
   .palette-hint { display:flex; min-width:0; flex:1; align-items:center; gap:6px; height:28px; padding:0 8px; border-radius:9px; font-size:13px; color:var(--color-faint); background:var(--color-panel); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--color-edge) 80%,transparent); transition:color 120ms,box-shadow 120ms; }
-  .palette-hint.compact { flex:none; width:28px; justify-content:center; padding:0; }
+  .palette-hint.compact { flex:none; width:28px; justify-content:center; margin-left:auto; padding:0; }
   .palette-hint.compact span, .palette-hint.compact kbd { display:none; }
   .palette-hint:hover { color:var(--color-ink); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--color-accent) 45%,transparent); }
-  .palette-hint kbd { font:inherit; font-size:11px; padding:1px 5px; border-radius:5px; background:color-mix(in srgb,var(--color-edge) 70%,transparent); }
+  .palette-hint kbd { font:inherit; font-size:12px; padding:0 5px; border-radius:5px; background:color-mix(in srgb,var(--color-edge) 70%,transparent); }
   .mode-thumb { will-change:transform; position:absolute; top:2px; bottom:2px; left:2px; width:calc(50% - 2px); border-radius:7px; background:linear-gradient(135deg,color-mix(in srgb,var(--color-accent) 85%,white),var(--color-accent)); box-shadow:0 1px 6px color-mix(in srgb,var(--color-accent) 45%,transparent); transition:transform 340ms cubic-bezier(.45,.05,.2,1),box-shadow 340ms; }
   .mode-switch[data-mode="git"] .mode-thumb { transform:translateX(100%); }
   .mode-btn { position:relative; z-index:1; display:flex; align-items:center; justify-content:center; gap:5px; height:22px; padding:0 9px; border-radius:7px; font-size:13px; color:var(--color-faint); }
@@ -166,6 +166,6 @@
   .mode-btn:hover { color:var(--color-ink); }
   .mode-btn[aria-pressed="true"] { color:var(--color-canvas); font-weight:600; }
   .mode-btn[aria-pressed="true"] :global(svg) { transform:scale(1.15) rotate(-8deg); }
-  .mode-btn:focus-visible { outline:2px solid var(--color-accent); outline-offset:1px; }
+  .mode-btn:focus-visible, .palette-hint:focus-visible { outline:2px solid var(--color-accent); outline-offset:1px; }
   @media (prefers-reduced-motion:reduce) { .mode-thumb,.mode-btn,.mode-btn :global(svg) { transition:none; } }
 </style>

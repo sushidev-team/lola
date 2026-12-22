@@ -98,7 +98,7 @@ describe("TicketPicker", () => {
     expect(screen.getByText("In Progress")).toBeInTheDocument();
     expect(screen.getByText("bug")).toBeInTheDocument();
     expect(screen.getByText("High")).toBeInTheDocument();
-    expect(screen.getByText("3pt")).toBeInTheDocument();
+    expect(screen.getByText("3 points")).toBeInTheDocument();
   });
 
   // The age column is gone: the list is already sorted freshest-first within each
@@ -111,11 +111,10 @@ describe("TicketPicker", () => {
     expect(screen.queryByText("6d3h")).not.toBeInTheDocument();
   });
 
-  it("heads with the PROJECT, names the team beside it, and never prints a UUID", async () => {
+  it("names the team it lists, and never prints a UUID", async () => {
     render(TicketPicker);
-    // The project is what the human navigated into — the heading says so.
-    expect(await screen.findByText("Demo Project")).toBeInTheDocument();
-    expect(screen.getByText("Nori (NOR)")).toBeInTheDocument();
+    // The breadcrumb above names the project; this view adds only the team.
+    expect(await screen.findByText("Nori (NOR)")).toBeInTheDocument();
     expect(screen.queryByText(/ace69aca/)).not.toBeInTheDocument();
     // The Mine/Team switcher IS the scope label; no caption restates it.
     expect(screen.queryByText(/scope/i)).not.toBeInTheDocument();
@@ -132,7 +131,7 @@ describe("TicketPicker", () => {
       issues,
     });
     render(TicketPicker);
-    expect(await screen.findByText("Demo Project")).toBeInTheDocument();
+    expect(await screen.findByText("Invoices: No extra card")).toBeInTheDocument();
     expect(screen.queryByText(/ace69aca/)).not.toBeInTheDocument();
   });
 
@@ -206,7 +205,7 @@ describe("TicketPicker", () => {
     render(TicketPicker);
     const agentSelect = await screen.findByLabelText("Coding agent");
     expect(agentSelect).toBeInTheDocument();
-    expect(screen.getByText("Project default (codex)")).toBeInTheDocument();
+    expect(screen.getByText("Default (Codex)")).toBeInTheDocument();
 
     await fireEvent.change(agentSelect, { target: { value: "opencode" } });
     await fireEvent.click(screen.getByText("Timezone issues"));
@@ -257,6 +256,6 @@ describe("TicketPicker", () => {
     expect(openTicketMock).toHaveBeenCalledWith(expect.objectContaining({ identifier: "NOR-1" }));
     expect((openTicketMock.mock.calls[0] as unknown as [{ apps?: string[] }])[0].apps).toBeUndefined();
     // Only the unrouted row is flagged.
-    expect(screen.getAllByText("no repository label")).toHaveLength(1);
+    expect(screen.getAllByText("No repository label")).toHaveLength(1);
   });
 });

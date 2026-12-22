@@ -1,5 +1,7 @@
 <script lang="ts">
   // Desktop commands first. Control-specific navigation stays with its control.
+  import Icon from "$lib/components/Icon.svelte";
+  import Keycaps from "$lib/components/Keycaps.svelte";
   import { nav } from "$lib/nav.svelte";
   import Modal from "$lib/components/Modal.svelte";
 
@@ -22,7 +24,7 @@
       ["⌘⇧D", "Show or hide changes"],
       ["⌘T / ⌘W", "New shell / close active tab"],
       ["⌘.", "Stop the current turn"],
-      ["⌘⇧K", "Remove session…"],
+      ["⌘⇧K", "Kill session…"],
       ["⌘⇧O", "Open pull request in browser"],
       ["⌘⇧R", "Run configured review"],
     ] },
@@ -64,34 +66,59 @@
       ["⌘⇧A", "Review next approval"],
     ] },
   ];
+
+  let query = $state("");
+  const shown = $derived.by(() => {
+    const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    return groups
+      .map((g) => ({ ...g, keys: g.keys.filter(([k, d]) => words.every((w) => `${g.title} ${d} ${k}`.toLocaleLowerCase().includes(w))) }))
+      .filter((g) => g.keys.length);
+  });
+  // Two columns of near-equal height, in reading order: each group goes to the shorter one.
+  const columns = $derived.by(() => {
+    const out: (typeof groups)[] = [[], []];
+    const height = [0, 0];
+    for (const g of shown) {
+      const at = height[1] < height[0] ? 1 : 0;
+      out[at].push(g);
+      height[at] += g.keys.length + 2;
+    }
+    return out.filter((c) => c.length);
+  });
 </script>
 
-<Modal title="Keyboard shortcuts" onClose={() => nav.closeOverlay()} width="760px">
-  <div class="grid gap-x-8 gap-y-6 sm:grid-cols-2">
-    {#each [groups.slice(0, 2), groups.slice(2)] as column}
-      <div class="flex flex-col gap-6">
-      {#each column as g (g.title)}
-      <section>
-        <h3 class="label mb-2.5 text-faint">{g.title}</h3>
-        <ul class="flex flex-col gap-1.5">
-          {#each g.keys as [k, d] (k)}
-            <li class="flex items-baseline gap-3">
-              <kbd
-                class="min-w-[7rem] shrink-0 rounded border border-edge bg-canvas px-2 py-0.5 text-center font-mono text-sm text-accent-ink"
-                >{k}</kbd
-              >
-              <span class="text-ink">{d}</span>
-            </li>
-          {/each}
-        </ul>
-      </section>
-      {/each}
-      </div>
-    {/each}
+<Modal title="Keyboard shortcuts" onClose={() => nav.closeOverlay()} width="800px">
+  <div class="relative mb-5">
+    <Icon name="search" size={14} class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-faint" />
+    <input data-initial-focus class="h-8 w-full rounded border border-edge bg-canvas pl-8! text-ink" type="text" spellcheck="false" autocomplete="off" aria-label="Filter shortcuts" placeholder="Filter by name or key" bind:value={query} />
   </div>
-
-  <p class="copy mt-6 border-t border-edge/60 pt-4 text-sm text-faint">
-    ⌘ commands work from text fields and terminals. Focused controls use their own keys.
-    Use Ctrl instead of ⌘ on Windows and Linux.
-  </p>
+  <!-- A fixed floor, so the dialog does not jump while the list narrows. -->
+  <div class="min-h-[min(30rem,52vh)]">
+    <div class="grid gap-x-10 gap-y-6 sm:grid-cols-2">
+      {#each columns as column}
+        <div class="flex min-w-0 flex-col gap-6">
+          {#each column as g (g.title)}
+            <section>
+              <h3 class="label mb-1.5 text-faint">{g.title}</h3>
+              <ul>
+                {#each g.keys as [k, d] (k)}
+                  <li class="flex min-h-8 items-center gap-4 border-b border-edge/40 py-1 last:border-b-0">
+                    <span class="min-w-0 flex-1 text-ink">{d}</span>
+                    <Keycaps keys={k} />
+                  </li>
+                {/each}
+              </ul>
+            </section>
+          {/each}
+        </div>
+      {/each}
+    </div>
+    {#if !shown.length}
+      <div class="grid justify-items-center gap-1 py-20 text-center" role="status">
+        <p class="text-ink">No shortcut matches “{query.trim()}”</p>
+        <p class="text-sm text-faint">Try an action, such as “review”, or a key, such as “⌘K”.</p>
+      </div>
+    {/if}
+  </div>
+  <p class="copy mt-5 text-sm text-faint">⌘ commands also work from text fields and terminals. On Windows and Linux, use Ctrl instead of ⌘.</p>
 </Modal>

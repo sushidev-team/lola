@@ -55,6 +55,9 @@ afterEach(() => {
   localStorage.clear();
 });
 
+/** An answer the reader has moved on from: only the latest one is laid out in full. */
+const past = (answer: unknown) => [answer, user("next", "Thanks", 8), text("reply", "Noted.", 9)];
+
 describe("Timeline voices", () => {
   it("only store items get the you fill", async () => {
     const { container } = (setup([human("h1", "from the store")], [user("u1", "typed in the pane", 2, { origin: "terminal" }), text("x1", "the agent says", 3)]), render(Timeline, { sessionId: SID }));
@@ -398,7 +401,7 @@ describe("Timeline turns", () => {
   });
 
   it("keeps supporting answer sections collapsed and opens them for a search target", async () => {
-    const v = setup([], [text("answer", "Updated the layout.\n\n**Implementation details**\nHidden supporting detail.\n\n**Next steps**\nReview the change.", 1)]);
+    const v = setup([], past(text("answer", "Updated the layout.\n\n**Implementation details**\nHidden supporting detail.\n\n**Next steps**\nReview the change.", 1)));
     const { container } = render(Timeline, { sessionId: SID });
     await settle();
     const sections = container.querySelectorAll("details");
@@ -412,7 +415,7 @@ describe("Timeline turns", () => {
   });
 
   it("opens only one supporting section at a time, and lets it close again", async () => {
-    setup([], [text("answer", "Done.\n\n**Changes**\nChanged files.\n\n**Checks**\nPassed checks.", 1)]);
+    setup([], past(text("answer", "Done.\n\n**Changes**\nChanged files.\n\n**Checks**\nPassed checks.", 1)));
     const { container } = render(Timeline, { sessionId: SID });
     await settle();
     const sections = container.querySelectorAll<HTMLDetailsElement>(".cv-answer-section");
@@ -426,7 +429,7 @@ describe("Timeline turns", () => {
   });
 
   it("keeps a terse reply and its named details in one response surface", async () => {
-    setup([], [text("answer", "Fixed.\n\nCause and change:\n\nThe preview now waits for its styles.\n\nValidation passed.", 1)]);
+    setup([], past(text("answer", "Fixed.\n\nCause and change:\n\nThe preview now waits for its styles.\n\nValidation passed.", 1)));
     const { container } = render(Timeline, { sessionId: SID });
     await settle();
     const response = container.querySelector(".cv-response")!;
@@ -439,6 +442,19 @@ describe("Timeline turns", () => {
     expect(detail.textContent).toContain("The preview now waits for its styles.");
   });
 
+  it("shows the latest answer in full, and leaves it open once a newer one arrives", async () => {
+    setup([], [text("answer", "Done.\n\n**Changes**\nChanged files.\n\n**Checks**\nPassed checks.", 1)]);
+    const { container } = render(Timeline, { sessionId: SID });
+    await settle();
+    expect(container.querySelector(".cv-answer-section")).toBeNull();
+    expect(screen.getByText("Changed files.")).toBeInTheDocument();
+    const fv = feed.view(SID);
+    fv.items = [...fv.items, user("next", "Thanks", 8), text("reply", "Noted.", 9)] as never;
+    await settle();
+    expect(container.querySelector(".cv-answer-section")).toBeNull();
+    expect(screen.getByText("Changed files.")).toBeInTheDocument();
+  });
+
   it("reads a short unstructured answer in full", async () => {
     setup([], [text("answer", "Updated the step numbers.\n\nThey now use 16px.\n\nThe font and color are unchanged.", 1)]);
     const { container } = render(Timeline, { sessionId: SID });
@@ -448,7 +464,7 @@ describe("Timeline turns", () => {
   });
 
   it("folds the remainder of a long unstructured response without dropping its text", async () => {
-    setup([], [text("answer", "The update is ready.\n\nOpening context.\n\n" + "More implementation detail. ".repeat(30) + "\n\nFinal supporting detail.", 1)]);
+    setup([], past(text("answer", "The update is ready.\n\nOpening context.\n\n" + "More implementation detail. ".repeat(30) + "\n\nFinal supporting detail.", 1)));
     const { container } = render(Timeline, { sessionId: SID });
     await settle();
     const detail = container.querySelector("details") as HTMLDetailsElement;
@@ -789,7 +805,7 @@ describe("Timeline turns", () => {
 
 describe("Timeline scrolling", () => {
   it("opening a response section keeps its heading in place and stops following the tail", async () => {
-    setup([human("h1", "ask", 1), system("end", "checkpoint", "Done", 4)], [text("a1", "Done.\n\n## Checks\n\nAll passed.", 3)]);
+    setup([human("h1", "ask", 1), system("end", "checkpoint", "Done", 4)], past(text("a1", "Done.\n\n## Checks\n\nAll passed.", 3)));
     const { container } = render(Timeline, { sessionId: SID });
     await settle();
     const scroller = log();
@@ -893,11 +909,35 @@ describe("Timeline digging", () => {
     const box = screen.getByRole("textbox", { name: /Find/ });
     await fireEvent.input(box, { target: { value: "journalctl" } });
     await settle();
-    expect(screen.getByText("1 of 1")).toBeInTheDocument();
+    expect(screen.getByText("1 match")).toBeInTheDocument();
     await fireEvent.keyDown(box, { key: "Enter" });
     await settle();
+    expect(screen.getByText("1 of 1")).toBeInTheDocument();
     expect(v.cursor).toBe("b1");
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it("the first Enter in find lands on the first match, and the buttons step and close", async () => {
+    const v = setup([human("h1", "due one", 1), human("h2", "due two", 2), human("h3", "due three", 3)]);
+    render(Timeline, { sessionId: SID });
+    await settle();
+    v.findFocus++;
+    await settle();
+    const box = screen.getByRole("textbox", { name: /Find/ });
+    await fireEvent.input(box, { target: { value: "due" } });
+    expect(screen.getByText("3 matches")).toBeInTheDocument();
+    await fireEvent.keyDown(box, { key: "Enter" });
+    await settle();
+    expect(screen.getByText("1 of 3")).toBeInTheDocument();
+    expect(v.cursor).toBe("h1");
+    await fireEvent.click(screen.getByRole("button", { name: "Next match" }));
+    await settle();
+    expect(v.cursor).toBe("h2");
+    await fireEvent.click(screen.getByRole("button", { name: "Previous match" }));
+    await settle();
+    expect(v.cursor).toBe("h1");
+    await fireEvent.click(screen.getByRole("button", { name: "Close find" }));
+    expect(screen.queryByRole("textbox", { name: /Find/ })).toBeNull();
   });
 
   it("an evidence link jumps to its block", async () => {

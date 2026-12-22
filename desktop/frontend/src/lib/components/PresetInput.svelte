@@ -22,6 +22,8 @@
 </script>
 
 <div class="grid min-w-0 gap-2">
+  <!-- With nothing to choose from, the list would only say "Custom". -->
+  {#if options.length}
   <Select aria-label={label} {disabled} value={showCustom ? "custom" : String(index)} onfocus={onFocus}
     onchange={(e) => {
       const selected = e.currentTarget.value;
@@ -33,12 +35,14 @@
     {/each}
     <option value="custom">Custom…</option>
   </Select>
+  {/if}
   {#if showCustom}
     {#if pathKind}
-    <PathInput label={`Custom ${label}`} kind={pathKind} {disabled} {placeholder} {value}
+    <PathInput label={options.length ? `Custom ${label}` : label} kind={pathKind} {disabled} {placeholder} {value}
       onChange={(next) => { custom = true; onChange(next); }} />
     {:else}
-    <input aria-label={`Custom ${label}`} {disabled} {placeholder} {value}
+    <!-- Focus may load the presets. Pinning Custom keeps this field mounted, and typed into, when they arrive. -->
+    <input onfocus={() => { if (!options.length) { custom = true; onFocus?.(); } }} aria-label={options.length ? `Custom ${label}` : label} {disabled} {placeholder} {value}
       class="w-full rounded border border-edge bg-canvas px-2 py-1.5 font-mono text-ink outline-none focus:border-accent placeholder:text-placeholder disabled:opacity-40"
       oninput={(e) => { custom = true; onChange(e.currentTarget.value); }} />
     {/if}

@@ -298,7 +298,7 @@ describe("geometry", () => {
   });
   it("fills a panel edge to edge below its tab strip", () => {
     const s = panelSlot({ x: 100, y: 50, w: 400, h: 300 });
-    expect(s).toEqual({ x: 100, y: 82, w: 400, h: 268 });
+    expect(s).toEqual({ x: 100, y: 86, w: 400, h: 264 });
     expect(panelSlot({ x: 0, y: 0, w: 2, h: 2 }).h).toBe(0);
   });
 });

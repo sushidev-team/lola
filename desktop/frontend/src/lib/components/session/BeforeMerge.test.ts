@@ -4,6 +4,7 @@ import { freshSession, store } from './talk.testkit';
 import { DaemonService } from '@bindings/desktop';
 import BeforeMerge from './BeforeMerge.svelte';
 import { confirm } from '$lib/confirm.svelte';
+import { talk } from '$lib/talk.svelte';
 
 const read = vi.mocked(DaemonService.PRReadiness);
 const address = vi.mocked(DaemonService.AddressPRFeedback);
@@ -87,7 +88,7 @@ it('uses app lanes and drops late responses from another PR', async () => {
   mount({stack:true,focusApp:'web',apps:[{name:'web',label:'Website',number:42},{name:'api',label:'API',number:9}]});
   expect(screen.getByRole('tab', {name:'Website #42', selected:true})).toBeInTheDocument();
   await fireEvent.click(screen.getByRole('tab',{name:'API #9'}));
-  await screen.findByText('Fix failing CI checks.');
+  await screen.findByText('Finding second');
   release(facts());
   await waitFor(()=>expect(read).toHaveBeenCalledTimes(2));
   expect(screen.getByText('Finding second')).toBeInTheDocument();
@@ -140,12 +141,12 @@ it('groups feedback with independent reviewer disclosures and no repeated author
   expect(await within(group).findByText('Finding a')).toBeInTheDocument();
 });
 
-it('keeps an icon action for blockers, and disables only stale or unsupported requests', async () => {
+it('names the blocked merge and its reason, and disables only stale or unsupported requests', async () => {
   read.mockResolvedValue(facts({mergeBlocked:'Resolve the open review threads before merging.'}));
   mount();
-  const button = await screen.findByRole('button',{name:'Merge pull request'});
+  const button = await screen.findByRole('button',{name:'Squash and merge…'});
   expect(button).toBeEnabled();
-  expect(button.textContent?.trim()).toBe('');
+  expect(screen.getByText('Resolve the open review threads before merging.')).toBeInTheDocument();
   await fireEvent.click(button);
   expect(confirm.request?.body).toBe('Resolve the open review threads before merging.');
   expect(merge).not.toHaveBeenCalled();
@@ -187,7 +188,7 @@ it('prevents duplicate requests and waits for GitHub to report merged', async ()
 it('invalidates a confirmation when its head changes', async () => {
   read.mockResolvedValue(facts({mergeBlocked:'CI is running.'}));
   mount();
-  await fireEvent.click(await screen.findByRole('button',{name:'Merge pull request'}));
+  await fireEvent.click(await screen.findByRole('button',{name:'Squash and merge…'}));
   read.mockResolvedValue(facts({head:'changed'}));
   await fireEvent.click(screen.getByRole('button',{name:'Refresh PR status'}));
   await waitFor(()=>expect(screen.getByRole('button',{name:'Squash and merge'})).toBeEnabled());
@@ -198,12 +199,12 @@ it('invalidates a confirmation when its head changes', async () => {
 it('pins stack lane actions and drops confirmations after switching lanes', async () => {
   read.mockImplementation((_id, number)=>Promise.resolve(facts({number,mergeMethod:'rebase',mergeBlocked:'CI is running.'})) as never);
   mount({stack:true,focusApp:'web',apps:[{name:'web',label:'Website',number:42},{name:'api',label:'API',number:9}]});
-  await fireEvent.click(await screen.findByRole('button',{name:'Merge pull request'}));
+  await fireEvent.click(await screen.findByRole('button',{name:'Rebase and merge…'}));
   await fireEvent.click(screen.getByRole('tab',{name:'API #9'}));
-  await waitFor(()=>expect(screen.getByRole('button',{name:'Merge pull request'})).toBeEnabled());
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Rebase and merge…'})).toBeEnabled());
   confirm.accept();
   expect(merge).not.toHaveBeenCalled();
-  await fireEvent.click(screen.getByRole('button',{name:'Merge pull request'}));
+  await fireEvent.click(screen.getByRole('button',{name:'Rebase and merge…'}));
   confirm.accept();
   await waitFor(()=>expect(merge).toHaveBeenCalledExactlyOnceWith(`${store.sessions[0].id}~api`,9,'acme/app','abc','rebase',true));
 });
@@ -262,8 +263,7 @@ it('supports keyboard selection and uses the selected method in unready confirma
   await fireEvent.keyDown(picker,{key:'End'});
   await fireEvent.keyDown(picker,{key:'Enter'});
   expect(picker).toHaveValue('rebase');
-  const button = screen.getByRole('button',{name:'Merge pull request'});
-  expect(button.textContent?.trim()).toBe('');
+  const button = screen.getByRole('button',{name:'Rebase and merge…'});
   await fireEvent.click(button);
   expect(confirm.request?.confirmLabel).toBe('Rebase and merge');
   expect(merge).not.toHaveBeenCalled();
@@ -386,4 +386,107 @@ it('keeps the desktop strings by default', async () => {
   mount();
   expect(await screen.findByText('No review')).toBeInTheDocument();
   expect(screen.getByRole('heading',{name:'PR status'})).toBeInTheDocument();
+});
+
+it('offers nothing to act on while the daemon is down, and says why', async () => {
+  read.mockResolvedValue(facts({ threads: [thread('a')] }));
+  mount();
+  const ask = await screen.findByRole('button', { name: 'Ask agent to address' });
+  expect(ask).toBeEnabled();
+  store.alive = false;
+  await waitFor(() => expect(ask).toBeDisabled());
+  expect(ask).toHaveAttribute('title', expect.stringMatching(/daemon is down/));
+  const squash = screen.getByRole('button', { name: 'Squash and merge' });
+  await fireEvent.click(squash);
+  expect(merge).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Refresh PR status' })).toBeDisabled();
+  store.alive = true;
+});
+
+it('shows a merged delivery as merged even while GitHub still answers open', async () => {
+  mount({ delivery: 'merged' });
+  expect(await screen.findByText('Merged')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Squash and merge' })).toBeNull();
+});
+
+let commit = 0; // A request is remembered per commit, so each test asks about its own.
+const failed = { checks: 'fail', mergeState: 'BLOCKED', mergeBlocked: 'Wait for CI checks to pass before merging.', checkList: [{ name: 'test', bucket: 'fail', state: 'FAILURE' }, { name: 'lint', bucket: 'pass', state: 'SUCCESS' }] };
+const say = () => vi.spyOn(talk, 'say');
+
+it('asks the agent to fix failing CI by name, and offers it once per commit', async () => {
+  const send = say().mockResolvedValue({ item: 'i1', delivered: false, why: 'Queued until the turn ends.' });
+  read.mockResolvedValue(facts(failed));
+  mount({ agentState: 'idle' });
+  const ask = await screen.findByRole('button', { name: 'Ask agent to fix CI' });
+  expect(screen.queryByText('Fix failing CI checks.')).toBeNull();
+  await fireEvent.click(ask);
+  expect(send).toHaveBeenCalledExactlyOnceWith({ session: store.sessions[0].id, text: 'The CI check "test" is failing on the pull request. Find the cause of the failure, fix it, and push.' });
+  expect(await screen.findByText('Queued until the turn ends.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Requested' })).toBeDisabled();
+  read.mockResolvedValue(facts({ ...failed, head: 'next' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Refresh PR status' }));
+  expect(await screen.findByRole('button', { name: 'Ask agent to fix CI' })).toBeEnabled();
+});
+
+it('remembers a sent CI request after the panel is mounted again', async () => {
+  const send = say().mockResolvedValue({ item: 'i1', delivered: true });
+  read.mockResolvedValue(facts({ ...failed, head: 'remount' }));
+  mount({ agentState: 'idle' });
+  await fireEvent.click(await screen.findByRole('button', { name: 'Ask agent to fix CI' }));
+  await screen.findByRole('button', { name: 'Requested' });
+  cleanup();
+  render(BeforeMerge, { session: store.sessions[0] });
+  expect(await screen.findByRole('button', { name: 'Requested' })).toBeDisabled();
+  expect(send).toHaveBeenCalledOnce();
+});
+
+it('names the checkout when a stack asks about one app', async () => {
+  const send = say().mockResolvedValue({ item: 'i1', delivered: true });
+  read.mockResolvedValue(facts({ ...failed, head: `head-${++commit}` }));
+  mount({ agentState: 'idle', stack: true, focusApp: 'web', apps: [{ name: 'web', label: 'Website', number: 42 }] });
+  await fireEvent.click(await screen.findByRole('button', { name: 'Ask agent to fix CI' }));
+  expect(send.mock.calls[0][0].text).toMatch(/^In the "Website" checkout, pull request #42\. The CI check "test"/);
+});
+
+it('keeps the CI request available after a refusal, and shows why', async () => {
+  say().mockRejectedValue(new Error('not now'));
+  read.mockResolvedValue(facts({ ...failed, head: `head-${++commit}` }));
+  mount({ agentState: 'idle' });
+  await fireEvent.click(await screen.findByRole('button', { name: 'Ask agent to fix CI' }));
+  expect(await screen.findByText(/not now/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Ask agent to fix CI' })).toBeEnabled();
+});
+
+it.each([
+  [{ agentState: 'working', reacting: 'ci retry 1/2' }, 'Lola asked Claude to fix the failing checks. Attempt 1 of 2.', false],
+  [{ agentState: 'idle', reacting: 'escalated' }, 'Lola stopped retrying. The checks still fail.', true],
+  [{ agentState: 'exited' }, 'Claude exited. Revive it to fix the failing checks.', false],
+])('says what the daemon did about failing CI: %o', async (over, line, offers) => {
+  read.mockResolvedValue(facts({ ...failed, head: `head-${++commit}` }));
+  mount({ agent: 'claude', ...over });
+  expect(await screen.findByText(line)).toBeInTheDocument();
+  expect(!!screen.queryByRole('button', { name: 'Ask agent to fix CI' })).toBe(offers);
+});
+
+it('claims no request before the daemon made one, and leaves goal sessions to their controller', async () => {
+  read.mockResolvedValue(facts({ ...failed, head: `head-${++commit}` }));
+  mount({ agentState: 'working', reacting: 'ci retry 0/2' });
+  expect(await screen.findByRole('button', { name: 'Ask agent to fix CI' })).toBeEnabled();
+  expect(screen.queryByText(/Lola asked/)).toBeNull();
+  cleanup();
+  mount({ agentState: 'idle', goalId: 'g1' });
+  await screen.findByText('Failed');
+  expect(screen.queryByRole('button', { name: 'Ask agent to fix CI' })).toBeNull();
+});
+
+it('lets the open feedback lead, without taking the merge away', async () => {
+  read.mockResolvedValue(facts({ threads: [thread('a')] }));
+  mount();
+  expect(await screen.findByRole('button', { name: 'Ask agent to address' })).toHaveClass('bg-accent-fill');
+  const squash = screen.getByRole('button', { name: 'Squash and merge' });
+  expect(squash).toBeEnabled();
+  expect(squash).not.toHaveClass('bg-accent-fill');
+  read.mockResolvedValue(facts());
+  await fireEvent.click(screen.getByRole('button', { name: 'Refresh PR status' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Squash and merge' })).toHaveClass('bg-accent-fill'));
 });

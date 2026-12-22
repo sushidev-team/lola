@@ -22,8 +22,12 @@
   export type ButtonSize = "xs" | "sm" | "md";
 
   const BASE =
-    "inline-flex shrink-0 items-center gap-1.5 rounded-md whitespace-nowrap cursor-pointer transition-colors " +
-    "disabled:cursor-not-allowed disabled:opacity-40";
+    "inline-flex shrink-0 items-center gap-1.5 rounded-md whitespace-nowrap cursor-pointer transition duration-100 ease-out " +
+    "disabled:cursor-not-allowed disabled:opacity-50";
+
+  // The press. Not on `bare` and `block`: those are rows, and a shrinking row pulls away from its
+  // neighbours (the commit graph's lanes break).
+  const PRESS = "enabled:active:scale-[0.97] motion-reduce:enabled:active:scale-100";
 
   // Heights are the sidebar's density ladder: 24 / 28 / 32px against 12–13px type.
   // Nothing here sets a font size except `xs`, which steps down to the metadata
@@ -132,6 +136,7 @@
   const cls = $derived(
     [
       BASE,
+      variant === "bare" || block ? "" : PRESS,
       icon ? ICON_SIZES[size] : SIZES[size],
       selected ? SELECTED : VARIANTS[variant],
       block ? "w-full justify-start" : icon ? "" : "justify-center",

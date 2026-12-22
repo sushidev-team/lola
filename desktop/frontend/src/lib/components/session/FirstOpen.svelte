@@ -4,7 +4,8 @@
   // zone, where the eye already is, and not up against the strip's rule.
   //
   // A session that opens on its terminal keeps this waiting behind it, so `covered` holds the
-  // claim until the line can actually be read.
+  // claim until the line can actually be read. `quiet` is false while a card waits, the agent works
+  // or it has gone: the first two are no moment for a hint, and the last would make it untrue.
   import { untrack } from "svelte";
   import { terms, AGENT } from "$lib/terms.svelte";
   import { ssh } from "$lib/ssh.svelte";
@@ -12,11 +13,11 @@
   import { touchSurface } from "$lib/touchsurface";
   import Button from "../Button.svelte";
 
-  let { sessionId, covered = false }: { sessionId: string; covered?: boolean } = $props();
+  let { sessionId, covered = false, quiet = true, carded = false }: { sessionId: string; covered?: boolean; quiet?: boolean; carded?: boolean } = $props();
 
   let shown = $state(false);
   $effect(() => {
-    if (covered) return;
+    if (covered || !quiet || carded) return;
     const sid = sessionId;
     untrack(() => {
       if (terms.claimIntro(sid)) shown = true;
@@ -36,7 +37,7 @@
   }
 </script>
 
-{#if shown && !touchSurface()}
+{#if shown && !carded && !touchSurface()}
   <p class="flex h-6 min-w-0 items-center gap-3 text-sm text-faint" data-first-open>
     <span class="min-w-0 truncate">Your agent still runs in its terminal, unchanged.</span>
     <Button size="xs" class="h-5! shrink-0" onclick={terminal}>Terminal <span class="text-faint" data-chord>⌘\</span></Button>

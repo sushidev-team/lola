@@ -17,12 +17,12 @@
   {#if details}<pre class="selectable" aria-label="Git error details">{error}</pre>{/if}
 </div>
 <style>
-  .git-error { padding:7px 12px; color:var(--color-bad); background:color-mix(in srgb,var(--color-bad) 7%,var(--color-panel)); border-bottom:1px solid color-mix(in srgb,var(--color-bad) 25%,var(--color-edge)); }
-  .git-error.warning { color:var(--color-warn); background:color-mix(in srgb,var(--color-warn) 7%,var(--color-panel)); border-color:color-mix(in srgb,var(--color-warn) 25%,var(--color-edge)); }
-  .error-summary { display:flex; gap:8px; align-items:center; }
-  .error-summary > :global(svg) { flex-shrink:0; }
+  .git-error { padding:7px 12px; background:var(--color-panel); border-bottom:1px solid var(--color-edge); }
+    .error-summary { display:flex; gap:8px; align-items:center; }
+  .error-summary > :global(svg) { flex-shrink:0; color:var(--color-bad); }
+  .warning .error-summary > :global(svg) { color:var(--color-warn); }
   .error-copy { display:flex; flex:1; min-width:0; align-items:baseline; gap:8px; font-size:13px; }
-  .error-copy strong { flex-shrink:0; font-weight:600; }
+  .error-copy strong { flex-shrink:0; font-weight:600; color:var(--color-ink); }
   .error-copy > span { color:var(--color-ink-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   pre { margin-top:8px; max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; color:var(--color-ink-2); }
 </style>

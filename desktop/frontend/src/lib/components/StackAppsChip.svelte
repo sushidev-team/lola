@@ -27,9 +27,9 @@
               {#if st === "pr"}
                 <PrBadge session={appPr(a)} delivery={a.delivery ?? ""} />
               {:else if st === "changes"}
-                <span class="text-warn">changes, no PR yet</span>
+                <span class="text-ink-2">Changes, no PR yet</span>
               {:else}
-                <span class="text-faint">untouched</span>
+                <span class="text-faint">Untouched</span>
               {/if}
             </span>
           </li>

@@ -578,13 +578,15 @@ it('returns from a shared live page to the screenshot that opened it in the chos
   expect(screen.getByRole('button', {name:'Before'})).toHaveAttribute('aria-pressed','true');
 });
 
-it('dismisses an instruction on hover per review item and keeps an explicitly reopened note readable', async () => {
+it('hides an instruction per review item and keeps it readable under the pointer', async () => {
   render(ReviewCanvas, {pkg, onComment:() => true});
   const note = screen.getByRole('complementary', {name:'Review instruction'});
   const toggle = screen.getByRole('button', {name:'Review instruction'});
   expect(note).toHaveTextContent('A clearer form');
   const moveMouse = (element: HTMLElement) => fireEvent(element, Object.assign(new Event('pointermove', {bubbles:true}), {pointerType:'mouse'}));
   await moveMouse(note);
+  expect(note).toBeVisible();
+  await fireEvent.click(toggle);
   expect(toggle).toHaveAttribute('aria-expanded','false');
   await fireEvent.click(screen.getByRole('button', {name:'Next'}));
   expect(screen.queryByRole('button', {name:'Review instruction'})).toBeNull();

@@ -20,10 +20,11 @@
   import { confirm } from '$lib/confirm.svelte';
   import { nav } from '$lib/nav.svelte';
   import { store } from '$lib/store.svelte';
+  import { daemonDown, DAEMON_DOWN } from '$lib/daemondown';
   import {branchRemote, pairedBranch, branchPRs, type BranchPR} from '$lib/gitrefdisplay';
   import { openSession } from '$lib/projectActions';
   import { disclosureMotion, disclosureSlide } from '$lib/disclosureMotion';
-  import { gitColumns, readGitColumns, saveGitColumns, defaultGitColumns, type GitColumnID } from '$lib/gitcolumns';
+  import { gitColumns, readGitColumns, saveGitColumns, defaultGitColumns, fitGitColumns, type GitColumnID } from '$lib/gitcolumns';
   import GitProviderIcon from './GitProviderIcon.svelte';
   import Icon from './Icon.svelte';
   import ProjectGitConflict from './ProjectGitConflict.svelte';
@@ -32,6 +33,7 @@
   import { projectGitState, type ProjectGitState } from '$lib/projectgit.svelte';
   import { changeCounts, folderFirstFiles, unstagedFiles, workingGraphConnection, worktreeChanges, type GitWorktree, commitGraph, defaultBranchTip, graphColor, graphPath, branchesByCommit, branchTree, type BranchNode, GRAPH_LANE_WIDTH, GRAPH_NODE_X, selectCommits, type GitArea, type GitDiffFile, type GitFile, type GitRef, type GitRemote } from '$lib/projectgit';
   import { agoPhrase, exactTime } from '$lib/time';
+  import { middleParts } from '$lib/middletruncate';
 
   let { project, heading, actions, windowInset = false, active = true }: { project: string; heading?: Snippet; actions?: Snippet; windowInset?: boolean; active?: boolean } = $props();
   const rowHeight = 34;
@@ -50,11 +52,15 @@
     if (event.key === 'Escape') { event.stopPropagation(); columnMenu = false; columnOptions?.querySelector<HTMLButtonElement>('[aria-haspopup]')?.focus(); }
   }
   let columnPrefs = $state(readGitColumns());
-  const shownColumns = $derived(gitColumns.filter(c => !columnPrefs.hidden.includes(c.id)));
-  const columnTemplate = $derived(shownColumns.map(c => c.id === 'subject' && columnPrefs.widths.subject === undefined ? `minmax(${columnWidth(c.id)}px,1fr)` : `${columnWidth(c.id)}px`).join(' '));
+  let historyWidth = $state(0);
+  const fitted = $derived(fitGitColumns(gitColumns.filter(c => !columnPrefs.hidden.includes(c.id)).map(c => ({ id: c.id, width: wantedWidth(c.id) })), historyWidth));
+  const shownColumns = $derived(gitColumns.filter(c => fitted.widths.has(c.id)));
+  const shows = (id: GitColumnID) => fitted.widths.has(id);
+  const columnTemplate = $derived(shownColumns.map(c => c.id === 'subject' && (columnPrefs.widths.subject === undefined || fitted.dropped.length) ? `minmax(${columnWidth(c.id)}px,1fr)` : `${columnWidth(c.id)}px`).join(' '));
   const detailsOffset = $derived(8 + shownColumns.slice(0, shownColumns.findIndex(column => column.id === 'subject')).reduce((sum, column) => sum + columnWidth(column.id) + 10, 0));
-  const tableWidth = $derived(shownColumns.reduce((sum, c) => sum + columnWidth(c.id) + 10, 10));
-  function columnWidth(id: GitColumnID) {
+  const tableWidth = $derived(fitted.total);
+  function columnWidth(id: GitColumnID) { return fitted.widths.get(id) ?? wantedWidth(id); }
+  function wantedWidth(id: GitColumnID) {
     const column = gitColumns.find(c => c.id === id)!;
     return id === 'graph' ? Math.max(columnPrefs.widths[id] ?? 0, search ? 40 : graphWidth) : columnPrefs.widths[id] ?? column.width;
   }
@@ -306,6 +312,8 @@
   const peek = $derived(peekPath ? projectGitState(project, peekPath) : null);
   const peekTree = $derived(peekPath ? data?.worktrees.find(tree => tree.path === peekPath) : undefined);
   const view = $derived(peek ?? git);
+  const currentRef = $derived(data?.refs.find(branch => branch.current && !branch.remote));
+  const canPush = $derived(!!currentRef?.ahead || (!!data?.branch && !data.upstream && !!data.remotes?.length));
   const initialLoading = $derived(!data && !git.error);
   const workingCounts = $derived(changeCounts(data?.files ?? []));
   const worktrees = $derived(git.worktrees);
@@ -488,8 +496,16 @@
     path = ''; activeFile = '';
   }
   function working() { selected = []; area = ''; diffOpen = false; path = ''; activeFile = ''; }
+  let freshCommit = $state('');
+  let freshTimer: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => clearTimeout(freshTimer));
   function committed() {
     working();
+    if (!peek) {
+      clearTimeout(freshTimer);
+      freshCommit = data?.head ?? '';
+      freshTimer = setTimeout(() => freshCommit = '', 1_600);
+    }
     // The inspector refreshes its own checkout; the graph belongs to the active one.
     if (peek) void git.load(ref, limit);
   }
@@ -641,12 +657,14 @@
   }
 </script>
 
+{#snippet branchName(name: string)}{@const parts = middleParts(name)}<span class="ref-name" title={name}>{#if parts.tail}<span class="ref-head">{parts.head}</span><span class="ref-tail">{parts.tail}</span>{:else}{name}{/if}</span>{/snippet}
+
 {#snippet refBadge(branch: GitRef, pair?: GitRef, compact = false)}
   {@const remote = remoteFor(pair ?? branch)}
   {@const prs = compact ? prsFor(branch.remote ? branch : pair ?? branch) : []}
   {@const implicitOrigin = compact && remote?.name === 'origin' && data?.remotes?.length === 1}
   <span class="ref-label" class:compact class:active={branch.current} class:branch-drop-target={dropTarget === branch.fullName} data-branch-ref={branch.fullName} draggable={false}>
-    <span class="ref-main"><Icon name={branch.current ? 'monitor' : branch.remote ? 'cloud' : hasCheckout(branch) ? 'folder' : 'git-branch'} size={13}/><span class="ref-name">{badgeName(branch)}</span></span>
+    <span class="ref-main"><Icon name={branch.current ? 'monitor' : branch.remote ? 'cloud' : hasCheckout(branch) ? 'folder' : 'git-branch'} size={13}/>{@render branchName(badgeName(branch))}</span>
     {#if pair || (branch.remote && !implicitOrigin)}
       <span class="ref-scope" class:branch-drop-target={!!pair && dropTarget === pair.fullName} data-branch-ref={pair?.fullName ?? branch.fullName}>
         {#if pair}<Icon name="cloud" size={11}/>{/if}{#if !implicitOrigin}<span>{remote?.name ?? (pair ?? branch).name.split('/')[0]}</span>{/if}{#if pair}<Icon name="check" size={11}/>{/if}
@@ -655,7 +673,7 @@
       <span class="ref-scope">{#if branch.ahead}↑{branch.ahead}{/if}{#if branch.behind} ↓{branch.behind}{/if}</span>
     {:else if !branch.remote && !branch.upstream && !compact}<span class="ref-scope">local</span>{/if}
     {#each prs as pr, i (pr.url)}
-      <Button variant="bare" size="xs" class={`ref-pr pr-link ${pr.draft ? 'draft' : ''} ${i ? 'additional-pr' : ''}`} title={prTitle(pr)} aria-label={`Open pull request #${pr.number}`} onclick={(event) => { event.stopPropagation(); if (!clickAfterDrag(event)) void store.openURL(pr.url); }}>#{pr.number}</Button>
+      <Button variant="bare" size="xs" class={`ref-pr pr-link ${pr.draft ? 'draft' : ''} ${i ? 'additional-pr' : ''}`} disabled={daemonDown()} title={daemonDown() ? DAEMON_DOWN : prTitle(pr)} aria-label={`Open pull request #${pr.number}`} onclick={(event) => { event.stopPropagation(); if (!clickAfterDrag(event)) void store.openURL(pr.url); }}>#{pr.number}</Button>
     {/each}
     {#if prs.length > 1}<span class="ref-pr pr-count">+{prs.length-1}</span>{/if}
   </span>
@@ -676,7 +694,7 @@
       <Button block selected={focusedBranch === branch.fullName || ref === branch.fullName} loading={pending} class={`rail-row branch-leaf ${branch.current ? "current-branch" : ""} ${dropTarget === branch.fullName ? "branch-drop-target" : ""}`} style={`--branch-color:${refColor(branch)};padding-left:${19 + Math.min(depth, 8) * 13}px`} aria-current={branch.current ? "true" : undefined} aria-label={branch.name} title={`Go to latest commit of ${branch.name}`} onclick={(event) => { if (!clickAfterDrag(event)) void goToBranch(branch); }} ondblclick={(event) => { if (!clickAfterDrag(event)) gitActions.checkout(branch); }} oncontextmenu={(event) => gitActions.openBranch(branch, event)} data-branch-ref={branch.fullName} draggable={false} onpointerdown={(event) => startBranchDrag(event, branch)} ondragstart={(event) => event.preventDefault()}>{#if !pending}<span class="branch-glyph" style:color={refColor(branch)}><Icon name="git-branch" size={14} /></span>{/if}<span class="truncate">{node.name}</span>{#if branch.current}<span title="Active checkout"><Icon name="monitor" size={13} /></span>{/if}
         {#if !branch.remote && branch.upstream && (branch.ahead || branch.behind)}<span class="branch-divergence" title={`${branch.ahead ?? 0} ahead, ${branch.behind ?? 0} behind ${branch.upstream}`} aria-label={`${branch.ahead ?? 0} commits ahead, ${branch.behind ?? 0} commits behind upstream`}>{#if branch.ahead}<span>↑{branch.ahead}</span>{/if}{#if branch.behind}<span>↓{branch.behind}</span>{/if}</span>{/if}
       </Button>
-      {#if prsFor(branch).length}<span class="rail-prs">{#each prsFor(branch) as pr (pr.url)}<Button size="xs" class={`rail-pr ${pr.draft ? 'draft' : ''}`} aria-label={`Open PR #${pr.number} for ${branch.name}`} title={prTitle(pr)} onclick={() => void store.openURL(pr.url)}><Icon name="git-pull-request" size={12}/><span>#{pr.number}</span></Button>{/each}</span>{/if}
+      {#if prsFor(branch).length}<span class="rail-prs">{#each prsFor(branch) as pr (pr.url)}<Button size="xs" class={`rail-pr ${pr.draft ? 'draft' : ''}`} aria-label={`Open PR #${pr.number} for ${branch.name}`} disabled={daemonDown()} title={daemonDown() ? DAEMON_DOWN : prTitle(pr)} onclick={() => void store.openURL(pr.url)}><Icon name="git-pull-request" size={12}/><span>#{pr.number}</span></Button>{/each}</span>{/if}
       <Button icon size="xs" class="rail-more" aria-label={`Actions for branch ${branch.name}`} title="Branch actions" aria-haspopup="menu" onclick={(event) => gitActions.openBranch(branch,event)}><Icon name="ellipsis-vertical" size={14}/></Button>
       </div>
     {/if}
@@ -695,8 +713,8 @@
     <div class="toolbar-actions no-drag" role="group" aria-label="Repository actions">
       <Button icon size="xs" class="rail-toggle" selected={showRail} aria-label="Toggle repository navigation" title="Branches and worktrees" onclick={() => showRail = !showRail}><Icon name="list-filter" size={16} /></Button>
       <div class="toolbar-group">
-        <Button size="sm" class="pull-action" aria-label="Pull" disabled={!data?.upstream || !!git.busy || !!data?.operation} loading={git.busy === 'pull'} onclick={() => gitActions.pull()} title="Pull and merge remote changes"><span class="sync-arrow-window button-icon" aria-hidden="true"><Icon name="arrow-down" size={15} class="sync-arrow" /></span><span class="git-action-label">Pull</span></Button>
-        <Button size="sm" variant="primary" class="push-action" aria-label="Push" disabled={!data?.head || !data?.branch || !!git.busy || !!data?.operation} loading={git.busy === 'push' || git.busy === 'publish'} onclick={() => gitActions.push()} title="Push current branch"><span class="sync-arrow-window button-icon" aria-hidden="true"><Icon name="arrow-up" size={16} class="sync-arrow" /></span><span class="git-action-label">Push</span></Button>
+        <Button size="sm" class="pull-action" aria-label="Pull" disabled={!data?.upstream || !!git.busy || !!data?.operation} loading={git.busy === 'pull'} onclick={() => gitActions.pull()} title={currentRef?.behind ? `Pull ${currentRef.behind} ${currentRef.behind === 1 ? 'commit' : 'commits'} from ${data?.upstream}` : 'Pull and merge remote changes'}><span class="sync-arrow-window button-icon" aria-hidden="true"><Icon name="arrow-down" size={15} class="sync-arrow" /></span><span class="git-action-label">Pull</span>{#if currentRef?.behind}<span class="sync-count">{currentRef.behind}</span>{/if}</Button>
+        <Button size="sm" variant={canPush ? 'primary' : 'ghost'} class="push-action" aria-label="Push" disabled={!data?.head || !data?.branch || !!git.busy || !!data?.operation} loading={git.busy === 'push' || git.busy === 'publish'} onclick={() => gitActions.push()} title={currentRef?.ahead ? `Push ${currentRef.ahead} ${currentRef.ahead === 1 ? 'commit' : 'commits'}` : 'Push current branch'}><span class="sync-arrow-window button-icon" aria-hidden="true"><Icon name="arrow-up" size={16} class="sync-arrow" /></span><span class="git-action-label">Push</span>{#if currentRef?.ahead}<span class="sync-count">{currentRef.ahead}</span>{/if}</Button>
       </div>
       <span class="toolbar-divider"></span>
       <div class="toolbar-group">
@@ -778,15 +796,14 @@
     </nav>
 
     <main class="history-stage" class:with-diff={!!area && diffOpen}>
-      <section class="history" aria-label="Commit history">
-        <div class="column-options history-settings" bind:this={columnOptions}><Button size="xs" icon aria-label="Configure history columns" aria-expanded={columnMenu} aria-haspopup="menu" onclick={() => void toggleColumnMenu()}><Icon name="settings" size={14} /></Button>{#if columnMenu}<div class="column-menu" onkeydown={menuKey} role="menu" tabindex="-1" aria-label="History columns">{#each gitColumns as column}<MenuItem role="menuitemcheckbox" aria-checked={!columnPrefs.hidden.includes(column.id)} disabled={column.id === 'subject'} onclick={() => toggleColumn(column.id)} icon={!columnPrefs.hidden.includes(column.id) ? '✓' : ''}>{column.label}</MenuItem>{/each}<MenuItem onclick={() => { columnPrefs = defaultGitColumns(); saveGitColumns(columnPrefs); }}>Reset columns</MenuItem></div>{/if}</div>
+      <section class="history" aria-label="Commit history" bind:clientWidth={historyWidth}>
         {#if searchOpen}
           <div class="history-find" transition:disclosureSlide><label class="history-search"><Icon name="search" size={14} /><input bind:this={searchInput} aria-label="Search loaded commits" placeholder="Message, author, branch or SHA…" bind:value={query} onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeSearch(); } }} /></label><span>{visible.length} matches{data?.hasMore ? ' in loaded history' : ''}</span><Button size="xs" icon aria-label="Close commit search" onclick={closeSearch}><Icon name="x" size={14} /></Button></div>
         {/if}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <div class="history-list" bind:this={historyList} style={`--columns:${columnTemplate};--table-width:${tableWidth}px;--details-offset:${detailsOffset}px;--ref-width:${columnWidth('refs')}px`} onkeydown={historyKey} role="group" aria-label="Commits; Command or Control click to compare two" aria-busy={git.loading}>
           <div class="history-columns">
-            {#each shownColumns as column}<div class="column-heading"><span>{column.label}</span><Button variant="bare" role="separator" tabindex={0} aria-label={`Resize ${column.label} column`} aria-orientation="vertical" aria-valuenow={columnWidth(column.id)} aria-valuemin={column.min} aria-valuemax={Math.max(column.max, columnWidth(column.id))} class="column-resize" onpointerdown={(event) => resizeColumn(event, column.id)} onkeydown={(event) => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); event.stopPropagation(); setColumnWidth(column.id, ((event.currentTarget as HTMLElement).parentElement?.getBoundingClientRect().width || columnWidth(column.id)) + (event.key === 'ArrowRight' ? 10 : -10)); } }}><span class="sr-only">Resize {column.label}</span></Button></div>{/each}
+            {#each shownColumns as column}<div class="column-heading" class:end={column.id === 'age'}><span>{column.label}</span><Button variant="bare" role="separator" tabindex={0} aria-label={`Resize ${column.label} column`} aria-orientation="vertical" aria-valuenow={columnWidth(column.id)} aria-valuemin={column.min} aria-valuemax={Math.max(column.max, columnWidth(column.id))} class="column-resize" onpointerdown={(event) => resizeColumn(event, column.id)} onkeydown={(event) => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); event.stopPropagation(); setColumnWidth(column.id, ((event.currentTarget as HTMLElement).parentElement?.getBoundingClientRect().width || columnWidth(column.id)) + (event.key === 'ArrowRight' ? 10 : -10)); } }}><span class="sr-only">Resize {column.label}</span></Button></div>{/each}
           </div>
           {#if data && ((data.files.length && !search) || data.operation || workingCounts.conflicts)}
             <div class="working-section" class:needs-attention={!!data.operation || !!workingCounts.conflicts}>
@@ -800,7 +817,7 @@
             </Button>
             {#if data.operation || workingCounts.conflicts}
               <div class="working-recovery">
-                {#if workingCounts.conflicts}<Button size="xs" variant="secondary" class="ai-resolve" disabled={!!git.busy} loading={git.busy === 'ai-resolve'} onclick={async () => { const state = git; const id = await state.resolveConflicts(ref, limit, file => {
+                {#if workingCounts.conflicts}<Button size="xs" variant="secondary" class="ai-resolve" disabled={!!git.busy || daemonDown()} title={daemonDown() ? DAEMON_DOWN : undefined} loading={git.busy === 'ai-resolve'} onclick={async () => { const state = git; const id = await state.resolveConflicts(ref, limit, file => {
                   if (state !== git) return;
                   const snapshot = state.snapshot!;
                   pendingResolution = {paths:snapshot.files.filter(f => f.conflict && f.path !== file.path).map(f => f.path),head:snapshot.head,operation:snapshot.operation};
@@ -867,9 +884,9 @@
                 onpointerdown={(event) => { if (!isGraphPR(event)) startBranchDrag(event, eventBranch(event)); }}
                 ondragstart={(event) => event.preventDefault()}
                 onclick={(e) => { if (!clickAfterDrag(e)) chooseCommit(commit.sha, e); }}>
-                <Button block variant="bare" class={`commit-row ${selected.includes(commit.sha) ? 'commit-selected' : ''} ${tracedLane === row.color ? 'lane-traced' : ''}`} data-commit={commit.sha} data-lane={row.color} aria-pressed={selected.includes(commit.sha)} aria-label={`${commit.subject}, ${commit.sha.slice(0, 8)}, ${commit.author}${tips.length ? ", " + tips.map(branchDescription).join(", ") : ""}${checkouts.length ? ", " + checkouts.map(tree => tree.path === data?.path ? "active checkout" : "worktree " + tree.branch).join(", ") : ""}`} onfocus={() => focusedLane = row.color} onblur={() => focusedLane = null} {...gitCommitTooltip(commit, memberships, checkouts.map(tree => `${tree.path === data?.path ? "Active checkout" : "Worktree"}: ${tree.path}`), tips)}>
-                  {#if !columnPrefs.hidden.includes('refs')}<span aria-hidden="true"></span>{/if}
-                  {#if !columnPrefs.hidden.includes('graph')}<span class="graph-cell">
+                <Button block variant="bare" class={`commit-row ${selected.includes(commit.sha) ? 'commit-selected' : ''} ${tracedLane === row.color ? 'lane-traced' : ''} ${freshCommit === commit.sha ? 'commit-fresh' : ''}`} data-commit={commit.sha} data-lane={row.color} aria-pressed={selected.includes(commit.sha)} aria-label={`${commit.subject}, ${commit.sha.slice(0, 8)}, ${commit.author}${tips.length ? ", " + tips.map(branchDescription).join(", ") : ""}${checkouts.length ? ", " + checkouts.map(tree => tree.path === data?.path ? "active checkout" : "worktree " + tree.branch).join(", ") : ""}`} onfocus={() => focusedLane = row.color} onblur={() => focusedLane = null} {...gitCommitTooltip(commit, memberships, checkouts.map(tree => `${tree.path === data?.path ? "Active checkout" : "Worktree"}: ${tree.path}`), tips)}>
+                  {#if shows('refs')}<span aria-hidden="true"></span>{/if}
+                  {#if shows('graph')}<span class="graph-cell">
                     <svg class="commit-graph" width={search ? 40 : graphWidth} height={rowHeight} aria-hidden="true">
                       {#if !search}{#each row.edges as edge}<path class="ancestry-edge" stroke-linecap="round" stroke-linejoin="round" d={graphPath(edge, rowHeight)} stroke={graphColor(edge.color)} stroke-width={tracedLane === edge.color ? 2.5 : 1.7} fill="none" />{/each}{/if}
                       {#if workingConnection && commitIndex <= workingConnection.index}<path class="working-edge" d={graphPath({from:workingConnection.lane,to:commitIndex === workingConnection.index ? row.lane : workingConnection.lane,start:'top',end:commitIndex === workingConnection.index ? 'node' : 'bottom',color:0},rowHeight)} stroke="var(--color-accent-ink)" stroke-width="1.7" fill="none" stroke-linecap="round" />{/if}
@@ -880,9 +897,9 @@
                   </span>
                   {/if}
                   <span class="commit-copy"><span class="commit-subject">{commit.subject}</span></span>
-                  {#if !columnPrefs.hidden.includes('author')}<span class="commit-author">{commit.author}</span>{/if}{#if !columnPrefs.hidden.includes('sha')}<span class="commit-sha">{commit.sha.slice(0, 7)}</span>{/if}{#if !columnPrefs.hidden.includes('age')}<span class="commit-time">{agoPhrase(commit.date)}</span>{/if}
+                  {#if shows('author')}<span class="commit-author">{commit.author}</span>{/if}{#if shows('sha')}<span class="commit-sha">{commit.sha.slice(0, 7)}</span>{/if}{#if shows('age')}<span class="commit-time" title={exactTime(commit.date)}>{fitted.shortAge ? agoPhrase(commit.date).replace(/ ago$|^just /, '') : agoPhrase(commit.date)}</span>{/if}
                 </Button>
-                {#if !columnPrefs.hidden.includes('refs')}<span class="commit-refs" class:refs-open={expandedRefs === commit.sha}
+                {#if shows('refs')}<span class="commit-refs" class:refs-open={expandedRefs === commit.sha}
                   onpointerover={event => { if (event.pointerType !== 'touch' && event.target instanceof Element && event.target.closest('.ref-name')) expandedRefs = commit.sha; }}
                   onpointerleave={() => expandedRefs = ''}>
                   {#if primary}{@render refBadge(primary, pairedRemote, true)}{:else if tags.length}<span class="ref-label"><Icon name="tag" size={13}/><span class="ref-name">{tags[0]}</span></span>{/if}
@@ -901,7 +918,7 @@
             {#if data?.hasMore && limit < 1000}<Button block size="xs" disabled={!!git.busy} class="load-more" onclick={() => limit = Math.min(1000, limit + 200)}>Load more commits</Button>{/if}
           {/if}
         </div>
-        <div class="history-hint"><div class="history-tools"><Button size="xs" icon aria-label="Search commits" title="Search commits (⌘F)" onclick={() => void openSearch()}><Icon name="search" size={14} /></Button></div><span>{search ? 'Searching loaded history · graph connections hidden' : '⌘ / Ctrl + click two commits to compare'}</span>{#if ref}<Button size="xs" disabled={!!git.busy} onclick={() => chooseRef('')}>Clear branch filter</Button>{/if}</div>
+        <div class="history-hint"><div class="history-tools"><div class="column-options" bind:this={columnOptions}><Button size="xs" icon aria-label="Configure history columns" title="Columns" aria-expanded={columnMenu} aria-haspopup="menu" onclick={() => void toggleColumnMenu()}><Icon name="settings" size={14} /></Button>{#if columnMenu}<div class="column-menu" onkeydown={menuKey} role="menu" tabindex="-1" aria-label="History columns">{#each gitColumns as column}<MenuItem role="menuitemcheckbox" aria-checked={!columnPrefs.hidden.includes(column.id)} disabled={column.id === 'subject'} onclick={() => toggleColumn(column.id)} icon={!columnPrefs.hidden.includes(column.id) ? '✓' : ''}>{column.label}{#if fitted.dropped.includes(column.id)}<small class="column-note">No room</small>{/if}</MenuItem>{/each}<MenuItem onclick={() => { columnPrefs = defaultGitColumns(); saveGitColumns(columnPrefs); }}>Reset columns</MenuItem></div>{/if}</div></div><span>{search ? 'Searching loaded history · graph connections hidden' : '⌘ / Ctrl + click two commits to compare'}</span>{#if ref}<Button size="xs" disabled={!!git.busy} onclick={() => chooseRef('')}>Clear branch filter</Button>{/if}</div>
       </section>
       {#if area && diffOpen}
         <section class="diff-stage" class:merge-view={area === 'conflict'} aria-label="Selected changes">
@@ -971,7 +988,7 @@
                     <span class="selected-ref" style={`--lane-color:${refColor(branch)}`}>{@render refBadge(branch,pairedBranch(branch,tips,data?.remotes ?? []))}</span>
                   {/each}
                   {#each prs as pr (pr.url)}
-                    <Button size="xs" class={`selected-pr ${pr.draft ? 'draft' : ''}`} title={prTitle(pr)} aria-label={`${pr.draft ? 'Draft' : 'Open'} PR #${pr.number}`} onclick={() => void store.openURL(pr.url)}>
+                    <Button size="xs" class={`selected-pr ${pr.draft ? 'draft' : ''}`} disabled={daemonDown()} title={daemonDown() ? DAEMON_DOWN : prTitle(pr)} aria-label={`${pr.draft ? 'Draft' : 'Open'} PR #${pr.number}`} onclick={() => void store.openURL(pr.url)}>
                       <Icon name="git-pull-request" size={12}/>#{pr.number}<Icon name="external-link" size={11}/>
                     </Button>
                   {/each}
@@ -995,7 +1012,7 @@
           </div>
           {#key peek}<ProjectGitStaging git={peek} {path} {area} ref="" limit={1} oninspect={inspectFile} onact={(action, paths) => void act(action, paths)} oncommitted={committed} oncontextfile={() => {}} />{/key}
         {:else}
-        <ProjectGitStaging {git} {path} {area} {ref} {limit} oninspect={inspectFile} onact={(action, paths) => void act(action, paths)} oncommitted={working} oncontextfile={(file,staged,paths,event) => gitActions.openFile(file,staged,paths,event)} />
+        <ProjectGitStaging {git} {path} {area} {ref} {limit} oninspect={inspectFile} onact={(action, paths) => void act(action, paths)} oncommitted={committed} oncontextfile={(file,staged,paths,event) => gitActions.openFile(file,staged,paths,event)} />
         {/if}
       {/if}
     </aside>
@@ -1015,16 +1032,18 @@
 <style>
   .repo-rail :global(.branch-leaf),.ref-label { user-select:none; touch-action:none; -webkit-user-drag:none; }
   .project-git { container-type:inline-size; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr) auto; min-width:0; min-height:0; height:100%; color:var(--color-ink); background:var(--color-panel); }
-  .git-toolbar { min-width:0; display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:8px; align-items:center; height:48px; padding:0 12px; border-bottom:1px solid var(--color-edge); }
+  .git-toolbar { min-width:0; display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:8px; align-items:center; height:44px; padding:0 12px; border-bottom:1px solid var(--color-edge); }
   .git-toolbar.window-inset { padding-left:82px; }
   .toolbar-heading { min-width:0; overflow:hidden; }
   .toolbar-project-actions { display:flex; justify-content:flex-end; min-width:0; }
   .toolbar-group { display:flex; align-items:center; gap:3px; }
   .standalone-title { flex:1; font-size:15px; }
-  .toolbar-actions { display:flex; justify-content:center; gap:6px; padding:3px; border:1px solid var(--color-edge); border-radius:8px; background:var(--color-canvas); align-items:center; flex-shrink:0; }
+  .toolbar-actions { display:flex; justify-content:center; gap:6px; align-items:center; flex-shrink:0; }
   .toolbar-actions :global(button) { font-size:13px; height:28px; }
-  .toolbar-actions :global(.push-action) { padding-inline:12px; font-weight:600; transition:background-color 180ms cubic-bezier(.16,1,.3,1); }
-  .toolbar-actions :global(.push-action:enabled:hover) { background:color-mix(in srgb,var(--color-accent) 25%,var(--color-accent-fill)); }
+  .toolbar-actions :global(button:not(.push-action)) { color:var(--color-ink-2); }
+  .toolbar-actions :global(button:enabled:hover:not(.push-action)) { color:var(--color-ink); }
+  .sync-count { font-size:12px; font-variant-numeric:tabular-nums; }
+  .toolbar-actions :global(.push-action) { padding-inline:10px; }
   .toolbar-actions :global(.push-action) { --arrow-travel:-20px; }
   .toolbar-actions :global(.pull-action) { --arrow-travel:20px; }
   .toolbar-actions :global(button:enabled:hover .sync-arrow) { animation:sync-arrow-travel 260ms linear 1; }
@@ -1036,19 +1055,19 @@
     100% { transform:translateY(0); }
   }
   @media (prefers-reduced-motion:reduce) {
-    .toolbar-actions :global(.push-action) { transition:none; }
     .toolbar-actions :global(button:enabled:hover .sync-arrow) { animation:none; }
   }
   .toolbar-divider { width:1px; height:16px; background:var(--color-edge); margin:0 4px; }
   .git-notices { grid-row:2; min-width:0; }
-  .git-queued { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 12px; font-size:13px; color:var(--color-accent); background:var(--color-accent-fill); border-bottom:1px solid var(--color-edge); }
+  .git-queued { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 12px; font-size:13px; background:var(--color-canvas); border-bottom:1px solid var(--color-edge); }
+  .git-queued > :global(svg) { color:var(--color-accent-ink); }
   .git-queued strong { font-weight:600; }
   .git-queued > span { color:var(--color-ink-2); }
   .git-workbench { position:relative; grid-row:3; display:grid; grid-template-columns:var(--rail-width) minmax(0,1fr) var(--inspector-width); min-width:0; min-height:0; overflow:hidden; }
-  .git-workbench :global(.sidebar-resize) { position:absolute; top:0; bottom:0; z-index:4; width:8px; height:auto; padding:0; border-radius:0; cursor:col-resize; touch-action:none; background:transparent; }
+  .git-workbench :global(.sidebar-resize) { position:absolute; top:0; bottom:0; z-index:4; width:8px; height:auto; padding:0; border-radius:0; cursor:col-resize; touch-action:none; background:linear-gradient(to right,transparent 3px,var(--color-accent) 3px,var(--color-accent) 5px,transparent 5px); opacity:0; transition:opacity 120ms ease-out; }
   .git-workbench :global(.rail-resize) { left:var(--rail-width); transform:translateX(-50%); }
   .git-workbench :global(.inspector-resize) { right:var(--inspector-width); transform:translateX(50%); }
-  .git-workbench :global(.sidebar-resize:hover),.git-workbench :global(.sidebar-resize:focus-visible) { background:var(--color-accent-fill); box-shadow:inset 0 0 0 1px var(--color-accent); outline:none; }
+  .git-workbench :global(.sidebar-resize:hover),.git-workbench :global(.sidebar-resize:focus-visible) { opacity:1; outline:none; }
   .git-workbench.inspector-hidden { --inspector-width:0px !important; }
   .git-workbench.inspector-hidden .git-inspector,.git-workbench.inspector-hidden :global(.inspector-resize) { display:none; }
   .git-workbench.resizing { cursor:col-resize; user-select:none; }
@@ -1056,10 +1075,11 @@
   .repo-rail { min-height:0; overflow:hidden; border-right:1px solid var(--color-edge); background:var(--color-canvas); padding:0; }
   .repo-rail :global(.rail-row) { transition:none; height:28px; gap:7px; font-size:13px; border-radius:0; text-align:left; font-weight:400; min-width:0; }
   .repo-rail :global(.rail-row:not([aria-pressed="true"])) { color:var(--color-ink-2); }
+  .repo-rail :global(.rail-row[aria-pressed="true"]) { background:var(--color-sel); color:var(--color-ink); }
   .repo-rail :global(.rail-row > svg) { flex-shrink:0; }
   .repo-rail :global(.branch-folder) { gap:6px; font-size:13px; }
-  .repo-rail :global(.branch-folder.contains-selection) { color:var(--color-accent-ink); }
-  .rail-count { margin-left:auto; color:var(--color-faint); font-size:12px; font-variant-numeric:tabular-nums; }
+  .repo-rail :global(.branch-folder.contains-selection) { color:var(--color-ink); }
+  .rail-count { margin-left:auto; color:var(--color-ink-2); font-size:12px; font-variant-numeric:tabular-nums; }
   details { margin-top:10px; }
   summary { list-style:none; display:flex; align-items:center; gap:6px; padding:5px 7px; cursor:pointer; color:var(--color-ink-2); font-size:13px; font-weight:600; }
   summary::-webkit-details-marker { display:none; }
@@ -1072,11 +1092,11 @@
   .placeholder-cell { display:flex; align-items:center; min-width:0; }
   .placeholder-node { display:block; flex-shrink:0; border-radius:50%; overflow:hidden; }
   .history-skeleton { mask-image:linear-gradient(to bottom,#000 65%,transparent); }
-  .rail-empty { color:var(--color-faint); font-size:12px; line-height:1.6; padding:6px 10px; }
+  .rail-empty { color:var(--color-ink-2); font-size:12px; line-height:1.6; padding:6px 10px; }
   .repo-rail :global(.worktree-row) { padding:3px 12px; height:28px; min-height:28px; align-items:center; }
   .repo-rail :global(.branch-drop-target),.branch-drop-target { outline:2px solid var(--color-accent); outline-offset:-2px; background:var(--color-accent-fill); }
-  .repo-rail :global(.stash-row) { gap:6px; }
-  .repo-rail :global(.stash-row small) { margin-left:auto; font-size:12px; color:var(--color-faint); }
+  .repo-rail :global(.stash-row) { padding-left:12px; }
+  .repo-rail :global(.stash-row small) { margin-left:auto; font-size:12px; color:var(--color-ink-2); }
   .branch-glyph { display:inline-flex; flex-shrink:0; }
   .remote-group { margin-top:4px; }
   .remote-group :global(.remote-fetch) { flex-shrink:0; opacity:0; pointer-events:none; transition:none; }
@@ -1084,7 +1104,7 @@
   .remote-group summary { min-height:28px; height:28px; gap:7px; }
   .remote-copy { display:flex; align-items:baseline; gap:7px; min-width:0; flex:1; }
   .remote-copy strong { font-size:13px; font-weight:500; }
-  .remote-copy small { font-size:12px; font-weight:400; color:var(--color-faint); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .remote-copy small { font-size:12px; font-weight:400; color:var(--color-ink-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .tree-copy { display:flex; align-items:center; min-width:0; gap:8px; flex:1; }
   .rail-entry { position:relative; min-width:0; }
   .rail-entry :global(.rail-row) { padding-right:7px; }
@@ -1097,13 +1117,13 @@
   .tree-copy > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .history-stage { display:grid; grid-template-rows:minmax(0,1fr); min-height:0; min-width:0; }
   .history { container:history / inline-size; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto; min-height:0; min-width:0; position:relative; }
-  .history-search { display:flex; align-items:center; gap:6px; padding:0 7px; border:1px solid var(--color-edge); border-radius:5px; background:var(--color-canvas); width:210px; min-width:90px; height:28px; color:var(--color-faint); }
+  .history-search { display:flex; align-items:center; gap:6px; padding:0 7px; border:1px solid var(--color-edge); border-radius:5px; background:var(--color-canvas); width:210px; min-width:90px; height:28px; color:var(--color-ink-2); }
   .history-search:focus-within { border-color:var(--color-accent); }
   .history-search input { width:100%; min-width:0; outline:none; background:transparent; color:var(--color-ink); font-size:13px; }
-  .history :global(.working-row) { height:34px; border-radius:0; border-top:1px solid var(--color-edge); border-bottom:1px solid var(--color-edge); font-size:13px; }
+  .history :global(.working-row) { height:34px; border-radius:0; font-size:13px; }
   .history-list :global(.commit-row.working-row) { background:var(--color-canvas); border-bottom:1px solid var(--color-edge); }
-  .history-list :global(.commit-row.working-row[aria-pressed="true"]) { background:var(--color-accent-fill); }
-  .history-list :global(.commit-row.working-row:hover),.history-list :global(.commit-row.working-row:focus-visible) { background:color-mix(in srgb,var(--color-accent) 20%,var(--color-panel)); }
+  .history-list :global(.commit-row.working-row[aria-pressed="true"]) { background:var(--color-accent-fill); color:var(--color-ink); box-shadow:inset 2px 0 var(--color-accent); }
+  .history-list :global(.commit-row.working-row:hover),.history-list :global(.commit-row.working-row:focus-visible) { background:var(--color-sel); }
   .working-section { position:relative; min-width:var(--table-width); }
   .working-section.needs-attention { background:color-mix(in srgb,var(--color-warn) 16%,var(--color-panel)); color:var(--color-warn); border-block:1px solid color-mix(in srgb,var(--color-warn) 35%,var(--color-edge)); }
   .history-list .needs-attention :global(.commit-row.working-row) { background:transparent; color:var(--color-warn); border:0; box-shadow:none; }
@@ -1118,29 +1138,33 @@
   .working-section:hover :global(.ai-resolve), .working-section:focus-within :global(.ai-resolve) { border-color:var(--color-ink); }
   .working-recovery :global(.ai-resolve:enabled:hover), .working-recovery :global(.ai-resolve:enabled:focus-visible) { background:var(--color-ink); color:var(--color-canvas); border-color:var(--color-ink); }
   .working-state { display:flex; justify-content:flex-start; min-width:0; }
-  .wip-label { display:inline-flex; align-items:center; gap:5px; padding:2px 7px; border:1px solid color-mix(in srgb,var(--color-accent) 40%,transparent); border-radius:4px; color:var(--color-accent-ink); background:var(--color-canvas); font-size:12px; line-height:18px; white-space:nowrap; }
-  .wip-label.wip-elsewhere { max-width:100%; min-width:0; color:var(--color-orange); border-color:color-mix(in srgb,var(--color-orange) 40%,transparent); }
+  .wip-label { display:inline-flex; align-items:center; gap:5px; padding:2px 7px; border:1px dashed color-mix(in srgb,var(--color-accent) 45%,transparent); border-radius:4px; color:var(--color-accent-ink); font-size:12px; line-height:18px; white-space:nowrap; }
+  .wip-label > :global(svg) { flex-shrink:0; }
+  .wip-label.wip-elsewhere { max-width:100%; min-width:0; color:var(--color-orange); border-color:color-mix(in srgb,var(--color-orange) 45%,transparent); }
   .wip-elsewhere .ref-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
   .history-list :global(.commit-row.worktree-wip-row) { background:color-mix(in srgb,var(--color-orange) 5%,var(--color-canvas)); }
-  .history-list :global(.commit-row.worktree-wip-row:enabled:hover),.history-list :global(.commit-row.worktree-wip-row:focus-visible) { background:color-mix(in srgb,var(--color-orange) 14%,var(--color-panel)); }
+  .history-list :global(.commit-row.worktree-wip-row:enabled:hover),.history-list :global(.commit-row.worktree-wip-row:focus-visible) { background:color-mix(in srgb,var(--color-orange) 12%,var(--color-panel)); }
   :global(.worktree-wip-row:hover) .working-open,:global(.worktree-wip-row:focus-visible) .working-open { opacity:1; }
   .wip-graph { color:var(--color-orange); background:none; border-right-color:transparent; }
-  .history-list :global(.commit-row.worktree-wip-row[aria-pressed="true"]) { background:color-mix(in srgb,var(--color-orange) 20%,var(--color-panel)); }
+  .history-list :global(.commit-row.worktree-wip-row[aria-pressed="true"]) { background:color-mix(in srgb,var(--color-orange) 18%,var(--color-panel)); color:var(--color-ink); box-shadow:inset 2px 0 var(--color-orange); }
   .peek-heading { display:flex; align-items:center; gap:8px; min-height:41px; padding:6px 8px 6px 12px; border-bottom:1px solid var(--color-edge); background:color-mix(in srgb,var(--color-orange) 8%,var(--color-panel)); color:var(--color-orange); }
   .peek-heading + :global(.staging-panel) { grid-row:2 / -1; }
   .peek-copy { display:grid; min-width:0; flex:1; color:var(--color-ink); }
   .peek-copy strong { font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .peek-copy small { color:var(--color-faint); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:rtl; text-align:left; }
+  .peek-copy small { color:var(--color-ink-2); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:rtl; text-align:left; }
   .worktree-changes { display:inline-flex; align-items:center; gap:3px; color:var(--color-orange); }
   .working-stats { display:flex; gap:10px; margin-left:5px; }
   .working-stat { display:inline-flex; align-items:center; gap:3px; font:12px var(--font-mono); font-variant-numeric:tabular-nums; }
   .working-stat.modified { color:var(--color-orange); }
   .working-stat.added { color:var(--color-good); }
   .working-stat.deleted { color:var(--color-bad); }
-  .working-open { --cue-bg:color-mix(in srgb,var(--color-accent) 12%,var(--color-panel)); position:relative; z-index:1; display:flex; flex-shrink:0; align-items:center; gap:4px; margin-left:auto; padding:2px 6px; border-radius:4px; background:var(--cue-bg); box-shadow:0 0 6px 3px var(--cue-bg); font-size:12px; color:var(--color-accent-ink); opacity:0; transition:opacity 120ms ease-out; }
+  .working-open { --cue-bg:var(--color-sel); position:relative; z-index:1; display:flex; flex-shrink:0; align-items:center; gap:4px; margin-left:auto; padding:2px 6px; border-radius:4px; background:var(--cue-bg); box-shadow:0 0 6px 3px var(--cue-bg); font-size:12px; color:var(--color-ink-2); opacity:0; transition:opacity 120ms ease-out; }
   :global(.working-row:hover) .working-open,:global(.working-row:focus-visible) .working-open { opacity:1; }
+  /* No layout width of its own at narrow sizes: it lies over the counts instead of widening the list. */
+  @container history (max-width:680px) { .working-copy { position:relative; } .working-open { position:absolute; right:0; } }
   @media (prefers-reduced-motion:reduce) { .working-open { transition:none; } }
-  .working-count { font-size:12px; color:var(--color-faint); font-variant-numeric:tabular-nums; }
+  @container history (max-width:480px) { .working-stats { display:none; } }
+  .working-count { font-size:12px; color:var(--color-ink-2); font-variant-numeric:tabular-nums; }
   .history-list { overflow:auto; min-height:0; min-width:0; }
   .history-columns,.history-placeholder,.history-list :global(.commit-row) { display:grid; grid-template-columns:var(--columns); gap:10px; min-width:var(--table-width); width:100%; padding:0 12px 0 8px; }
   .history-columns { position:sticky; top:0; z-index:2; align-items:center; height:26px; color:var(--color-ink-2); font-size:12px; background:var(--color-canvas); border-bottom:1px solid var(--color-edge); }
@@ -1149,7 +1173,10 @@
   .history-list :global(.commit-row.lane-traced) { --lane-tint:color-mix(in srgb,var(--lane-color) 13%,var(--color-panel)); }
   .history-list :global(.commit-row:hover) { --lane-tint:color-mix(in srgb,var(--lane-color) 18%,var(--color-panel)); }
   .history-list :global(.commit-row:not(.working-row):not(.commit-selected):hover),.history-list :global(.commit-row:not(.working-row):not(.commit-selected):focus-visible) { background:linear-gradient(to right,transparent var(--details-offset),var(--color-sel) var(--details-offset)); }
-  .history-list :global(.commit-row.commit-selected) { background:var(--color-accent-fill); color:var(--color-ink); box-shadow:inset 0 0 0 1px var(--color-accent-ink); }
+  .history-list :global(.commit-row.commit-selected) { background:var(--color-accent-fill); color:var(--color-ink); box-shadow:inset 2px 0 var(--color-accent); }
+  .history-list :global(.commit-row.commit-fresh) { animation:commit-arrived 1.4s ease-out; }
+  @keyframes commit-arrived { from { background-color:var(--color-accent-fill); } to { background-color:transparent; } }
+  @media (prefers-reduced-motion:reduce) { .history-list :global(.commit-row.commit-fresh) { animation:none; } .git-workbench :global(.sidebar-resize) { transition:none; } }
   .graph-cell { height:34px; position:relative; background:linear-gradient(to left,var(--lane-tint),transparent); border-right:1px solid color-mix(in srgb,var(--lane-color) 55%,transparent); }
   .commit-graph { display:block; overflow:visible; }
   .graph-avatar { display:grid; position:absolute; top:8px; }
@@ -1162,7 +1189,9 @@
   .ref-label > .ref-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .ref-main { display:flex; align-items:center; gap:5px; min-width:0; }
   .ref-main > :global(svg) { color:var(--lane-color); flex-shrink:0; }
-  .ref-main .ref-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ref-main .ref-name { display:flex; min-width:0; overflow:hidden; white-space:pre; }
+  .ref-head { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  .ref-tail { flex-shrink:0; }
   .ref-scope,.ref-pr { display:inline-flex; align-items:center; gap:4px; flex-shrink:0; margin-left:7px; padding-left:7px; border-left:1px solid var(--color-edge); color:var(--color-ink-2); font-size:11px; font-weight:400; }
   .ref-pr { color:var(--color-good); font-variant-numeric:tabular-nums; }
   .ref-label.compact { padding:0 4px; line-height:19px; }
@@ -1177,7 +1206,7 @@
   .rail-entry :global(.rail-pr) { flex-shrink:0; color:var(--color-good); gap:3px; padding:2px 5px; margin-right:5px; font-size:11px; font-variant-numeric:tabular-nums; }
   .rail-entry :global(.rail-pr.draft) { color:var(--color-ink-2); }
   .rail-prs { display:flex; align-items:center; flex-shrink:0; margin-right:25px; }
-  .selected-refs :global(.selected-pr) { height:23px; padding:0 6px; gap:4px; border:1px solid var(--color-edge); border-radius:4px; color:var(--color-good); font-size:12px; font-variant-numeric:tabular-nums; }
+  .selected-refs :global(.selected-pr) { height:23px; padding:0 6px; gap:4px; border:1px solid var(--color-edge); border-radius:4px; color:var(--color-ink); font-size:12px; font-variant-numeric:tabular-nums; }
   .selected-refs :global(.selected-pr.draft) { color:var(--color-ink-2); }
   .pr-unavailable { color:var(--color-warn); }
   .history-entry > .commit-refs.refs-open:hover,
@@ -1188,7 +1217,7 @@
     & :global(.additional-pr) { display:inline-flex; }
     & .extra-refs, & .pr-count { display:none; }
   }
-  .ref-label.active { background:color-mix(in srgb,var(--lane-color) 12%,var(--color-canvas)); }
+  .ref-label.active { font-weight:600; background:color-mix(in srgb,var(--lane-color) 12%,var(--color-canvas)); }
   .expanded-refs { display:none; position:absolute; left:0; top:calc(50% + 10px); padding-top:3px; width:max-content; flex-direction:column; align-items:flex-start; gap:3px; }
   .ref-label:hover { z-index:5; background:var(--color-panel); }
   @media (prefers-reduced-motion:reduce) { .ref-label { transition:none; } }
@@ -1196,15 +1225,14 @@
   .extra-refs { color:var(--color-ink-2); font-size:12px; flex-shrink:0; }
   .checkout-marker { display:flex; align-items:center; min-width:16px; gap:2px; color:var(--lane-color); flex-shrink:0; }
   .checkout-marker small { font-size:11px; font-variant-numeric:tabular-nums; line-height:16px; }
-  .commit-author { color:var(--color-faint); font-size:12px; min-width:0; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
-  .commit-sha { color:var(--color-faint); font-family:var(--font-mono); font-size:12px; }
+  .commit-author { color:var(--color-ink-2); font-size:12px; min-width:0; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+  .commit-sha { color:var(--color-ink-2); font-family:var(--font-mono); font-size:12px; }
   code,.working-count,.rail-count,.commit-sha,.commit-time,.extra-refs,.checkout-marker small,.history-find > span,.commit-person time { font-family:var(--font-mono); font-variant-numeric:tabular-nums; }
   .repo-rail :global(.stash-row small) { font-family:var(--font-mono); }
   .change-totals > .text-good,.change-totals > .text-bad { font-family:var(--font-mono); }
-  .commit-time { color:var(--color-faint); font-size:12px; min-width:0; text-align:right; }
+  .commit-time { color:var(--color-ink-2); font-size:12px; min-width:0; text-align:right; }
   .history-list :global(.load-more) { margin:8px 0; }
-  .repo-rail :global(.branch-leaf.current-branch) { background:color-mix(in srgb,var(--branch-color) 14%,var(--color-canvas)); color:var(--color-ink); font-weight:600; box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--branch-color) 35%,transparent); }
-  .repo-rail :global(.branch-leaf.current-branch[aria-pressed="true"]) { box-shadow:inset 0 0 0 1px var(--color-accent-ink); }
+  .repo-rail :global(.branch-leaf.current-branch) { background:color-mix(in srgb,var(--branch-color) 14%,var(--color-canvas)); color:var(--color-ink); font-weight:600; }
   .history-find { position:absolute; top:31px; right:10px; z-index:5; display:flex; align-items:center; gap:8px; max-width:calc(100% - 20px); padding:7px; border:1px solid var(--color-edge); border-radius:7px; background:var(--color-canvas); box-shadow:0 8px 24px #0003; }
   .history-find > span { color:var(--color-ink-2); font-size:12px; white-space:nowrap; }
   .history-search { width:260px; }
@@ -1212,10 +1240,11 @@
   .column-heading > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .column-heading :global(.column-resize) { height:100%; padding:0; border-radius:0; position:absolute; right:-6px; top:0; bottom:0; width:9px; cursor:col-resize; touch-action:none; border-right:1px solid transparent; }
   .column-heading :global(.column-resize:hover),.column-heading :global(.column-resize:focus-visible) { border-color:var(--color-accent); background:var(--color-accent-fill); outline:none; }
+  .column-heading.end { justify-content:flex-end; }
   .history-tools { display:flex; gap:2px; }
   .column-options { position:relative; }
-  .history-settings { position:absolute; top:0; right:4px; z-index:4; background:var(--color-canvas); border-radius:4px; }
-  .column-menu { position:absolute; top:29px; right:0; z-index:20; width:220px; border:1px solid var(--color-edge); border-radius:8px; padding:4px; background:var(--color-canvas); box-shadow:0 8px 24px #0003; color:var(--color-ink); }
+  .column-note { margin-left:8px; color:var(--color-ink-2); font-size:12px; }
+  .column-menu { position:absolute; bottom:29px; left:0; z-index:20; width:220px; border:1px solid var(--color-edge); border-radius:8px; padding:4px; background:var(--color-canvas); box-shadow:0 8px 24px #0003; color:var(--color-ink); }
   .working-copy { display:flex; align-items:center; gap:9px; min-width:0; }
   .working-copy strong { font-weight:500; }
   .working-graph { display:flex; align-items:center; height:34px; color:var(--color-accent-ink); }
@@ -1223,20 +1252,20 @@
      the half-row (two repeats), and each SVG boundary falls inside a gap. */
   .working-edge { stroke-dasharray:3.5 5; stroke-dashoffset:6; stroke-linecap:round; }
   .history-hint > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .history-hint { display:flex; align-items:center; justify-content:space-between; min-height:28px; padding:4px 12px; border-top:1px solid var(--color-edge); font-size:12px; color:var(--color-faint); }
+  .history-hint { display:flex; align-items:center; justify-content:space-between; min-height:28px; padding:4px 12px; border-top:1px solid var(--color-edge); font-size:12px; color:var(--color-ink-2); }
   .diff-stage { position:absolute; top:0; bottom:0; left:0; right:var(--inspector-width); z-index:5; display:grid; grid-template-rows:auto minmax(0,1fr); min-width:0; min-height:0; background:var(--color-panel); border-right:1px solid var(--color-edge); }
   .diff-stage.merge-view { grid-template-rows:minmax(0,1fr); }
   .comparison-bar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:5px 12px; background:var(--color-canvas); border-bottom:1px solid var(--color-edge); }
   .comparison-bar > span,.comparison-bar > div { display:flex; align-items:center; gap:7px; font-size:12px; }
   .comparison-bar > span { color:var(--color-ink-2); }
   .truncated-note { color:var(--color-warn); font-size:12px; padding:5px 12px; }
-  .git-empty { display:grid; align-content:center; justify-items:center; gap:8px; min-height:120px; padding:24px; text-align:center; color:var(--color-faint); }
+  .git-empty { display:grid; align-content:center; justify-items:center; gap:8px; min-height:120px; padding:24px; text-align:center; color:var(--color-ink-2); }
   .git-empty p { color:var(--color-ink-2); font-size:13px; overflow-wrap:anywhere; }
   .git-empty span { font-size:12px; max-width:260px; }
   .git-inspector { border-left:1px solid var(--color-edge); min-width:0; min-height:0; display:grid; grid-template-rows:auto minmax(0,1fr) auto; background:var(--color-canvas); }
   .inspector-heading { display:flex; align-items:center; justify-content:space-between; height:41px; padding:6px 12px; border-bottom:1px solid var(--color-edge); }
   .inspector-heading h3 { font-size:14px; font-weight:600; }
-  .inspector-heading > code { color:var(--color-faint); font-size:12px; }
+  .inspector-heading > code { color:var(--color-ink-2); font-size:12px; }
   .file-status { width:12px; flex-shrink:0; text-align:center; font-family:var(--font-mono); font-size:12px; }
   .selection-details { min-width:0; }
   .commit-summary { display:grid; gap:10px; padding:12px 14px; }
@@ -1244,7 +1273,7 @@
   .commit-person { display:flex; align-items:center; gap:7px; font-size:13px; }
   .commit-byline { display:grid; min-width:0; }
   .commit-byline > * { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .commit-byline small,.commit-person time { font-size:12px; color:var(--color-faint); }
+  .commit-byline small,.commit-person time { font-size:12px; color:var(--color-ink-2); }
   .commit-person time { margin-left:auto; white-space:nowrap; }
   .selected-refs { display:flex; align-items:center; flex-wrap:wrap; gap:5px; min-width:0; }
   .selected-ref { min-width:0; max-width:100%; }
@@ -1253,21 +1282,24 @@
   .change-totals > span:not(:first-child) { font-family:var(--font-mono); font-variant-numeric:tabular-nums; }
   .change-totals > span:first-child { margin-right:auto; color:var(--color-ink-2); }
   .changed-file-list { padding:6px; overflow:auto; min-height:0; }
+  .changed-file-list :global(.changed-file[aria-pressed="true"]) { background:var(--color-sel); color:var(--color-ink); font-weight:400; }
+  .inspector-bottom :global(button) { justify-content:center; }
   .changed-file-list :global(.changed-file) { min-height:28px; height:auto; text-align:left; gap:7px; padding:5px 7px; }
   .inspector-bottom { display:grid; gap:5px; padding:10px; border-top:1px solid var(--color-edge); }
   .compare-endpoints { display:flex; align-items:center; gap:10px; padding:12px 14px 0; }
   .compare-endpoints > span { display:flex; min-width:0; gap:6px; align-items:center; font-size:12px; }
   .compare-endpoints code { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .compare-endpoints small { color:var(--color-faint); font-size:12px; }
+  .compare-endpoints small { color:var(--color-ink-2); font-size:12px; }
   .compare-endpoints > :global(svg) { transform:rotate(-90deg); color:var(--color-faint); }
-  .git-status { grid-row:4; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:5px 12px; font-size:12px; color:var(--color-faint); border-top:1px solid var(--color-edge); background:var(--color-canvas); min-width:0; }
+  .git-status { grid-row:4; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:5px 12px; font-size:12px; color:var(--color-ink-2); border-top:1px solid var(--color-edge); background:var(--color-canvas); min-width:0; }
   .footer-checkout { display:flex; align-items:center; gap:6px; min-width:0; max-width:40%; color:var(--color-ink-2); }
   .footer-checkout strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-weight:500; }
   .repo-path { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; min-width:0; }
   .git-status > span:last-child { flex-shrink:0; }
   :global(.rail-toggle) { display:none; }
-  @container (max-width:1150px) { .git-action-label { display:none; } .toolbar-actions :global(button) { width:28px; padding:0; } .toolbar-actions :global(.push-action) { width:30px; padding:0; } }
-  @container (max-width:760px) { .git-toolbar { grid-template-columns:auto minmax(0,1fr) auto; } .toolbar-heading :global(.project-title) { display:none; } .toolbar-actions { gap:2px; } }
+  @container (max-width:1100px) { .toolbar-group:last-child .git-action-label { display:none; } .toolbar-actions :global(button) { min-width:28px; } .toolbar-group:last-child :global(button) { padding:0 6px; gap:3px; } }
+  @container (max-width:760px) { .git-toolbar { grid-template-columns:minmax(0,1fr) auto auto; } .toolbar-actions { gap:2px; } }
+  @container (max-width:540px) { .git-action-label { display:none; } .toolbar-heading :global(.project-title) { display:none; } }
   @container (max-width:950px) { .git-workbench { grid-template-columns:minmax(0,1fr) var(--inspector-width); position:relative; } .repo-rail { display:none; } .git-workbench :global(.rail-resize) { display:none; } .rail-open .repo-rail { display:block; position:absolute; inset:0 auto 0 0; width:280px; z-index:10; box-shadow:8px 0 20px #0002; } :global(.rail-toggle) { display:inline-flex; } }
   @container (max-width:580px) { .history-stage.with-diff { grid-template-rows:minmax(150px,0.9fr) minmax(180px,1.1fr); } .diff-stage { position:static; border-right:0; border-top:1px solid var(--color-edge); } .git-workbench :global(.sidebar-resize) { display:none; } .git-workbench { grid-template-columns:minmax(0,1fr); overflow:auto; grid-template-rows:max-content max-content; align-content:start; } .history-stage { height:330px; min-height:330px; } .history-stage.with-diff { height:550px; min-height:550px; } .git-inspector { height:620px; border-left:0; border-top:1px solid var(--color-edge); min-height:0; grid-template-rows:auto auto auto; align-content:start; } .changed-file-list { overflow:visible; } .git-toolbar { gap:4px; padding-inline:8px; } .git-toolbar.window-inset { padding-left:82px; } .toolbar-divider { margin-inline:0; } .git-status > span:last-child { max-width:50%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } }
 </style>

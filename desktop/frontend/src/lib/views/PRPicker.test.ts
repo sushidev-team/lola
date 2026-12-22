@@ -67,12 +67,11 @@ describe("PRPicker", () => {
     expect(prsMock).toHaveBeenCalledWith("demo", false);
     expect(await screen.findByText("Fix the flaky dispatch test")).toBeInTheDocument();
     expect(screen.getByText("alice")).toBeInTheDocument();
-    // empty author renders as an em dash
-    expect(screen.getByText("—")).toBeInTheDocument();
+    // An unknown author leaves no placeholder behind.
+    expect(screen.queryByText("—")).toBeNull();
     // freshness header
-    expect(screen.getByText("just now").parentElement).toHaveTextContent("2 open · just now");
-    // draft suffix
-    expect(screen.getByText("[draft]")).toBeInTheDocument();
+    expect(screen.getByText("read just now").parentElement).toHaveTextContent("2 open, read just now");
+    expect(screen.getByText("Draft")).toBeInTheDocument();
   });
 
   it("opens a PR shell on row click and navigates to the cockpit", async () => {

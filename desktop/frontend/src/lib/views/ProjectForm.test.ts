@@ -729,12 +729,12 @@ describe("ProjectForm", () => {
     const removeStack = vi.spyOn(store, "removeStack").mockResolvedValue(undefined as never);
     render(ProjectForm);
     await screen.findByText("Stack: nori");
-    await fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Remove stack…" }));
     expect(confirm.request?.title).toBe("Remove stack?");
     expect(nav.overlayProject).toBe("nori");
     confirm.cancel();
     expect(nav.overlayProject).toBe("nori");
-    await fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Remove stack…" }));
     confirm.accept();
     expect(nav.overlayProject).toBe("");
     expect(removeStack).toHaveBeenCalledWith("nori", []);
@@ -948,7 +948,7 @@ describe("ProjectForm", () => {
         expect(screen.getByLabelText("Repo")).toHaveValue("acme/web");
       });
       await fireEvent.click(screen.getByRole("button", { name: "More about Repo" }));
-      expect(screen.getByRole("note")).toHaveTextContent("detected from the checkout");
+      expect(screen.getByRole("note")).toHaveTextContent("Detected from the checkout");
     });
 
     it("never overwrites a repo the user already set", async () => {
@@ -987,7 +987,7 @@ describe("ProjectForm", () => {
       await fireEvent.input(path, { target: { value: "/tmp/plain" } });
       await fireEvent.blur(path);
 
-      await waitFor(() => expect(screen.getByText(/not a git checkout/)).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByText(/Not a git checkout/)).toBeInTheDocument());
     });
 
     it("opens the native chooser and adopts the checkout root", async () => {
@@ -1032,7 +1032,7 @@ describe("ProjectForm", () => {
       const path = await screen.findByLabelText("Path");
       await fireEvent.blur(path);
       await waitFor(() => expect(inspectPath).toHaveBeenCalled());
-      expect(screen.getByLabelText("Custom Default branch")).toHaveValue("release");
+      expect(screen.getByLabelText("Default branch")).toHaveValue("release");
       expect(screen.getByLabelText("Label")).toHaveValue("");
     });
   });
@@ -1049,7 +1049,7 @@ describe("ProjectForm", () => {
 
       await waitFor(() => expect(inspectPath).toHaveBeenCalledWith("/tmp/web"));
       await waitFor(() => {
-        const labels = Array.from(branch.querySelectorAll("option")).map((o) => o.textContent);
+        const labels = Array.from(screen.getByLabelText("Default branch").querySelectorAll("option")).map((o) => o.textContent);
         expect(labels).toEqual(["main", "develop", "Custom…"]);
       });
     });
@@ -1060,10 +1060,8 @@ describe("ProjectForm", () => {
       render(ProjectForm);
 
       const branch = await screen.findByLabelText("Default branch");
-      await fireEvent.focus(branch);
-      const custom = screen.getByLabelText("Custom Default branch");
-      await fireEvent.input(custom, { target: { value: "trunk" } });
-      expect(custom).toHaveValue("trunk");
+      await fireEvent.input(branch, { target: { value: "trunk" } });
+      expect(screen.getByLabelText("Default branch")).toHaveValue("trunk");
     });
   });
 
@@ -1174,7 +1172,7 @@ describe("ProjectForm", () => {
 
       const id = await screen.findByLabelText("ID");
       await fireEvent.input(id, { target: { value: "acme-typo" } });
-      await fireEvent.click(screen.getByRole("button", { name: /^remove$/i }));
+      await fireEvent.click(screen.getByRole("button", { name: "Remove project…" }));
       await fireEvent.click(screen.getByRole("button", { name: /confirm|yes|remove/i }));
 
       await waitFor(() => expect(removeProject).toHaveBeenCalledWith("acme"));
@@ -1258,7 +1256,7 @@ describe("ProjectForm", () => {
     it("renders a rejected save inline and keeps the modal open", async () => {
       saveProject.mockRejectedValueOnce(new Error("SaveProject: repo owner/name is invalid\n  (line 2)"));
       render(ProjectForm);
-      await screen.findByLabelText("Path");
+      await fireEvent.input(await screen.findByLabelText("Repo"), { target: { value: "owner/name" } });
       const close = vi.spyOn(nav, "closeOverlay");
 
       await fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
@@ -1295,7 +1293,7 @@ describe("ProjectForm", () => {
       inspectPath.mockResolvedValue(pathInfo({ path: "/tmp/web", isRepo: true, suggestedLabel: "Web" }));
       render(ProjectForm);
       await waitFor(() => expect(screen.getByLabelText("Path")).toHaveValue("/tmp/web"));
-      await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await fireEvent.click(screen.getByRole("button", { name: "Add project" }));
       await waitFor(() => expect(saveProject).toHaveBeenCalledWith(expect.objectContaining({ name: "web", initialGroup: "clients" })));
     });
 
@@ -1337,7 +1335,7 @@ describe("ProjectForm", () => {
       const team = screen.getByLabelText("Linear team");
       await fireEvent.change(team, { target: { value: "team-uuid-1" } });
       await fireEvent.click(await screen.findByRole("checkbox", { name: "Todo" }));
-      await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await fireEvent.click(screen.getByRole("button", { name: "Add project" }));
       await waitFor(() => expect(saveProject).toHaveBeenCalled());
       expect(saveProject.mock.calls[0][0]).toMatchObject({ name: "nori", teamId: "team-uuid-1", stateIds: ["state-1"], enabled: true, path: "/Users/me/code/nori" });
     });
@@ -1419,7 +1417,7 @@ describe("ProjectForm", () => {
       getProject.mockResolvedValue({ ...sampleDto(), isNew: true, name: "", label: "" });
       render(ProjectForm);
       await screen.findByLabelText("Label");
-      const save = screen.getByRole("button", { name: "Save" });
+      const save = screen.getByRole("button", { name: "Add project" });
       expect(save).toBeDisabled();
       expect(save).toHaveAccessibleDescription("Give the project a label or an ID to save.");
       await fireEvent.input(screen.getByLabelText("Label"), { target: { value: "Acme" } });
@@ -1429,8 +1427,21 @@ describe("ProjectForm", () => {
     it("does not ask a stack for a folder", async () => {
       getProject.mockResolvedValue({ ...sampleDto(), name: "nori", kind: "stack", stack: "", labels: [], path: "", repo: "" });
       render(ProjectForm);
-      await screen.findByLabelText("Label");
+      const label = await screen.findByLabelText("Label");
+      await fireEvent.input(label, { target: { value: "Nori" } });
       expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    });
+
+    it("is off until something changed, and off again once it is back", async () => {
+      render(ProjectForm);
+      const label = await screen.findByLabelText("Label") as HTMLInputElement;
+      const before = label.value;
+      const save = screen.getByRole("button", { name: "Save" });
+      expect(save).toBeDisabled();
+      await fireEvent.input(label, { target: { value: "Acme Two" } });
+      expect(save).toBeEnabled();
+      await fireEvent.input(label, { target: { value: before } });
+      expect(save).toBeDisabled();
     });
   });
 });

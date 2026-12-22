@@ -2,7 +2,7 @@
   import { renameListedProject, removeListedProjects } from "$lib/projectlists.svelte";
   import Chevron from "$lib/components/Chevron.svelte";
   import Icon from "$lib/components/Icon.svelte";
-  import { onMount, onDestroy, tick, type Snippet } from "svelte";
+  import { onMount, onDestroy, tick, untrack, type Snippet } from "svelte";
   import { linesToText, splitLines, cleanLines } from "$lib/lines";
   import { store } from "$lib/store.svelte";
   import { nav } from "$lib/nav.svelte";
@@ -695,14 +695,14 @@
   const envValueVars = $derived(envValueVariables(lease));
   const rowCls = "project-field grid min-w-0 grid-cols-[170px_minmax(0,1fr)] items-baseline gap-3";
   const rowTopCls = "project-field grid min-w-0 grid-cols-[170px_minmax(0,1fr)] items-start gap-3";
-  const labelCls = "label flex items-center gap-1.5 text-faint";
+  const labelCls = "flex items-center gap-1.5 text-ink";
   const inputCls =
     "w-full rounded border border-edge bg-canvas px-2 py-1.5 text-ink outline-none focus:border-accent placeholder:text-placeholder";
   const hintCls = "mt-1 block text-sm text-faint";
 </script>
 
 {#snippet section(title: string, children: Snippet)}
-  <section aria-label={title} class="space-y-3 border-b border-edge pb-5 last:border-b-0 last:pb-0">
+  <section aria-label={title} class="grid gap-4 border-b border-edge pb-6 last:border-b-0 last:pb-0">
     <h3 class="text-lg text-ink">{title}</h3>
     {@render children()}
   </section>
@@ -748,7 +748,7 @@
       <input
         id={fieldId}
         spellcheck="false"
-        class="{inputCls} font-mono {inheritedStyle(k)} {readonly ? 'cursor-not-allowed text-faint' : ''}"
+        class="{inputCls} {caption === 'Label' ? '' : 'font-mono'} {inheritedStyle(k)} {readonly ? 'cursor-not-allowed text-faint' : ''}"
         aria-label={caption}
         {placeholder}
         {readonly}
@@ -868,7 +868,7 @@
       }} />
     </div>
   {:else}
-    {@render areaRow(caption, selected, onChange, "one ID per line", "", k)}
+    {@render areaRow(caption, selected, onChange, "One ID per line", "", k)}
   {/if}
 {/snippet}
 
@@ -879,7 +879,7 @@
     {@render cap(caption, k, help)}
     <label class="flex items-center gap-2 text-ink {inherited(k) ? 'opacity-70' : ''}">
       <Checkbox {checked} onchange={() => { promote(k); onToggle(); }} aria-label={caption} />
-      {#if hint}<span class="text-faint">{hint}</span>{/if}
+      {#if hint}<span>{hint}</span>{/if}
     </label>
   </div>
 {/snippet}
@@ -889,7 +889,7 @@
     <span class={labelCls}>{caption}</span>
     <label class="flex items-center gap-2 text-ink">
       <Checkbox {checked} onchange={onToggle} aria-label={caption} />
-      {#if hint}<span class="text-faint">{hint}</span>{/if}
+      {#if hint}<span>{hint}</span>{/if}
     </label>
   </div>
 {/snippet}
@@ -921,11 +921,11 @@
 {#if portReviewProject && f}
   <PortSetupReview project={portReviewProject} label={displayName(f)} path={f.path.trim()} range={f.portRange ?? ""} onClose={() => nav.closeOverlay()} />
 {:else}
-<Modal {title} onClose={requestClose} width="660px">
+<Modal {title} onClose={requestClose} width="660px" height="min(84vh, 760px)">
   {#if loadErr}
     <div class="rounded border border-bad/40 bg-bad/10 px-3 py-2 text-sm text-bad">{loadErr}</div>
   {:else if !f}
-    <div class="px-3 py-8 text-center text-sm text-faint">loading project…</div>
+    <div class="px-3 py-8 text-center text-sm text-faint">Loading project…</div>
   {:else}
     {@const d = f}
     <!-- Team drives every dependent picker. -->
@@ -934,8 +934,8 @@
         <span class={labelCls}>{caption}</span>
         {#if teams.length > 0}
           <Select aria-label={caption} value={d.teamId} onchange={(e) => onTeam(e.currentTarget.value)}>
-            <option value="">(pick a team)</option>
-            {#each teams as t (t.id)}<option value={t.id}>{t.key} — {t.name}</option>{/each}
+            <option value="">Choose a team</option>
+            {#each teams as t (t.id)}<option value={t.id}>{t.key} · {t.name}</option>{/each}
           </Select>
         {:else}
           <!-- onchange, not oninput: switching teams clears the dependent IDs,
@@ -944,7 +944,7 @@
             class="{inputCls} font-mono"
             aria-label={caption}
             value={d.teamId}
-            placeholder="team UUID"
+            placeholder="Team UUID"
             onchange={(e) => onTeam(e.currentTarget.value)}
           />
         {/if}
@@ -974,6 +974,7 @@
             <span>
               <span class="flex items-center gap-2">
                 <input
+                  {@attach (el) => { if (untrack(() => d.isNew && !d.path)) el.focus(); }}
                   class="{inputCls} min-w-0 flex-1 font-mono"
                   aria-label="Path"
                   placeholder="/Users/you/code/my-project"
@@ -987,11 +988,11 @@
               </span>
               <span class={hintCls}>
                 {#if pathInfo && pathInfo.path === d.path.trim() && !pathInfo.isRepo}
-                  <span class="text-warn">not a git checkout — worktrees fork from this repository</span>
+                  <span class="text-warn">Not a git checkout. Lola needs a repository to create worktrees from.</span>
                 {:else if pathInfo?.isRepo}
-                  Detected from checkout.
+                  Git checkout found.
                 {:else}
-                  Source checkout.
+                  The git checkout that worktrees are created from.
                 {/if}
               </span>
             </span>
@@ -1009,10 +1010,10 @@
               // so one typed name yields a valid identity for free.
               if (idAuto) d.name = slug(v);
             },
-            "Nori App",
+            "Storefront",
             null,
             false,
-            "shown everywhere in the app; rename it any time",
+            "The name shown in the app. Rename it any time.",
           )}
           {#if role !== "stack"}
           {@render textRow(
@@ -1023,8 +1024,8 @@
             null,
             false,
             repoAuto
-              ? "detected from the checkout — verify it if this is a fork"
-              : "for PR checks; empty disables them",
+              ? "Detected from the checkout. Check it if this is a fork."
+              : "Used for pull requests and CI. Empty turns both off.",
           )}
           <!-- Branch options come from the checkout; custom values are preserved. -->
           <div class={rowCls}>
@@ -1035,14 +1036,11 @@
                 onChange={(v) => { d.defaultBranch = v; branchAuto = false; }}
                 onFocus={() => void inspect(d.path)} placeholder="main" />
               <span class={hintCls}>
-                {branches.length
-                  ? "Choose a branch or Custom."
-                  : "Base for new worktrees."}
+                New worktrees start from this branch.
               </span>
             </span>
           </div>
           {/if}
-          {#if role !== "stack"}<CommitInstructions bind:value={d.commitInstructions} inherited={defaults?.commitInstructions ?? ''}/>{/if}
           {#if role !== "member"}
           <AgentModelFields provider={d.agent} providerLabel="Agent" defaultProvider={defaults?.agent ?? "claude"}
             rowClass={rowCls} labelClass={labelCls} onProviderChange={(value) => { d.agent = value; }} />
@@ -1055,13 +1053,14 @@
                 if (value === "inherit") revert("autoPRComments");
                 else { promote("autoPRComments"); d.autoPRComments = value === "on"; }
               }}>
-              <option value="inherit">Use global default ({defaults?.autoPRComments ? "on" : "off"})</option>
+              <option value="inherit">Use default ({defaults?.autoPRComments ? "on" : "off"})</option>
               <option value="on">Automatically address and resolve</option>
               <option value="off">Off</option>
             </Select>
           </div>
-          <p class="text-sm text-faint">When idle, the agent verifies new review comments, pushes fixes and resolves only addressed threads. Existing review-provider handoffs are configured separately.</p>
+          <p class="text-sm text-faint">When idle, the agent checks new review comments, pushes fixes and resolves only the threads it addressed. Findings from Lola’s own reviews are set up separately.</p>
           {/if}
+          {#if role !== "stack"}<CommitInstructions bind:value={d.commitInstructions} inherited={defaults?.commitInstructions ?? ''}/>{/if}
           <!-- [[project]].hub_chores: the team hub's opt-in. Not inheritable (an
                inherited opt-in would enrol every project by accident), and
                refused by Validate on a stack or without an owner/name repo, so
@@ -1126,12 +1125,12 @@
             d.name = slugTyping(v);
             idAuto = false;
           },
-          "nori-app",
+          "storefront",
           null,
           false,
           renaming
-            ? `rename ${origName} → ${slug(d.name)} · needs no live sessions`
-            : "path segment + tmux name prefix; changing it is a rename",
+            ? `Renames ${origName} to ${slug(d.name)}. Needs no live sessions.`
+            : "Used in paths and tmux names. Changing it renames the project.",
         )}
           </div>
         </details>
@@ -1200,7 +1199,7 @@
             d.symlinks,
             (v) => { d.symlinks = v; },
             ".env\nnode_modules",
-            "one path per line — linked into each worktree",
+            "One path per line, linked into each worktree.",
             "symlinks",
           )}
           {@render areaRow(
@@ -1208,7 +1207,7 @@
             d.postCreate,
             (v) => { d.postCreate = v; },
             "npm install\nmake build",
-            "one command per line — run after the worktree is created",
+            "One command per line. Runs after the worktree is created.",
             "postCreate",
             commandVars,
           )}
@@ -1217,11 +1216,11 @@
             d.preRemove,
             (v) => { d.preRemove = v; },
             'dropdb --if-exists "$LOLA_DB_NAME"',
-            "one command per line — run in the worktree before lola removes it (merge cleanup, kill); bounded, failures are only logged",
+            "One command per line. Runs in the worktree before Lola removes it, after a merge or a kill. Time-limited; failures are only logged.",
             null,
             commandVars,
           )}
-          {@render areaRow("Env", d.env, (v) => { d.env = v; }, "KEY=value\nAPI_URL=http://localhost", "one KEY=value per line", "env", envValueVars)}
+          {@render areaRow("Env", d.env, (v) => { d.env = v; }, "KEY=value\nAPI_URL=http://localhost", "One KEY=value per line.", "env", envValueVars)}
         {/snippet}
         {@render section("Worktree preparation", preparation)}
         {#snippet testing()}
@@ -1232,8 +1231,8 @@
             (v) => { d.devCommands = v; },
             "composer dev\nnpm run dev",
             d.portRange
-              ? "one long-running command per line, each in its own terminal tab — every session can run them at once, on its own $LOLA_PORT"
-              : "one long-running command per line — only the ACTIVE session runs them (one per project), each in its own terminal tab",
+              ? "One long-running command per line, each in its own terminal tab. Every session can run them at once, on its own $LOLA_PORT."
+              : "One long-running command per line, each in its own terminal tab. Only the active session of the project runs them.",
             null,
             commandVars,
           )}
@@ -1241,7 +1240,7 @@
             "Automatic ports",
             d.portRange.trim().toLowerCase() === "auto",
             () => { d.portRange = d.portRange.trim().toLowerCase() === "auto" ? "" : "auto"; },
-            "lola picks a free block for each session and remembers ports other apps hold",
+            "Lola picks free ports for each session",
           )}
           {#if d.portRange.trim().toLowerCase() !== "auto"}
           {@render textRow(
@@ -1251,7 +1250,7 @@
             "4100-4999",
             null,
             false,
-            "each session leases its own block as LOLA_PORT / LOLA_PORT_1..N, so dev commands can run in several sessions at once; empty = one active session",
+            "Each session gets its own ports as LOLA_PORT and LOLA_PORT_1..N, so dev commands can run in several sessions at once. Empty allows one active session.",
           )}
           {/if}
           {#if d.portRange}
@@ -1261,7 +1260,7 @@
                 <input type="number" min="1" max="20" step="1" class="{inputCls} num" aria-label="Ports per session"
                   placeholder="1" value={d.portsPerSession || ""}
                   oninput={(e) => { d.portsPerSession = Number(e.currentTarget.value) || 0; }} />
-                <span class={hintCls}>LOLA_PORT_1..N — empty = 1</span>
+                <span class={hintCls}>Available as LOLA_PORT_1..N. Empty means 1.</span>
               </span>
             </div>
           {/if}
@@ -1306,10 +1305,10 @@
                         selected={labelIdsFor(sel, opts)} onChange={(v) => { memberLabels[m.name] = v; }} />
                     {:else}
                       <textarea class="{inputCls} block resize-y font-mono" rows="2" spellcheck="false"
-                        aria-label="Labels for {displayName(m)}" placeholder={"apps/website\none label name or UUID per line"}
+                        aria-label="Labels for {displayName(m)}" placeholder={"apps/website\nOne label name or UUID per line"}
                         value={linesToText(sel)} oninput={(e) => { memberLabels[m.name] = splitLines(e.currentTarget.value); }}></textarea>
                     {/if}
-                    <span class={hintCls}>Checked out only for issues carrying one of these labels. None = every issue.</span>
+                    <span class={hintCls}>Checked out only for issues carrying one of these labels. None means every issue.</span>
                   </div>
                 {/if}
               </li>
@@ -1363,20 +1362,20 @@
         {@render stackNote()}
         {#snippet included()}
           <div class={rowTopCls}>
-            {@render cap("Included for", null, "Checked out only for issues carrying one of these labels. Empty = every issue.")}
+            {@render cap("Included for", null, "Checked out only for issues carrying one of these labels. Empty means every issue.")}
             {#if meta?.labels}
               {@const opts = meta.labels}
               <span>
                 <CheckboxOptions label="Included for" options={opts}
                   selected={labelIdsFor(d.labels, opts)} onChange={(v) => { d.labels = v; }} />
-                <span class={hintCls}>Checked out only for issues carrying one of these labels. Empty = every issue.</span>
+                <span class={hintCls}>Checked out only for issues carrying one of these labels. Empty means every issue.</span>
               </span>
             {:else}
               <span>
                 <textarea class="{inputCls} block resize-y font-mono" rows="2" spellcheck="false"
-                  aria-label="Included for" placeholder={"apps/website\none label name or UUID per line"}
+                  aria-label="Included for" placeholder={"apps/website\nOne label name or UUID per line"}
                   value={linesToText(d.labels)} oninput={(e) => { d.labels = splitLines(e.currentTarget.value); }}></textarea>
-                <span class={hintCls}>{metaTeam ? (metaLoading ? "Loading Linear labels…" : "Linear labels unavailable — type names, group/name or UUIDs.") : "The stack has no team yet — type label names, group/name or UUIDs."} Empty = every issue.</span>
+                <span class={hintCls}>{metaTeam ? (metaLoading ? "Loading Linear labels…" : "Linear labels are unavailable. Type names, group/name or UUIDs.") : "The stack has no team yet. Type label names, group/name or UUIDs."} Empty means every issue.</span>
               </span>
             {/if}
           </div>
@@ -1394,7 +1393,7 @@
         {/if}
 
         {#snippet pickup()}
-          {@render boolRow("Enabled", d.enabled, () => { d.enabled = !d.enabled; enabledAuto = false; }, "poll Linear for matching issues")}
+          {@render boolRow("Enabled", d.enabled, () => { d.enabled = !d.enabled; enabledAuto = false; }, "Start a session for each matching Linear issue")}
 
           <div class={rowCls}>
             <span class={labelCls}>Concurrency cap</span>
@@ -1423,8 +1422,8 @@
             "requirePlan",
             !!d.requirePlan,
             () => { d.requirePlan = !d.requirePlan; },
-            "approve a plan before the agent edits files",
-            "The agent investigates read-only and submits a plan; it may edit files only once a human approves it — in the app, with `lola plan-gate approve`, or in the Linear agent session.",
+            "Approve a plan before the agent edits files",
+            "The agent investigates read-only and submits a plan; it may edit files only once a person approves it, in the app, with `lola plan-gate approve`, or in the Linear agent session.",
           )}
         {/snippet}
         {@render section("Plan approval", planGate)}
@@ -1441,7 +1440,7 @@
             </div>
           {/if}
 
-          {@render idRow("Project", d.projectId, meta?.projects ?? null, (v) => { d.projectId = v; }, "(any project)")}
+          {@render idRow("Project", d.projectId, meta?.projects ?? null, (v) => { d.projectId = v; }, "Any project")}
           {@render idRow(
             "Cycle mode",
             d.cycleMode,
@@ -1453,7 +1452,7 @@
             (v) => { d.cycleMode = v; },
           )}
           {#if d.cycleMode === "pinned"}
-            {@render idRow("Cycle", d.cycleId, meta?.cycles ?? null, (v) => { d.cycleId = v; }, "(pick a cycle)")}
+            {@render idRow("Cycle", d.cycleId, meta?.cycles ?? null, (v) => { d.cycleId = v; }, "Choose a cycle")}
           {/if}
 
           {@render multiRow("Workflow states", d.stateIds, meta?.states ?? null, (v) => { d.stateIds = v; })}
@@ -1470,7 +1469,7 @@
             (v) => { d.assigneeMode = v; },
           )}
           {#if d.assigneeMode === "user"}
-            {@render idRow("Assignee user", d.assigneeUserId, meta?.members ?? null, (v) => { d.assigneeUserId = v; }, "(pick a user)")}
+            {@render idRow("Assignee user", d.assigneeUserId, meta?.members ?? null, (v) => { d.assigneeUserId = v; }, "Choose a person")}
           {/if}
 
         {/snippet}
@@ -1499,7 +1498,7 @@
             d.onSentSetLabel,
             meta?.labels ?? null,
             (v) => { d.onSentSetLabel = v; },
-            "(none)",
+            "None",
             "onSentSetLabel",
           )}
           {/if}
@@ -1508,26 +1507,26 @@
         {@render section("Labels and repeat pickup", labels)}
       </div>
     {:else if shownTab === "writeback"}
-      <p class="copy mb-4 text-sm text-faint">Optional updates. Empty leaves states unchanged.</p>
+      <p class="copy mb-4 text-sm text-faint">What Lola writes back to Linear. “None” leaves the issue as it is.</p>
       <div class="space-y-5">
         {#snippet spawned()}
-          {@render idRow("On-spawn state", d.onSpawnStateId, meta?.states ?? null, (v) => { d.onSpawnStateId = v; }, "(none)")}
+          {@render idRow("On-spawn state", d.onSpawnStateId, meta?.states ?? null, (v) => { d.onSpawnStateId = v; }, "None")}
           {@render boolRow("Comment on spawn", d.commentOnSpawn, () => { d.commentOnSpawn = !d.commentOnSpawn; })}
         {/snippet}
         {@render section("Session starts", spawned)}
         {#snippet pullRequest()}
-          {@render idRow("On-PR state", d.onPrStateId, meta?.states ?? null, (v) => { d.onPrStateId = v; }, "(none)")}
-          {@render boolRow("PR requires checks", d.prRequiresChecks, () => { d.prRequiresChecks = !d.prRequiresChecks; }, "only after CI passes")}
+          {@render idRow("On-PR state", d.onPrStateId, meta?.states ?? null, (v) => { d.onPrStateId = v; }, "None")}
+          {@render boolRow("PR requires checks", d.prRequiresChecks, () => { d.prRequiresChecks = !d.prRequiresChecks; }, "Only after CI passes")}
           {@render boolRow("Comment on PR", d.commentOnPr, () => { d.commentOnPr = !d.commentOnPr; })}
         {/snippet}
         {@render section("Pull request opens", pullRequest)}
         {#snippet merged()}
-          {@render idRow("On-merged state", d.onMergedStateId, meta?.states ?? null, (v) => { d.onMergedStateId = v; }, "(none)")}
+          {@render idRow("On-merged state", d.onMergedStateId, meta?.states ?? null, (v) => { d.onMergedStateId = v; }, "None")}
           {@render boolRow("Comment on merged", d.commentOnMerged, () => { d.commentOnMerged = !d.commentOnMerged; })}
         {/snippet}
         {@render section("Pull request merges", merged)}
         {#snippet blocked()}
-          {@render idRow("Blocked label", d.blockedLabelId, meta?.labels ?? null, (v) => { d.blockedLabelId = v; }, "(none)", "blockedLabelId")}
+          {@render idRow("Blocked label", d.blockedLabelId, meta?.labels ?? null, (v) => { d.blockedLabelId = v; }, "None", "blockedLabelId")}
           {@render boolRow("Comment on blocked", d.commentOnBlocked, () => { d.commentOnBlocked = !d.commentOnBlocked; })}
         {/snippet}
         {@render section("Session is blocked", blocked)}
@@ -1535,34 +1534,36 @@
     {/if}
   {/if}
 
+  {#snippet footer()}
   <!-- The save error, inline and above the footer where it can't hide behind the
        backdrop. A Go error can be long and multi-line, so it wraps rather than
        truncating and stays selectable; dismissable, and cleared on the next save. -->
   {#if saveErr}
-    <div role="alert" class="mt-3 flex items-start gap-2 rounded border border-bad/40 bg-bad/10 px-3 py-2 text-sm text-bad">
+    <div role="alert" class="mb-3 flex max-h-32 items-start gap-2 overflow-auto rounded border border-bad/40 bg-bad/10 px-3 py-2 text-sm text-bad">
       <span class="min-w-0 flex-1 font-mono break-words whitespace-pre-wrap select-text">{saveErr}</span>
-      <Button variant="danger" size="xs" icon aria-label="dismiss error" onclick={() => (saveErr = "")}><Icon name="x" size={14} /></Button>
+      <Button variant="danger" size="xs" icon aria-label="Dismiss error" onclick={() => (saveErr = "")}><Icon name="x" size={14} /></Button>
     </div>
   {/if}
-
-  {#snippet footer()}
     <div class="flex items-center gap-2">
       {#if f && !f.isNew}
         {#if confirmRemove}
           <Button variant="danger-solid" size="md" onclick={remove}>{role === "stack" ? "Remove stack" : "Remove project"}</Button>
           <Button size="md" onclick={() => (confirmRemove = false)}>Cancel</Button>
         {:else}
-          <Button variant="danger" size="md" onclick={() => {
+          <Button variant="danger" size="md" class="-ml-3.5" onclick={() => {
             // A stack asks which members to keep, in the shared confirm dialog.
             // The form closes only once the removal is confirmed; Cancel keeps it and its edits.
             if (role === "stack") askRemoveStack(origName, () => nav.closeOverlay());
             else confirmRemove = true;
-          }}>Remove</Button>
+          }}>{role === "stack" ? "Remove stack…" : "Remove project…"}</Button>
         {/if}
       {/if}
-      {#if saveBlock}<span id={`${formId}-save-why`} class="ml-auto text-right text-sm text-faint">{saveBlock}</span>{/if}
-      <Button size="md" class={saveBlock ? "" : "ml-auto"} onclick={requestClose}>Cancel</Button>
-      <Button variant="primary" size="md" disabled={!canSave} aria-describedby={saveBlock ? `${formId}-save-why` : undefined} onclick={() => save()}>{saving ? "Saving…" : "Save"}</Button>
+      <span class="ml-auto text-right text-sm {dirty && !saveBlock ? 'text-ink' : 'text-faint'}">
+        {#if saveBlock}<span id={`${formId}-save-why`}>{saveBlock}</span>
+        {:else if f && !f.isNew && !saving && !confirmRemove}<span role="status">{dirty ? "Unsaved changes" : "No unsaved changes"}</span>{/if}
+      </span>
+      {#if !confirmRemove}<Button size="md" onclick={requestClose}>Cancel</Button>{/if}
+      <Button variant="primary" size="md" disabled={!canSave || (!dirty && !f?.isNew)} aria-describedby={saveBlock ? `${formId}-save-why` : undefined} onclick={() => save()}>{f?.isNew ? (saving ? "Adding…" : "Add project") : saving ? "Saving…" : "Save"}</Button>
     </div>
   {/snippet}
 </Modal>

@@ -123,6 +123,9 @@ export function changedSpans(oldText: string, newText: string): { old: Span[]; n
     else j++;
   }
   if (!shared) return null;
+  // When most of both lines changed, marking nearly every word says less than the line colours do.
+  const weigh = (pieces: string[], keep?: boolean[]) => pieces.reduce((n, p, k) => (keep && !keep[k] ? n : n + p.trim().length), 0);
+  if (2 * weigh(a, keepA) < 0.5 * (weigh(a) + weigh(b))) return null;
   const spans = (pieces: string[], keep: boolean[]): Span[] => {
     const out: Span[] = [];
     let at = 0;

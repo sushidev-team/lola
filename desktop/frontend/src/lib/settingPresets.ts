@@ -5,10 +5,10 @@ export type Preset = { value: string; label: string };
 // https://code.claude.com/docs/en/model-config
 export const CLAUDE_MODELS: Preset[] = [
   { value: "", label: "Use agent default" },
-  { value: "sonnet", label: "Sonnet — balanced" },
-  { value: "opus", label: "Opus — complex reasoning" },
-  { value: "haiku", label: "Haiku — fast" },
-  { value: "fable", label: "Fable — long-running tasks" },
+  { value: "sonnet", label: "Sonnet · balanced" },
+  { value: "opus", label: "Opus · complex reasoning" },
+  { value: "haiku", label: "Haiku · fast" },
+  { value: "fable", label: "Fable · long-running tasks" },
   { value: "best", label: "Best available" },
 ];
 // https://learn.chatgpt.com/docs/models

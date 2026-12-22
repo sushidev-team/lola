@@ -12,7 +12,7 @@
   let busy = $state(false);
   let error = $state("");
   function close() { if (!busy) nav.closeOverlay(); }
-  onMount(() => { overlayClose.register(close); void tick().then(() => { nameInput?.focus(); nameInput?.select(); }); return () => overlayClose.unregister(close); });
+  onMount(() => { overlayClose.register(close); void tick().then(() => { nameInput?.select(); }); return () => overlayClose.unregister(close); });
   async function save() {
     if (busy) return;
     busy = true;
@@ -23,8 +23,8 @@
 </script>
 <Modal title="Rename session" onClose={() => { if (!busy) nav.closeOverlay(); }} width="480px">
   <form id={formId} class="grid gap-3" onsubmit={(e) => { e.preventDefault(); void save(); }}>
-    <label class="grid gap-1.5">Name<input bind:this={nameInput} class="lola-field" aria-describedby={`${formId}-hint`} bind:value={name} maxlength="100" disabled={busy} /></label>
-    <p id={`${formId}-hint`} class="copy text-sm text-ink-2">A display name only. The branch and directory stay the same.</p>
+    <label class="grid gap-1.5">Name<input bind:this={nameInput} data-initial-focus class="lola-field" aria-describedby={`${formId}-hint`} bind:value={name} maxlength="100" disabled={busy} /></label>
+    <p id={`${formId}-hint`} class="copy text-sm text-faint">A display name only. The branch and directory stay the same.</p>
     {#if error}<p role="alert" class="text-bad">{error}</p>{/if}
   </form>
   {#snippet footer()}

@@ -18,18 +18,18 @@
 
 <div class="flex min-w-0 items-center justify-between gap-1 px-3 pt-2 pb-2.5 empty:hidden">
   {#if !updates.isDev && updates.available}
-    <Button variant="secondary" size="xs" class="num border-accent! text-accent-ink!"
-      title="update available: v{updates.info?.latestVersion}" onclick={() => nav.openOverlay("update")}>
-      <span aria-hidden="true">↑</span> Update
+    <Button variant="secondary" size="xs" class="num"
+      title="Update available: v{updates.info?.latestVersion}" onclick={() => nav.openOverlay("update")}>
+      <Icon name="arrow-up" size={12} />Update
     </Button>
   {:else if updates.version && !updates.isDev}
-    <Button size="xs" class="num min-w-0 shrink!" title="check for updates" onclick={() => nav.openOverlay("update")}>
+    <Button size="xs" class="num min-w-0 shrink!" title="Check for updates" onclick={() => nav.openOverlay("update")}>
       <span class="truncate">v{updates.version}</span>
     </Button>
   {/if}
   {#if cleanup}
     <Button size="xs" icon={!busy && !cleanup.count}
-      class="ml-auto min-w-0 shrink! {busy || cleanup.count ? 'text-warn!' : ''}"
+      class="ml-auto min-w-0 shrink! "
       title={busy || cleanup.count ? "Review worktrees" : cleanupLabel}
       aria-label={cleanupLabel} onclick={() => nav.openOverlay("worktree-cleanup")}>
       <Icon name={busy ? "loader-circle" : "archive"} size={13} class={busy ? "motion-safe:animate-loading-ring" : ""} />

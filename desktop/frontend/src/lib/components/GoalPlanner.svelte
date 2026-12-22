@@ -10,7 +10,7 @@
   import GoalPlanEditor from "./GoalPlanEditor.svelte";
   import GoalPlanTasks from "./GoalPlanTasks.svelte";
 
-  let { project, onaccepted }: { project: string; onaccepted: (id: string) => void } = $props();
+  let { project, lead = false, onaccepted }: { project: string; /** The only thing to do here: shown as the primary action. */ lead?: boolean; onaccepted: (id: string) => void } = $props();
   let open = $state(false);
   let editing = $state(false);
   let title = $state("");
@@ -94,8 +94,8 @@
   }
 </script>
 
-<div class="border-t border-edge pt-3">
-  <button class="rounded px-2 py-1.5 text-sm text-accent hover:bg-sel/50" aria-expanded={open} disabled={editing} onclick={() => { if (!open) void show(); else open = false; }}>{open ? "Hide goal planner" : "Plan a goal"}</button>
+<div class={lead && !open ? "-mt-12 pb-10" : "border-t border-edge pt-3"}>
+  <div class={lead && !open ? "flex justify-center" : ""}><Button variant={lead && !open ? "primary" : open ? "ghost" : "secondary"} size={lead && !open ? "md" : "sm"} aria-expanded={open} disabled={editing} onclick={() => { if (!open) void show(); else open = false; }}>{open ? "Hide goal planner" : "Plan a goal"}</Button></div>
   {#if open}
     <section aria-label="Goal planner" class="mt-3 space-y-4">
       <div>

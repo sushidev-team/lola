@@ -9,7 +9,6 @@
   import { ssh } from "$lib/ssh.svelte";
   import { answerRowId, foldLabel, turnAsk, turnFiles, turnParts, workLabel, type StoryRow as StoryRowData, type Turn } from "$lib/turns";
   import { plainInline } from "$lib/answerblocks";
-  import { clockTime } from "$lib/ssh";
   import Chevron from "../Chevron.svelte";
   import Icon from "../Icon.svelte";
   import StoryRow from "./StoryRow.svelte";
@@ -156,7 +155,7 @@
 {#snippet timestamp(at: number)}
   {#if Number.isFinite(at) && at > 0}
     {@const date = new Date(at)}
-    <time class="cv-time" datetime={date.toISOString()} title={date.toLocaleString()}>{clockTime(date.toISOString())}</time>
+    <time class="cv-time" datetime={date.toISOString()} title={date.toLocaleString()}>{date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>
   {/if}
 {/snippet}
 
@@ -164,7 +163,7 @@
     <div
       data-row={row.id}
       data-kind={row.kind}
-      class="-mx-2 scroll-mt-2 rounded-sm px-2 {row.id === answerId ? 'cv-result' : ''} {fresh?.(row.id) ? 'ssh-fade-in' : ''} {cursor === row.id ? 'bg-sel/30' : ''}"
+      class="-mx-2 scroll-mt-2 rounded-sm px-2 {row.id === answerId ? 'cv-result' : ''} {row !== person && fresh?.(row.id) ? 'cv-arrive' : ''} {cursor === row.id ? 'bg-sel/30' : ''}"
     >
       <StoryRow active={live && row.id === turn.rows.at(-1)?.id} {sessionId} {row} {chars} {showHost} {nested} role={row.id === answerId ? "answer" : "narration"} {latest} showReceiptClock={!(joinedReceipt && row === receipt)} files={row.kind === "receipt" ? files : undefined} />
     </div>

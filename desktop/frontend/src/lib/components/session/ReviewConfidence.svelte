@@ -20,8 +20,9 @@
   let panel = $state<HTMLDivElement>();
   const confidence = $derived(reviewConfidence(pkg, facts));
   const score = $derived(confidence.score);
-  const tone = $derived(checking || score === null ? 'none' : confidence.failed ? 'bad' : score >= 75 ? 'good' : 'warn');
-  const observed = $derived(confidence.evidence === null ? null : Math.round(confidence.evidence));
+  // Red is for a broken build or conflicts. Open threads and requested changes are only unfinished.
+  const broken = $derived(confidence.signals.some(signal => signal.failed && ['CI checks', 'Merge conflicts'].includes(signal.label)));
+  const tone = $derived(checking || score === null ? 'none' : broken ? 'bad' : confidence.failed ? 'warn' : score >= 75 ? 'good' : 'warn');
   async function toggle() { open = !open; if (open) { await tick(); panel?.focus(); } }
   function close() { open = false; root?.querySelector<HTMLButtonElement>('.info button')?.focus(); }
   function onKey(event: KeyboardEvent) {
@@ -44,12 +45,12 @@
     </div>
     <div class="body">
       <div class="title"><h2>Confidence</h2>{#if !phone}<span class="info"><Button icon size="xs" aria-label="About confidence" aria-haspopup="dialog" aria-expanded={open} aria-controls={id} onclick={toggle}><Icon name="info" size={14}/></Button></span>{/if}</div>
-      <p class="verdict" class:issues={!checking && confidence.failed > 0}>{#if checking}<Skeleton width="90px" height="14px"/>{:else}{confidence.label}{/if}</p>
+      <p class="verdict">{#if checking}<Skeleton width="90px" height="14px"/>{:else}{confidence.label}{/if}</p>
     </div>
   </div>
   {#if !checking}<div class="parts">
-    <span class="part" class:issues={confidence.failed > 0}><i>Checks</i><b>{observed === null ? '–' : observed}</b></span>
-    <span class="part"><i>Agent</i><b>{confidence.agent ? confidence.agent.score : '–'}</b></span>
+    <span class="part"><i>Checks passed</i><b>{confidence.observed ? `${confidence.confirmed} of ${confidence.observed}` : 'Pending'}</b></span>
+    <span class="part"><i>Agent’s own estimate</i><b>{confidence.agent ? `${confidence.agent.score} of 100` : 'Not given'}</b></span>
   </div>{/if}
   {#if !phone && confidenceRequest?.message}<p class="hint" role={confidenceRequest.state === 'error' ? 'alert' : 'status'}>{confidenceRequest.message}</p>{/if}
   {#if open && !phone}
@@ -76,21 +77,20 @@
 {/if}
 
 <style>
-  .conf { --tone:var(--color-ink-2); min-width:0; display:grid; gap:8px; padding:10px 12px; border:1px solid var(--color-edge); border-radius:12px; background:var(--color-panel); }
+  .conf { --tone:var(--color-ink-2); min-width:0; display:grid; gap:10px; }
   .conf[data-tone='good'] { --tone:var(--color-good); } .conf[data-tone='warn'] { --tone:var(--color-warn); } .conf[data-tone='bad'] { --tone:var(--color-bad); }
   .row { display:flex; align-items:center; gap:14px; min-width:0; }
   .gauge { position:relative; flex-shrink:0; width:48px; height:48px; }
   .dial { position:absolute; inset:0; border-radius:50%; background:conic-gradient(var(--tone) calc(var(--p) * 1%), color-mix(in srgb,var(--color-edge) 80%,transparent) 0); -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px)); mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px)); }
   .num { position:absolute; inset:0; display:grid; place-items:center; font-family:var(--font-mono); font-variant-numeric:lining-nums tabular-nums slashed-zero; font-size:13px; color:var(--color-ink-2); }
-  .num strong { font-size:17px; font-weight:700; letter-spacing:-.03em; color:var(--tone); }
+  .num strong { font-size:17px; font-weight:700; letter-spacing:-.03em; color:var(--color-ink); }
   .body { min-width:0; display:grid; gap:3px; flex:1; }
   .title { display:flex; align-items:center; gap:2px; }
   h2 { font-size:12px; font-weight:500; color:var(--color-ink-2); }
   .verdict { font-size:14px; line-height:1.3; font-weight:600; color:var(--color-ink); }
-  .verdict.issues,.issues b { color:var(--color-warn); }
-  .parts { display:flex; flex-wrap:wrap; gap:6px; }
-  .part { display:inline-flex; align-items:center; gap:6px; padding:3px 9px; border-radius:999px; background:color-mix(in srgb,var(--color-ink) 6%,transparent); font-size:11px; color:var(--color-ink-2); }
-  .part i { font-style:normal; } .part b { font-family:var(--font-mono); font-weight:600; font-size:12px; color:var(--color-ink); font-variant-numeric:tabular-nums; }
+  .parts { display:grid; gap:4px; }
+  .part { display:flex; align-items:baseline; justify-content:space-between; gap:12px; font-size:12px; line-height:20px; color:var(--color-ink-2); }
+  .part i { font-style:normal; } .part b { font-weight:500; color:var(--color-ink); font-variant-numeric:tabular-nums; }
   .explain { display:grid; gap:10px; padding-top:12px; border-top:1px solid color-mix(in srgb,var(--color-edge) 60%,transparent); font-size:12px; color:var(--color-ink-2); }
   .explain:focus { outline:none; }
   .explain-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
@@ -99,6 +99,6 @@
   dl { margin:0; display:grid; gap:6px; }
   dl > div { display:flex; align-items:center; justify-content:space-between; gap:12px; }
   dt small { margin-left:4px; font-size:11px; } dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; color:var(--color-ink); }
-  .signals { padding-top:8px; border-top:1px dashed var(--color-edge); }
+  .signals { padding-top:8px; border-top:1px solid var(--color-edge); }
   .note { margin:0; line-height:1.5; }
 </style>

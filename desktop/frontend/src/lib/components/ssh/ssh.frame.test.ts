@@ -34,7 +34,7 @@ describe("the workspace", () => {
     render(Workspace, { sessionId: SID });
     await waitFor(() => expect(svc.Timeline).toHaveBeenCalledWith({ session: SID, after: 0 }));
     expect(screen.getAllByText("prod-api").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("PROD").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Prod").length).toBeGreaterThan(0);
   });
   it("tier band follows the connection", async () => {
     const stg = conn({ id: "c2", host: "staging", alias: "staging", tier: "staging" });
@@ -179,7 +179,7 @@ describe("the chip", () => {
   it("reads tier, host and the most urgent fact, and opens the workspace", async () => {
     const open = vi.spyOn(ssh, "open");
     render(SSHChip, { sessionId: SID, info: { connections: [conn({ pendingApprovals: 2 })], needsHuman: true, lastSeq: 1 } as never });
-    expect(screen.getByText("PROD")).toBeInTheDocument();
+    expect(screen.getByText("Prod")).toBeInTheDocument();
     expect(screen.getByText("2 to approve")).toHaveClass("text-orange");
     await fireEvent.click(screen.getByText("2 to approve"));
     expect(open).toHaveBeenCalledWith(SID, { conn: "c1", dock: true });
@@ -208,7 +208,10 @@ describe("new session", () => {
     expect(refused).toBeDisabled();
     expect(screen.getByText(/no sandbox is available/)).toBeInTheDocument();
     const prod = await screen.findByRole("radio", { name: /prod/ });
-    await waitFor(() => expect(prod).toHaveAttribute("aria-checked", "true"));
+    // Production is never preselected: a person picks it.
+    expect(prod).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("button", { name: "Connect to host" })).toBeDisabled();
+    await fireEvent.click(prod);
     await fireEvent.click(screen.getByRole("button", { name: "Connect to prod" }));
     await screen.findByRole("alert");
     expect(screen.getByRole("alert")).toHaveTextContent("ssh is missing");

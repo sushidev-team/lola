@@ -16,6 +16,9 @@
   import Chevron from "$lib/components/Chevron.svelte";
   import HubSyncButton from "$lib/components/hub/HubSyncButton.svelte";
   import FixAllButton from "$lib/components/hub/FixAllButton.svelte";
+  import EmptyState from "$lib/components/EmptyState.svelte";
+  import Skeleton from "$lib/components/Skeleton.svelte";
+  import { agentName } from "$lib/homerows";
   import UpdateAllDialog from "$lib/components/hub/UpdateAllDialog.svelte";
   import TeamShares from "$lib/components/hub/TeamShares.svelte";
   import SharedSessionPane from "$lib/components/hub/SharedSessionPane.svelte";
@@ -37,7 +40,6 @@
     attemptLine,
     boardSections,
     claimProjects,
-    deliveryClass,
     deliveryLabel,
     deviceOnline,
     dockerDown,
@@ -54,7 +56,6 @@
     onlineCount,
     packageLine,
     prURL,
-    severityClass,
     severityCounts,
     severityFill,
     severityLabel,
@@ -126,11 +127,14 @@
   /** The board is shown but the hub did not answer the last read. */
   const stale = $derived(!!hub.board && (!!hub.boardError || conn.tone === "bad"));
 
-  const toneCls: Record<string, string> = {
-    good: "border-good/40 bg-good/10 text-good",
-    bad: "border-bad/40 bg-bad/10 text-bad",
-    warn: "border-warn/40 bg-warn/10 text-warn",
+  const CONNECTION: Record<string, { icon: "circle-check" | "circle-x" | "triangle-alert"; cls: string }> = {
+    good: { icon: "circle-check", cls: "text-good" },
+    bad: { icon: "circle-x", cls: "text-bad" },
+    warn: { icon: "triangle-alert", cls: "text-warn" },
   };
+
+  /** This Mac first, then the ones that can take work, then the rest. */
+  const roster = $derived([...macs].sort((a, b) => Number(b.me) - Number(a.me) || Number(deviceOnline(b, now)) - Number(deviceOnline(a, now))));
 
   /** The project a person picked for an item (or group) several projects could run. */
   let picks = $state<Record<string, string>>({});
@@ -244,6 +248,7 @@
   let expanded = $state<Record<string, boolean>>({});
   const working = $derived(workGroups(sections.mine, sections.teammates, st));
   const finishedCount = $derived(sections.done.length + sections.failed.length + sections.escalated.length);
+  const progressCount = $derived(sections.mine.length + sections.teammates.length);
   const toggle = (key: string) => (expanded = { ...expanded, [key]: !expanded[key] });
 
   function askReleaseGroup(g: WorkGroup) {
@@ -421,28 +426,52 @@
     }, 4000);
   });
 
-  const NEEDS_TAG: Record<NeedsKind, { text: string; cls: string }> = {
-    taken: { text: "Taken by another Mac", cls: "border-bad/40 bg-bad/10 text-bad" },
-    failed: { text: "Failed", cls: "border-bad/40 bg-bad/10 text-bad" },
-    escalated: { text: "Escalated", cls: "border-warn/40 bg-warn/10 text-warn" },
-    review: { text: "Waiting on review", cls: "border-warn/40 bg-warn/10 text-warn" },
-    critical: { text: "Critical", cls: "border-bad/40 bg-bad/10 text-bad" },
+  // Red is for what broke, orange for what waits on a person.
+  const NEEDS_TONE: Record<NeedsKind, string> = {
+    taken: "text-orange",
+    failed: "text-bad",
+    escalated: "text-orange",
+    review: "text-orange",
+    critical: "text-orange",
   };
+
+  /** Only a pull request that needs work is coloured; the rest reads as metadata. */
+  function deliveryTone(d: string): string {
+    if (d === "ci_failed" || d === "merge_conflict") return "text-bad";
+    if (d === "changes_requested") return "text-orange";
+    return "text-ink-2";
+  }
+
+  /** The first clause is the state, the rest explains it. */
+  function splitWhy(why: string): [string, string] {
+    const i = why.indexOf(" · ");
+    return i < 0 ? [why, ""] : [why.slice(0, i), why.slice(i)];
+  }
 </script>
 
-{#snippet sevBar(items: HubBoardItem[], cls = "")}
-  {@const tally = severityTally(items)}
-  <span class="flex h-1.5 overflow-hidden rounded-full bg-edge/50 {cls}" role="img" aria-label={severityCounts(items) || "No severity"}>
-    {#each tally as t (t.severity)}
-      <span class="h-full {severityFill(t.severity)}" style:flex-grow={t.count}></span>
-    {/each}
-  </span>
+{#snippet sevMark(sev: string | undefined)}
+  {#if sev}
+    <span class="inline-flex items-center gap-1.5 text-sm text-ink-2" data-severity={sev.toLowerCase()}><span class="size-2 shrink-0 rounded-[2px] {severityFill(sev.toLowerCase() === 'medium' ? 'moderate' : sev.toLowerCase())}" aria-hidden="true"></span>{severityLabel(sev)}</span>
+  {/if}
 {/snippet}
 
-{#snippet sevChip(sev: string | undefined)}
-  {#if sev}
-    <span class="inline-flex shrink-0 items-center rounded-full border px-2 text-sm {severityClass(sev)}" data-severity={sev.toLowerCase()}>{severityLabel(sev)}</span>
-  {/if}
+{#snippet sectionHead(id: string, title: string, count: number | null, hint = "", extra: import("svelte").Snippet | null = null)}
+  <header class="flex min-h-9 min-w-0 items-center gap-3 border-b border-edge pb-1.5">
+    <h2 {id} class="shrink-0 text-lg text-ink">{title}{#if count !== null}{" "}<span class="num ml-1 text-base font-normal text-faint">{count}</span>{/if}</h2>
+    {#if hint}<p class="min-w-0 truncate text-sm text-faint" title={hint}>{hint}</p>{/if}
+    {#if extra}<span class="ml-auto shrink-0">{@render extra()}</span>{/if}
+  </header>
+{/snippet}
+
+{#snippet ghostRows(n: number)}
+  <ul class="divide-y divide-edge/40" aria-hidden="true">
+    {#each { length: n } as _, i (i)}
+      <li class="grid min-h-14 grid-cols-[minmax(0,1fr)_72px] items-center gap-4 px-2 py-2">
+        <span class="grid gap-1.5"><Skeleton width={["34%", "26%", "40%"][i % 3]} /><Skeleton width={["52%", "44%", "60%"][i % 3]} height="10px" /></span>
+        <Skeleton height="24px" />
+      </li>
+    {/each}
+  </ul>
 {/snippet}
 
 <!-- A refusal, in plain words. Docker being down is the one a person fixes
@@ -458,48 +487,45 @@
   {/if}
 {/snippet}
 
+<!-- A read that failed: what is true, and the way to ask again. -->
+{#snippet readError(msg: string)}
+  <div role="alert" class="flex min-w-0 items-center gap-2 py-2.5 text-ink-2">
+    <span class="text-bad"><Icon name="circle-alert" size={14} /></span>
+    <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{hubReason(msg)}</span>
+    <Button size="xs" variant="secondary" onclick={() => void hub.refresh({ fresh: true })}>Try again</Button>
+  </div>
+{/snippet}
+
 {#snippet projectPick(it: HubBoardItem, key: string, label: string)}
   {@const choices = claimProjects(it)}
   {#if it.local?.claimable && choices.length}
-    <Select aria-label="Project for {label}" bind:value={picks[key]}>
+    <Select class="w-44!" aria-label="Project for {label}" bind:value={picks[key]}>
       <option value="">Choose a project</option>
       {#each choices as p (p)}<option value={p}>{projectName(p)}</option>{/each}
     </Select>
   {/if}
 {/snippet}
 
-{#snippet whoChip(w: { name: string; device: string; mine: boolean } | null)}
-  {#if w}
-    <span class="inline-flex min-w-0 items-baseline gap-1.5" data-who>
-      <span class="min-w-0 truncate text-ink-2">{w.mine ? "This Mac" : w.name}</span>
-      {#if !w.mine && w.device && w.device !== w.name}<span class="min-w-0 truncate text-faint">{w.device}</span>{/if}
-    </span>
-  {/if}
-{/snippet}
-
 {#snippet prBits(it: HubBoardItem)}
   {@const pr = prURL(it)}
   {#if it.outcome?.delivery}
-    <span class="rounded px-1.5 text-sm {deliveryClass(it.outcome.delivery)}" data-delivery={it.outcome.delivery}>{deliveryLabel(it.outcome.delivery)}</span>
+    <span class="text-sm whitespace-nowrap {deliveryTone(it.outcome.delivery)}" data-delivery={it.outcome.delivery}>{deliveryLabel(it.outcome.delivery)}</span>
   {/if}
   {#if pr}
     <Button size="xs" icon aria-label="Open pull request" title={pr} onclick={() => store.openURL(pr)}><Icon name="git-pull-request" size={14} /></Button>
   {/if}
 {/snippet}
 
-<!-- One advisory per line, columns aligned across the group:
-     severity · id · package from → to · where · age · action. -->
-{#snippet itemRow(it: HubBoardItem, where: string, action: import("svelte").Snippet<[HubBoardItem]> | null, note = "")}
+<!-- One chore per line, columns aligned across the group:
+     severity, id, package from → to, where, age, action. -->
+{#snippet itemRow(it: HubBoardItem, where: string, action: import("svelte").Snippet<[HubBoardItem]> | null, note = "", indent = true)}
   {@const place = where || (it.reporters > 1 ? `${it.reporters} reporters` : "")}
-  <li class="team-row grid min-w-0 items-center gap-x-4 gap-y-1 py-2 pl-10 pr-3 {highlighted === it.id ? 'outline outline-2 -outline-offset-2 outline-accent' : ''}" data-board-item={it.id}>
-    <span class="flex w-[5.5rem] shrink-0">{@render sevChip(it.severity)}</span>
-    <span class="flex min-w-0 items-center gap-1.5">
-      <span class="shrink-0 text-faint" role="img" aria-label={kindLabel(it.kind)} title={kindLabel(it.kind)}><Icon name={kindIcon(it.kind)} size={13} /></span>
-      <span class="min-w-0 truncate text-ink" data-item-title>{itemTitle(it)}</span>
-    </span>
+  <li class="team-row group/row grid min-h-10 min-w-0 items-center gap-x-4 gap-y-0.5 py-1.5 pr-2 transition-colors duration-100 hover:bg-sel/40 {indent ? 'pl-8' : 'pl-2'} {highlighted === it.id ? 'outline outline-2 -outline-offset-2 outline-accent' : ''}" data-board-item={it.id}>
+    <span>{@render sevMark(it.severity)}</span>
+    <span class="min-w-0 truncate text-ink" title={`${kindLabel(it.kind)}: ${itemTitle(it)}`} data-item-title>{itemTitle(it)}</span>
     <span class="min-w-0 truncate font-mono text-sm text-ink-2" title={packageLine(it)}>{packageLine(it)}</span>
-    <span class="min-w-0 truncate text-sm text-faint" title={place}>{place}</span>
-    <span class="hidden text-sm text-faint xl:inline"><TimeAgo at={it.firstSeen} hint="First reported" /></span>
+    <span class="team-place min-w-0 truncate text-sm text-faint" title={place}>{place}</span>
+    <span class="team-age text-right text-sm text-faint"><TimeAgo at={it.firstSeen} hint="First reported" /></span>
     <span class="flex shrink-0 items-center justify-end gap-2">{#if action}{@render action(it)}{/if}</span>
     {#if note}<span class="col-span-full text-sm text-faint" data-claim-reason>{note}</span>{/if}
     {@render errorLine(it.id)}
@@ -509,7 +535,7 @@
 {#snippet claimAction(it: HubBoardItem)}
   {@const claimable = !!it.local?.claimable}
   {@render projectPick(it, it.id, itemTitle(it))}
-  <Button size="xs" disabled={!claimable || claimBusy(it.id) || joining} loading={claimBusy(it.id)}
+  <Button size="xs" class="text-ink-2! enabled:hover:text-ink!" disabled={!claimable || claimBusy(it.id) || joining} loading={claimBusy(it.id)}
     title={claimable ? `Claim ${itemTitle(it)}` : hubReason(it.local?.reason) || "Not claimable on this Mac"}
     onclick={() => askClaim(it)}>Claim</Button>
 {/snippet}
@@ -530,289 +556,207 @@
       <Icon name="external-link" size={14} /> {it.escalation.identifier || "Linear issue"}
     </Button>
   {:else if it.escalation?.pending}
-    <span class="text-sm text-warn">Linear issue on its way</span>
+    <span class="text-sm text-faint">Linear issue on its way</span>
   {/if}
 {/snippet}
 
-{#snippet finished(rows: HubBoardItem[], empty: string)}
-  {#if rows.length === 0}
-    <p class="px-1 py-2 text-sm text-faint">{empty}</p>
-  {:else}
-    <ul class="mt-1 divide-y divide-edge/40">
-      {#each rows as it (it.id)}
-        {@const who = whoOf(it)}
-        {@const hist = it.history ?? []}
-        {@const why = whyLine(it)}
-        <li class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-2 {highlighted === it.id ? 'outline outline-2 -outline-offset-2 outline-accent' : ''}" data-board-item={it.id}>
-          <span class="grid min-w-0">
-            <span class="flex min-w-0 items-center gap-1.5">
-              <span class="min-w-0 truncate text-sm text-ink" data-item-title>{itemTitle(it)}</span>
-              {#if it.package}<span class="min-w-0 truncate font-mono text-sm text-faint">{it.package}</span>{/if}
-            </span>
-            <span class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-sm text-faint" data-finished-meta>
-              <span class="min-w-0 truncate">{it.repo}</span>
-              {#if who}<span>·</span>{@render whoChip(who)}{/if}
-              <span>·</span><TimeAgo at={it.lastSeen} hint="Last update" />
-              {#if why}<span>· {why}</span>{/if}
-            </span>
+{#snippet finished(rows: HubBoardItem[])}
+  <ul class="divide-y divide-edge/40">
+    {#each rows as it (it.id)}
+      {@const who = whoOf(it)}
+      {@const hist = it.history ?? []}
+      {@const why = whyLine(it)}
+      <li class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-2 py-2 {highlighted === it.id ? 'outline outline-2 -outline-offset-2 outline-accent' : ''}" data-board-item={it.id}>
+        <span class="grid min-w-0 gap-0.5">
+          <span class="flex min-w-0 items-baseline gap-2">
+            <span class="min-w-0 truncate text-ink" data-item-title>{itemTitle(it)}</span>
+            {#if it.package}<span class="min-w-0 truncate font-mono text-sm text-ink-2">{it.package}</span>{/if}
           </span>
-          <span class="flex shrink-0 items-center gap-1.5">{@render resultAction(it)}</span>
-          {#if hist.length}
-            <span class="col-span-full">
-              <Button size="xs" aria-expanded={!!historyOpen[it.id]} onclick={() => (historyOpen = { ...historyOpen, [it.id]: !historyOpen[it.id] })}>
-                <Chevron open={!!historyOpen[it.id]} /> History <span class="num text-faint">{hist.length}</span>
-              </Button>
-              {#if historyOpen[it.id]}
-                <ol class="mt-1 grid gap-1 border-l border-edge pl-3 text-sm" data-history={it.id}>
-                  {#each hist as a, i (i)}
-                    {@const l = attemptLine(a)}
-                    <li class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-2">
-                      <span class="min-w-0"><span class="text-ink-2">{l.what}</span> <span class="text-faint">· {l.who}</span></span>
-                      <span class="text-faint"><TimeAgo at={a.at} /></span>
-                    </li>
-                  {/each}
-                </ol>
-              {/if}
-            </span>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-  {/if}
+          <span class="min-w-0 text-sm text-faint" data-finished-meta>{it.repo}{#if who}{" · "}{who.mine ? "This Mac" : who.name}{#if !who.mine && who.device && who.device !== who.name}{" · "}{who.device}{/if}{/if}{" · "}<TimeAgo at={it.lastSeen} hint="Last update" />{#if why}{" · "}{why}{/if}</span>
+        </span>
+        <span class="flex shrink-0 items-center gap-1.5">{@render resultAction(it)}</span>
+        {#if hist.length}
+          <span class="col-span-full -ml-1.5 mt-0.5">
+            <Button size="xs" aria-expanded={!!historyOpen[it.id]} onclick={() => (historyOpen = { ...historyOpen, [it.id]: !historyOpen[it.id] })}>
+              <Chevron open={!!historyOpen[it.id]} /> History <span class="num">{hist.length}</span>
+            </Button>
+            {#if historyOpen[it.id]}
+              <ol class="mt-1 ml-3 grid gap-1 border-l border-edge pl-3 text-sm" data-history={it.id}>
+                {#each hist as a, i (i)}
+                  {@const l = attemptLine(a)}
+                  <li class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-2">
+                    <span class="min-w-0"><span class="text-ink-2">{l.what}</span>{" "}<span class="text-faint">· {l.who}</span></span>
+                    <span class="text-faint"><TimeAgo at={a.at} /></span>
+                  </li>
+                {/each}
+              </ol>
+            {/if}
+          </span>
+        {/if}
+      </li>
+    {/each}
+  </ul>
 {/snippet}
 
 {#snippet needsRow(n: NeedsRow)}
   {@const it = n.item}
-  {@const tag = NEEDS_TAG[n.kind]}
   {@const claimable = !!it?.local?.claimable}
-  <li class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 {highlighted === n.id ? 'outline outline-2 -outline-offset-2 outline-accent' : ''}"
+  {@const [state, more] = splitWhy(n.why)}
+  <li class="grid min-h-14 min-w-0 grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 px-2 py-2.5 {highlighted === n.id ? 'outline outline-2 -outline-offset-2 outline-accent' : ''}"
     data-needs-item={n.id} data-needs-kind={n.kind}>
+    <span class="self-start pt-px {NEEDS_TONE[n.kind]}"><Icon name={n.kind === "failed" ? "circle-x" : "circle-alert"} size={14} /></span>
     <span class="grid min-w-0 gap-0.5">
-      <span class="flex min-w-0 flex-wrap items-center gap-2">
-        <span class="inline-flex shrink-0 items-center rounded-full border px-2 text-sm {tag.cls}">{tag.text}</span>
-        <span class="min-w-0 truncate text-ink" data-item-title>{n.title}</span>
-        {#if it?.package}<span class="min-w-0 truncate font-mono text-sm text-faint">{it.package}</span>{/if}
+      <span class="flex min-w-0 items-baseline gap-2">
+        <span class="min-w-0 truncate font-medium text-ink" data-item-title>{n.title}</span>
+        {#if it?.package}<span class="min-w-0 truncate font-mono text-sm text-ink-2">{it.package}</span>{/if}
+        {#if n.repo}<span class="min-w-0 truncate text-sm text-faint">{n.repo}</span>{/if}
       </span>
-      <span class="min-w-0 truncate text-sm text-faint">{n.repo}{#if n.repo && n.why} · {/if}<span data-needs-why>{n.why}</span></span>
+      <span class="min-w-0 text-sm text-ink-2" data-needs-why><span class={NEEDS_TONE[n.kind]}>{state}</span>{more}</span>
     </span>
     <span class="flex shrink-0 flex-wrap items-center justify-end gap-2">
-      {#if n.session}<Button size="xs" variant="secondary" onclick={() => nav.openSession(n.session)}><Icon name="terminal" size={14} /> Open session</Button>{/if}
-      {#if n.pr}<Button size="xs" variant="secondary" title={n.pr} onclick={() => store.openURL(n.pr)}><Icon name="git-pull-request" size={14} /> Open PR</Button>{/if}
-      {#if n.issue}<Button size="xs" variant="secondary" title={n.issue} onclick={() => store.openURL(n.issue)}><Icon name="external-link" size={14} /> Open Linear issue</Button>{/if}
+      {#if n.pr}<Button size="sm" title={n.pr} onclick={() => store.openURL(n.pr)}><Icon name="git-pull-request" size={14} /> Open PR</Button>{/if}
+      {#if n.issue}<Button size="sm" variant="secondary" title={n.issue} onclick={() => store.openURL(n.issue)}><Icon name="external-link" size={14} /> Open Linear issue</Button>{/if}
+      {#if n.session}<Button size="sm" variant="secondary" onclick={() => nav.openSession(n.session)}><Icon name="terminal" size={14} /> Open session</Button>{/if}
       {#if it && claimable}
         {@render projectPick(it, `needs:${n.id}`, n.title)}
-        <Button size="xs" variant="primary" disabled={claimBusy(it.id) || joining} loading={claimBusy(it.id)}
+        <Button size="sm" variant={n.kind === "critical" ? "primary" : "secondary"} disabled={claimBusy(it.id) || joining} loading={claimBusy(it.id)}
           onclick={() => askClaim(it, { errKey: `needs:${n.id}`, pickKey: `needs:${n.id}`, again: n.kind !== "critical" })}>{n.kind === "critical" ? "Claim" : "Claim again"}</Button>
       {/if}
     </span>
     {#if it && !claimable && it.local?.reason && (n.kind === "critical" || n.kind === "failed")}
-      <span class="col-span-full text-sm text-faint" data-claim-reason>Can't claim here: {hubReason(it.local.reason)}</span>
+      <span class="col-start-2 -col-end-1 text-sm text-faint" data-claim-reason>Can't claim here: {hubReason(it.local.reason)}</span>
     {/if}
-    {@render errorLine(`needs:${n.id}`)}
+    {@render errorLine(`needs:${n.id}`, "pl-6")}
   </li>
+{/snippet}
+
+{#snippet groupSwitch()}
+  <span class="seg" role="group" aria-label="Group available chores">
+    {#each [["project", "By project"], ["advisory", "By advisory"]] as [mode, text] (mode)}
+      <!-- aria-pressed spelled out: a toggle group reports "false" on the
+           other half too, which Button's selected alone leaves unset. -->
+      <Button size="xs" selected={groupMode === mode} aria-pressed={groupMode === mode} onclick={() => setGroupMode(mode as "project" | "advisory")}>{text}</Button>
+    {/each}
+  </span>
+{/snippet}
+
+<!-- A group's own line: a wide disclosure with its name over one line of facts, then its actions. -->
+{#snippet groupToggle(key: string, rowsId: string, name: string, meta: import("svelte").Snippet, titled = false)}
+  <button type="button" class="grid min-w-0 cursor-pointer grid-cols-[14px_minmax(0,1fr)] items-start gap-x-2.5 rounded-md px-2 py-1 text-left transition-colors duration-100 hover:bg-sel/50"
+    aria-expanded={!!expanded[key]} aria-controls={rowsId} aria-label={name} onclick={() => toggle(key)}>
+    <span class="pt-px text-faint"><Chevron open={!!expanded[key]} /></span>
+    <span class="grid min-w-0 gap-0.5">
+      <span class="min-w-0 truncate font-medium text-ink" data-group-title={titled ? "" : undefined}>{name}</span>
+      <span class="min-w-0 truncate text-sm text-ink-2">{@render meta()}</span>
+    </span>
+  </button>
 {/snippet}
 
 <div class="grid h-full min-h-0 grid-rows-[minmax(0,1fr)]" data-team-view>
   <!-- A teammate's terminal replaces the board while one is attached. It is always mounted
        and only hidden (see SharedSessionPane), so no branch here ever mounts a terminal. -->
   <SharedSessionPane />
-  <div class="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] {share.attachedId ? 'hidden' : ''}" data-team-board>
-  <div class="flex min-w-0 flex-wrap items-center gap-3 border-b border-edge px-5 py-3">
-    <span class="min-w-0 truncate text-base font-medium text-ink">{hub.joined ? orgName : "Team"}</span>
+  <div class="@container grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] {share.attachedId ? 'hidden' : ''}" data-team-board>
+  <div class="flex min-h-14 min-w-0 items-center gap-x-4 px-6 py-3">
     {#if hub.joined}
-      <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-sm {toneCls[conn.tone]}" data-connection={conn.tone}>{conn.label}</span>
-      {#if hub.org}<span class="num text-sm text-faint" data-online>{online} of {devices.length} {devices.length === 1 ? "Mac" : "Macs"} online</span>{/if}
-      {#if stats}<span class="num text-sm text-faint" data-team-stats>{stats}</span>{/if}
+      <span class="min-w-0 truncate text-lg text-ink">{orgName}</span>
+      <span class="inline-flex shrink-0 items-center gap-1.5 text-sm text-ink-2" data-connection={conn.tone}><span class={CONNECTION[conn.tone]?.cls ?? "text-faint"}><Icon name={CONNECTION[conn.tone]?.icon ?? "circle-check"} size={14} /></span>{conn.label}</span>
+      {#if hub.org}<span class="num shrink-0 text-sm text-faint" data-online>{online} of {devices.length} {devices.length === 1 ? "Mac" : "Macs"} online</span>{/if}
+      {#if stats}<span class="num hidden min-w-0 truncate text-sm text-faint @3xl:block" data-team-stats>{stats}</span>{/if}
     {/if}
-    <span class="ml-auto flex shrink-0 items-center gap-2">
-      {#if hub.joined}<HubSyncButton />{/if}
-      <Button size="md" onclick={openSettings}><Icon name="settings" size={14} /> Team hub settings</Button>
+    <span class="ml-auto flex shrink-0 items-center gap-1">
+      {#if hub.joined}<HubSyncButton size="sm" compact />{/if}
+      <Button icon aria-label="Team hub settings" title="Team hub settings" onclick={openSettings}><Icon name="settings" size={14} /></Button>
     </span>
   </div>
 
   <div class="min-h-0 overflow-auto">
-    <div class="mx-auto grid w-full max-w-[1480px] gap-6 px-5 py-5">
-      {#if hub.outdated}
-        <div role="alert" class="rounded border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn">{hub.statusError}</div>
-      {:else if !hub.loaded}
-        <p role="status" class="text-sm text-faint">Checking the hub…</p>
-      {:else if hub.statusError && !st}
-        <div role="alert" class="flex min-w-0 flex-wrap items-center gap-3 rounded border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn" data-daemon-down>
-          <span class="min-w-0 flex-1">The lola daemon is not answering. {hubReason(hub.statusError)}</span>
-          <Button size="sm" variant="secondary" onclick={() => store.startDaemon()}>Start daemon</Button>
-        </div>
-      {:else if !hub.joined}
-        <section class="mx-auto grid max-w-[520px] justify-items-center gap-3 py-12 text-center" data-team-empty>
-          <span class="text-faint"><Icon name="users" size={28} /></span>
-          {#if hub.revoked}
-            <h2 class="text-base font-medium text-ink" data-hub-revoked>This Mac was removed from the team</h2>
-            <p class="text-sm text-faint">The hub no longer accepts this Mac. Ask your hub admin for a new invite and join again.</p>
-            <Button variant="primary" size="md" onclick={openSettings}>Join again</Button>
-          {:else}
-            <h2 class="text-base font-medium text-ink">Share chores with your team</h2>
-            <p class="text-sm text-faint">One Mac fixes each security advisory and failing dependency bump. The team sees the pull request.</p>
+    {#if hub.outdated}
+      <EmptyState tone="bad" icon="circle-alert" title={hub.statusError} body="The running daemon is older than this app.">
+        <Button variant="primary" size="md" onclick={() => store.restartDaemon()}>Restart daemon</Button>
+      </EmptyState>
+    {:else if !hub.loaded}
+      <div class="mx-auto grid w-full max-w-[1480px] gap-8 px-6 pb-10" role="status" aria-label="Checking the hub">
+        {#each [2, 3] as n (n)}<div><span class="flex h-9 items-center border-b border-edge"><Skeleton width="120px" height="16px" /></span>{@render ghostRows(n)}</div>{/each}
+      </div>
+    {:else if hub.statusError && !st}
+      <div data-daemon-down class="h-full">
+        <EmptyState tone="bad" icon="circle-alert" title="The lola daemon is not answering." body={hubReason(hub.statusError)}>
+          <Button variant="primary" size="md" onclick={() => store.startDaemon()}>Start daemon</Button>
+        </EmptyState>
+      </div>
+    {:else if !hub.joined}
+      <div class="h-full" data-team-empty>
+        {#if hub.revoked}
+          <div class="h-full" data-hub-revoked>
+            <EmptyState icon="users" title="This Mac was removed from the team" body="The hub no longer accepts this Mac. Ask your hub admin for a new invite and join again.">
+              <Button variant="primary" size="md" onclick={openSettings}>Join again</Button>
+            </EmptyState>
+          </div>
+        {:else}
+          <EmptyState icon="users" title="Share chores with your team" body="One Mac fixes each security advisory and failing dependency bump. The team sees the pull request.">
             <Button variant="primary" size="md" onclick={openSettings}>Set up Team hub</Button>
-          {/if}
-        </section>
-      {:else}
-        {#if stale}
-          <p role="status" class="flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-warn" data-stale>
-            <Icon name="clock" size={14} />
-            {#if hub.board?.fetchedAt}<TimeAgo at={hub.board.fetchedAt} prefix="As of " />{:else}As of the last read{/if}
-            <span>· hub unreachable</span>
-          </p>
+          </EmptyState>
         {/if}
-        {#if st?.lastError}
-          <p role="alert" class="min-w-0 break-words text-sm text-bad">{hubReason(st.lastError)}{#if st.lastErrorAt} · <TimeAgo at={st.lastErrorAt} />{/if}</p>
-        {/if}
-        {#if choreProjects === 0}
-          <div class="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-edge px-3 py-2.5 text-sm" data-no-chore-projects>
-            <span class="text-faint"><Icon name="folder" size={16} /></span>
-            <span class="min-w-0 flex-1 text-ink">No project on this Mac takes chores yet.</span>
-            <Button size="sm" variant="secondary" onclick={openSettings}>Choose projects</Button>
+      </div>
+    {:else}
+      <div class="mx-auto grid w-full max-w-[1480px] gap-8 px-6 pb-10">
+        {#if stale || st?.lastError || hub.boardError || choreProjects === 0}
+          <div class="grid gap-1">
+            {#if stale}
+              <p role="status" class="flex min-w-0 items-center gap-2 py-1 text-ink-2" data-stale>
+                <span class="text-warn"><Icon name="clock" size={14} /></span>
+                <span>{#if hub.board?.fetchedAt}<TimeAgo at={hub.board.fetchedAt} prefix="As of " />{:else}As of the last read{/if}{" · hub unreachable"}</span>
+              </p>
+            {/if}
+            {#if st?.lastError}
+              <p role="alert" class="flex min-w-0 items-center gap-2 py-1 text-ink-2">
+                <span class="text-bad"><Icon name="circle-alert" size={14} /></span>
+                <span class="min-w-0 [overflow-wrap:anywhere]">{hubReason(st.lastError)}{#if st.lastErrorAt}{" · "}<TimeAgo at={st.lastErrorAt} class="text-faint" />{/if}</span>
+              </p>
+            {/if}
+            {#if hub.boardError}{@render readError(hub.boardError)}{/if}
+            {#if choreProjects === 0}
+              <div class="flex min-w-0 items-center gap-2 py-1" data-no-chore-projects>
+                <span class="text-faint"><Icon name="folder" size={14} /></span>
+                <span class="min-w-0 text-ink-2">No project on this Mac takes chores yet.</span>
+                <Button size="xs" variant="secondary" onclick={openSettings}>Choose projects</Button>
+              </div>
+            {/if}
           </div>
         {/if}
-        {#if hub.boardError}<div role="alert" class="rounded border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn">{hubReason(hub.boardError)}</div>{/if}
 
-        {#if needs.length}
-          <section class="min-w-0 overflow-hidden rounded-xl border border-bad/40" aria-labelledby="team-needs" data-needs>
-            <header class="flex items-center gap-3 border-b border-edge bg-bad/5 px-4 py-3">
-              <h2 id="team-needs" class="text-base font-medium text-ink">Needs you <span class="num ml-1 text-faint">{needs.length}</span></h2>
-            </header>
-            <ul class="divide-y divide-edge/50">
-              {#each needs as n (n.id)}{@render needsRow(n)}{/each}
-            </ul>
-          </section>
-        {/if}
-
-        {#if health.length || skips.length}
-          <section class="min-w-0 rounded-xl border border-warn/40" aria-labelledby="team-loop" data-loop-health>
-            <header class="flex items-center gap-3 border-b border-edge px-4 py-3">
-              <h2 id="team-loop" class="text-base font-medium text-ink">What this Mac could not do</h2>
-            </header>
-            <ul class="divide-y divide-edge/40 text-sm">
-              {#each health as h (h!.repo)}
-                <li class="grid min-w-0 gap-0.5 px-4 py-2.5" data-health-repo={h!.repo}>
-                  <span class="min-w-0"><span class="text-ink">{h!.repo}</span> <span class="text-warn">· {h!.text}</span></span>
-                  <span class="text-faint">{h!.fix}</span>
-                </li>
-              {/each}
-              {#each skips as s (s.text)}
-                <li class="grid min-w-0 gap-0.5 px-4 py-2.5" data-offer-skip>
-                  <span class="min-w-0 text-ink">{s.count === 1 ? "One chore was" : `${s.count} chores were`} not taken: <span class="text-warn">{s.text}</span></span>
-                  {#if s.fix}<span class="text-faint">{s.fix}</span>{/if}
-                </li>
-              {/each}
-            </ul>
-          </section>
-        {/if}
-
-        {#if hub.board}
-          {@const tally = severityTally(sections.available)}
-          {@const sessions = working.filter((g) => g.mine).length}
-          {@const mates = new Set(sections.teammates.map((it) => whoOf(it)?.device || "")).size}
-          <section class="grid min-w-0 overflow-hidden rounded-xl border border-edge bg-panel/40 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]" aria-label="Summary" data-team-summary>
-            <div class="grid min-w-0 content-center gap-3 px-5 py-4" data-team-card="open">
-              <p class="flex items-baseline gap-2">
-                <span class="num text-[28px] font-semibold leading-none text-ink">{sections.available.length}</span>
-                <span class="text-faint">{sections.available.length === 1 ? "open chore" : "open chores"}</span>
-              </p>
-              {#if sections.available.length}
-                <span class="flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={severityCounts(sections.available)}>
-                  {#each tally as t (t.severity)}
-                    <span class="h-full first:rounded-l-full last:rounded-r-full {severityFill(t.severity)}" style:flex-grow={t.count}></span>
-                  {/each}
-                </span>
-                <ul class="flex flex-wrap gap-x-5 gap-y-1 text-sm" aria-label="Open chores by severity">
-                  {#each tally as t (t.severity)}
-                    <li class="flex items-center gap-1.5">
-                      <span class="h-2 w-2 rounded-full {severityFill(t.severity)}" aria-hidden="true"></span>
-                      <span class="num font-medium text-ink">{t.count}</span>
-                      <span class="text-faint">{t.severity ? severityLabel(t.severity).toLowerCase() : "unrated"}</span>
-                    </li>
-                  {/each}
+        <div class="grid min-w-0 items-start gap-8 @6xl:grid-cols-[minmax(0,1fr)_340px] @6xl:gap-10">
+          <div class="grid min-w-0 gap-8">
+            {#if needs.length}
+              <section class="min-w-0" aria-labelledby="team-needs" data-needs>
+                {@render sectionHead("team-needs", "Needs you", needs.length)}
+                <ul class="divide-y divide-edge/40">
+                  {#each needs as n (n.id)}{@render needsRow(n)}{/each}
                 </ul>
-              {:else}
-                <p class="flex items-center gap-1.5 text-sm text-good"><Icon name="check" size={14} /> The team is caught up.</p>
-              {/if}
-            </div>
-            <dl class="grid min-w-0 content-center gap-2.5 border-t border-edge px-5 py-4 text-sm lg:border-l lg:border-t-0">
-              <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-3" data-team-card="mine">
-                <dt class="text-faint">This Mac</dt>
-                <dd class="min-w-0 truncate">
-                  {#if sections.mine.length}
-                    <span class="num font-medium text-ink">{sections.mine.length}</span> <span class="text-faint">{sections.mine.length === 1 ? "chore" : "chores"} · {sessions} {sessions === 1 ? "session" : "sessions"}</span>
-                  {:else}<span class="text-faint">Idle</span>{/if}
-                </dd>
-              </div>
-              <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-3" data-team-card="teammates">
-                <dt class="text-faint">Teammates</dt>
-                <dd class="min-w-0 truncate">
-                  {#if sections.teammates.length}
-                    <span class="num font-medium text-ink">{sections.teammates.length}</span> <span class="text-faint">{sections.teammates.length === 1 ? "chore" : "chores"} · {mates} {mates === 1 ? "Mac" : "Macs"}</span>
-                  {:else}<span class="text-faint">None working</span>{/if}
-                </dd>
-              </div>
-              <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-3" data-team-card="done">
-                <dt class="text-faint">Done</dt>
-                <dd class="min-w-0 truncate">
-                  <span class="num font-medium text-ink">{sections.done.length}</span>
-                  {#if sections.failed.length}<span class="text-bad"> · {sections.failed.length} failed</span>{/if}
-                  {#if sections.escalated.length}<span class="text-warn"> · {sections.escalated.length} escalated</span>{/if}
-                  {#if !sections.failed.length && !sections.escalated.length}<span class="text-faint"> · no failures</span>{/if}
-                </dd>
-              </div>
-            </dl>
-          </section>
-        {/if}
+              </section>
+            {/if}
 
-        <div class="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-          <div class="grid min-w-0 gap-6">
-            <section class="min-w-0 rounded-xl border border-edge" aria-labelledby="team-available">
-              <header class="flex min-w-0 flex-wrap items-center gap-3 border-b border-edge px-4 py-3">
-                <h2 id="team-available" class="text-base font-medium text-ink">Available <span class="num ml-1 text-faint">{sections.available.length}</span></h2>
-                {#if sections.available.length > 0}
-                  <span class="ml-auto flex items-center gap-0.5 rounded-lg border border-edge p-0.5" role="group" aria-label="Group available chores">
-                    {#each [["project", "By project"], ["advisory", "By advisory"]] as [mode, text] (mode)}
-                      <!-- aria-pressed spelled out: a toggle group reports "false" on the
-                           other half too, which Button's selected alone leaves unset. -->
-                      <Button size="xs" selected={groupMode === mode} aria-pressed={groupMode === mode} onclick={() => setGroupMode(mode as "project" | "advisory")}>{text}</Button>
-                    {/each}
-                  </span>
-                {/if}
-              </header>
+            <section class="min-w-0" aria-labelledby="team-available">
+              {@render sectionHead("team-available", "Available", hub.board ? sections.available.length : null, severityCounts(sections.available), sections.available.length ? groupSwitch : null)}
               {#if !hub.board}
-                <p class="px-4 py-4 text-sm text-faint">Loading the board…</p>
+                {#if !hub.boardError}{@render ghostRows(3)}{/if}
               {:else if sections.available.length === 0}
-                <p class="flex items-center gap-2 px-4 py-6 text-sm text-faint" data-available-empty><Icon name="check" size={14} /> {sections.waiting.length ? "Nothing to start on. The rest waits for a fix." : "Nothing waiting. The team is caught up."}</p>
+                <p class="flex items-center gap-2 px-2 py-4 text-ink-2" data-available-empty><span class="text-good"><Icon name="check" size={14} /></span><span>{sections.waiting.length ? "Nothing to start on. The rest waits for a fix." : "Nothing waiting. The team is caught up."}</span></p>
               {:else}
-                <ul class="divide-y divide-edge/50">
+                <ul class="divide-y divide-edge/40">
                   {#each groups as g (g.key)}
                     {@const gid = `group:${g.key}`}
-                    {@const open = !!expanded[g.key]}
+                    {@const name = groupName(g)}
                     {@const fix = groupMode === "project" ? fixAllItems(g) : []}
                     {@const fixAdvisories = splitFix(fix).advisories.length}
                     {@const busy = claimBusy(gid) || fix.some((it) => claimBusy(it.id))}
                     <li class="min-w-0" data-board-group={g.key}>
-                      <div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-3 py-3">
-                        <span class="flex min-w-0 items-center gap-3">
-                          <Button size="sm" variant="ghost" aria-expanded={open} aria-controls={`${gid}-rows`} onclick={() => toggle(g.key)}>
-                            <Chevron {open} />
-                            <span class="min-w-0 truncate text-base font-medium text-ink" data-group-title>{groupName(g)}</span>
-                          </Button>
-                          <span class="grid min-w-0 gap-1">
-                            <span class="flex min-w-0 items-center gap-2">
-                              {@render sevChip(g.worst)}
-                              <span class="num min-w-0 truncate text-sm text-faint" data-group-count>
-                                {groupMode === "project" ? `${g.items.length} ${g.items.length === 1 ? "chore" : "chores"}` : `${g.items.length} ${g.items.length === 1 ? "repository" : "repositories"}`}{#if groupMode === "project" && g.items.length > 1}{` · ${severityCounts(g.items)}`}{/if}
-                              </span>
-                            </span>
-                            {#if groupMode === "project" && groupName(g) !== g.key}<span class="min-w-0 truncate text-sm text-faint">{g.key}</span>{/if}
-                          </span>
-                        </span>
-                        <span class="flex shrink-0 items-center gap-3">
-                          {@render sevBar(g.items, "hidden w-28 md:flex")}
-                          {#if fix.length}{@render projectPick(fix[0], gid, groupName(g))}{/if}
+                      <div class="grid min-h-14 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-1.5 pr-2">
+                        {#snippet groupMeta()}<span class="num" data-group-count>{groupMode === "project" ? `${g.items.length} ${g.items.length === 1 ? "chore" : "chores"}` : `${g.items.length} ${g.items.length === 1 ? "repository" : "repositories"}`}{severityCounts(g.items) ? ` · ${groupMode === "project" ? severityCounts(g.items) : severityLabel(g.worst).toLowerCase()}` : ""}</span>{#if groupMode === "project" && name !== g.key}<span class="text-faint">{" · "}{g.key}</span>{/if}{/snippet}
+                        {@render groupToggle(g.key, `${gid}-rows`, name, groupMeta, true)}
+                        <span class="flex shrink-0 items-center gap-2">
+                          {#if fix.length}{@render projectPick(fix[0], gid, name)}{/if}
                           {#if groupMode === "project"}
                             <FixAllButton label={fix.length > 1 ? `Fix all ${fix.length}` : "Claim"}
                               disabled={fix.length === 0 || busy || joining}
@@ -822,13 +766,55 @@
                               onFix={() => askFixAll(g)} onUpdateAll={() => openUpdateAll(g)} />
                           {/if}
                         </span>
-                        {#if g.reason}<p class="col-span-full flex items-center gap-1.5 pl-10 text-sm text-faint" data-group-reason><Icon name="lock" size={12} /> Can't claim here: {hubReason(g.reason)}</p>{/if}
-                        {@render errorLine(gid, "pl-10")}
+                        {#if g.reason}<p class="col-span-full flex items-center gap-1.5 pl-8 text-sm text-faint" data-group-reason><Icon name="lock" size={12} /> Can't claim here: {hubReason(g.reason)}</p>{/if}
+                        {@render errorLine(gid, "pl-8")}
                       </div>
-                      {#if open}
-                        <ul id={`${gid}-rows`} class="divide-y divide-edge/30 border-t border-edge/40 bg-canvas/40 pb-1">
+                      {#if expanded[g.key]}
+                        <ul id={`${gid}-rows`} class="mb-2">
                           {#each g.items as it (it.id)}
                             {@render itemRow(it, groupMode === "project" ? "" : it.repo, claimAction, !it.local?.claimable && !g.reason ? `Can't claim here: ${hubReason(it.local?.reason) || "not on this Mac"}` : "")}
+                          {/each}
+                        </ul>
+                      {/if}
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </section>
+
+            <section class="min-w-0" aria-labelledby="team-progress">
+              {@render sectionHead("team-progress", "In progress", hub.board ? progressCount : null)}
+              {#if !hub.board}
+                {#if !hub.boardError}{@render ghostRows(2)}{/if}
+              {:else if working.length === 0}
+                <p class="px-2 py-4 text-ink-2">No one is working a chore right now.</p>
+              {:else}
+                <ul class="divide-y divide-edge/40">
+                  {#each working as w (w.key)}
+                    {@const proj = w.items.find((it) => it.local?.project)?.local?.project}
+                    {@const first = w.items.find((it) => it.claimedAt === w.since) ?? w.items[0]}
+                    {@const forText = workingFor(first, now)}
+                    {@const held = w.items.filter((it) => it.state === "claimed").length}
+                    {@const session = w.mine ? w.session || localSession(w.items[0], st) : ""}
+                    <li class="min-w-0" data-work-group={w.key} data-mine={w.mine || undefined}>
+                      <div class="grid min-h-14 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-1.5 pr-2">
+                        {#snippet workMeta()}<span class={w.mine ? "text-ink" : ""} data-work-who>{w.mine ? "This Mac" : w.device !== w.who ? `${w.who} · ${w.device}` : w.who}</span>{#if forText}{" · "}<span data-working-for>{forText}</span>{/if}<span class="text-faint">{" · "}<span class="num">{w.items.length} {w.items.length === 1 ? "chore" : "chores"}</span>{#if proj}{" · "}{w.repo}{/if}</span>{/snippet}
+                        {@render groupToggle(w.key, `${w.key}-rows`, proj ? projectName(proj) : w.repo, workMeta)}
+                        <span class="flex shrink-0 items-center gap-2">
+                          {#if w.items.length === 1}{@render prBits(w.items[0])}{/if}
+                          {#if w.mine}
+                            {#if held}
+                              <Button variant="danger" size="sm" disabled={joining || w.items.some((it) => hub.isBusy(`release:${it.id}`))} onclick={() => askReleaseGroup(w)}>{held > 1 ? "Release all…" : "Release…"}</Button>
+                            {/if}
+                            {#if session}<Button size="sm" variant="secondary" onclick={() => nav.openSession(session)}><Icon name="terminal" size={14} /> Open session</Button>{/if}
+                          {/if}
+                        </span>
+                        {@render errorLine(w.key, "pl-8")}
+                      </div>
+                      {#if expanded[w.key]}
+                        <ul id={`${w.key}-rows`} class="mb-2">
+                          {#each w.items as it (it.id)}
+                            {@render itemRow(it, "", progressAction)}
                           {/each}
                         </ul>
                       {/if}
@@ -841,126 +827,75 @@
             {#if sections.waiting.length > 0}
               <!-- Open advisories nothing fixes yet: no Mac takes one on its own.
                    A person may still claim one (to replace or pin the package). -->
-              <section class="min-w-0 rounded-xl border border-edge" aria-labelledby="team-waiting">
-                <header class="grid gap-1 border-b border-edge px-4 py-3">
-                  <h2 id="team-waiting" class="text-base font-medium text-ink">Waiting for a fix <span class="num ml-1 text-faint">{sections.waiting.length}</span></h2>
-                  <p class="text-sm text-faint">No published version fixes these yet, so no Mac starts on them. Each one is offered again as soon as a fix is out.</p>
-                </header>
-                <ul class="divide-y divide-edge/50" data-board-waiting>
+              <section class="min-w-0" aria-labelledby="team-waiting">
+                {@render sectionHead("team-waiting", "Waiting for a fix", sections.waiting.length)}
+                <p class="px-2 pt-2 pb-1 text-sm text-ink-2">No published version fixes these yet, so no Mac starts on them. Each one is offered again as soon as a fix is out.</p>
+                <ul class="divide-y divide-edge/40" data-board-waiting>
                   {#each sections.waiting as it (it.id)}
-                    {@render itemRow(it, it.repo, claimAction, whyLine(it))}
+                    {@render itemRow(it, it.repo, claimAction, whyLine(it), false)}
                   {/each}
                 </ul>
               </section>
             {/if}
 
-            <section class="min-w-0 rounded-xl border border-edge" aria-labelledby="team-progress">
-              <header class="flex items-center gap-3 border-b border-edge px-4 py-3">
-                <h2 id="team-progress" class="text-base font-medium text-ink">In progress <span class="num ml-1 text-faint">{sections.mine.length + sections.teammates.length}</span></h2>
-              </header>
-              {#if working.length === 0}
-                <p class="px-4 py-6 text-sm text-faint">No one is working a chore right now.</p>
-              {:else}
-                <ul class="divide-y divide-edge/50">
-                  {#each working as w (w.key)}
-                    {@const open = !!expanded[w.key]}
-                    {@const proj = w.items.find((it) => it.local?.project)?.local?.project}
-                    {@const first = w.items.find((it) => it.claimedAt === w.since) ?? w.items[0]}
-                    {@const forText = workingFor(first, now)}
-                    {@const held = w.items.filter((it) => it.state === "claimed").length}
-                    {@const session = w.mine ? w.session || localSession(w.items[0], st) : ""}
-                    <li class="min-w-0" data-work-group={w.key} data-mine={w.mine || undefined}>
-                      <div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-3 py-3">
-                        <span class="flex min-w-0 items-center gap-3">
-                          <Button size="sm" variant="ghost" aria-expanded={open} aria-controls={`${w.key}-rows`} onclick={() => toggle(w.key)}>
-                            <Chevron {open} />
-                            <span class="min-w-0 truncate text-base font-medium text-ink">{proj ? projectName(proj) : w.repo}</span>
-                          </Button>
-                          <span class="grid min-w-0 gap-1">
-                            <span class="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-                              <span class="inline-flex items-baseline gap-1.5 rounded-full px-2 {w.mine ? 'bg-accent-fill text-accent-ink' : 'bg-pill-grey text-pill-grey-fg'}" data-work-who>
-                                {w.mine ? "This Mac" : w.who}
-                                {#if !w.mine && w.device !== w.who}<span class="opacity-80">· {w.device}</span>{/if}
-                              </span>
-                              <span class="num text-faint">{w.items.length} {w.items.length === 1 ? "chore" : "chores"}</span>
-                              {#if forText}<span class="text-faint" data-working-for>· {forText}</span>{/if}
-                            </span>
-                            {#if proj}<span class="min-w-0 truncate text-sm text-faint">{w.repo}</span>{/if}
-                          </span>
-                        </span>
-                        <span class="flex shrink-0 items-center gap-2">
-                          {@render sevBar(w.items, "hidden w-28 md:flex")}
-                          {#if w.items.length === 1}{@render prBits(w.items[0])}{/if}
-                          {#if w.mine}
-                            {#if session}<Button size="sm" variant="secondary" onclick={() => nav.openSession(session)}><Icon name="terminal" size={14} /> Open session</Button>{/if}
-                            {#if held}
-                              <Button variant="danger" size="sm" disabled={joining || w.items.some((it) => hub.isBusy(`release:${it.id}`))} onclick={() => askReleaseGroup(w)}>{held > 1 ? "Release all…" : "Release…"}</Button>
-                            {/if}
-                          {/if}
-                        </span>
-                        {@render errorLine(w.key, "pl-10")}
-                      </div>
-                      {#if open}
-                        <ul id={`${w.key}-rows`} class="divide-y divide-edge/30 border-t border-edge/40 bg-canvas/40 pb-1">
-                          {#each w.items as it (it.id)}
-                            {@render itemRow(it, "", progressAction)}
-                          {/each}
-                        </ul>
-                      {/if}
+            {#if health.length || skips.length}
+              <section class="min-w-0" aria-labelledby="team-loop" data-loop-health>
+                {@render sectionHead("team-loop", "What this Mac could not do", null)}
+                <ul class="divide-y divide-edge/40">
+                  {#each health as h (h!.repo)}
+                    <li class="grid min-w-0 gap-0.5 px-2 py-2.5" data-health-repo={h!.repo}>
+                      <span class="min-w-0 text-ink">{h!.text}{" "}<span class="text-sm text-faint">{h!.repo}</span></span>
+                      <span class="text-sm text-ink-2">{h!.fix}</span>
+                    </li>
+                  {/each}
+                  {#each skips as s (s.text)}
+                    <li class="grid min-w-0 gap-0.5 px-2 py-2.5" data-offer-skip>
+                      <span class="min-w-0 text-ink">{s.count === 1 ? "One chore was" : `${s.count} chores were`} not taken: {s.text}</span>
+                      {#if s.fix}<span class="text-sm text-ink-2">{s.fix}</span>{/if}
                     </li>
                   {/each}
                 </ul>
-              {/if}
-            </section>
+              </section>
+            {/if}
           </div>
 
-          <aside class="grid min-w-0 gap-6">
-            <TeamShares />
-
-            <section class="min-w-0 rounded-xl border border-edge" aria-labelledby="team-devices">
-              <header class="flex items-center gap-3 border-b border-edge px-4 py-3">
-                <h2 id="team-devices" class="text-base font-medium text-ink">Macs <span class="num ml-1 text-faint">{macs.length + strangers.length}</span></h2>
-              </header>
-              {#if share.error}<p role="alert" class="px-4 py-2 text-sm text-warn" data-share-error>{share.error}</p>{/if}
-              {#if share.membersOffline}<p class="px-4 py-2 text-sm text-faint">The hub could not be reached. Only Macs you already pinned can be changed.</p>{/if}
+          <aside class="grid min-w-0 items-start gap-8 @3xl:grid-cols-2 @6xl:grid-cols-1" aria-label="Who is around">
+            <section class="min-w-0" aria-labelledby="team-devices">
+              {@render sectionHead("team-devices", "Macs", hub.org || strangers.length ? macs.length + strangers.length : null)}
+              {#if share.error}<p role="alert" class="px-2 py-2 text-sm text-warn" data-share-error>{share.error}</p>{/if}
+              {#if share.membersOffline}<p class="px-2 py-2 text-sm text-ink-2">The hub could not be reached. Only Macs you already pinned can be changed.</p>{/if}
               {#if hub.orgError}
-                <p role="alert" class="px-4 py-3 text-sm text-warn">{hubReason(hub.orgError)}</p>
+                {@render readError(hub.orgError)}
               {:else if !hub.org}
-                <p class="px-4 py-3 text-sm text-faint">Loading Macs…</p>
+                {@render ghostRows(2)}
               {:else if devices.length === 0 && strangers.length === 0}
-                <p class="px-4 py-3 text-sm text-faint">No Mac has joined yet.</p>
+                <p class="px-2 py-4 text-ink-2">No Mac has joined yet.</p>
               {/if}
               {#if macs.length > 0 || strangers.length > 0}
                 <ul class="divide-y divide-edge/40">
-                  {#each macs as d (d.name)}
+                  {#each roster as d (d.name)}
                     {@const up = deviceOnline(d, now)}
-                    <li class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2.5" data-device={d.name}>
-                      <span class="grid min-w-0 gap-0.5">
-                        <span class="flex min-w-0 items-center gap-2">
-                          <!-- Shape AND words, never colour alone: a filled dot
-                               and "Online", or a hollow ring and "Offline". -->
-                          <span class="h-2 w-2 shrink-0 rounded-full {up ? 'bg-good' : 'border border-faint'}" role="img" aria-label={up ? "Online" : "Offline"}></span>
-                          <span class="min-w-0 truncate text-ink">{d.member || d.name}</span>
-                          {#if d.me}<span class="rounded bg-pill-grey px-1.5 text-sm text-pill-grey-fg">This Mac</span>{/if}
+                    <li class="group/row grid min-h-14 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-2 py-2" data-device={d.name}>
+                      <span class="grid min-w-0 grid-cols-[14px_minmax(0,1fr)] gap-x-2.5 gap-y-0.5">
+                        <!-- Shape AND words, never colour alone: a filled dot
+                             and "Online", or a hollow ring and "Offline". -->
+                        <span class="grid place-items-center"><span class="size-2 rounded-full {up ? 'bg-good' : 'border border-faint'}" role="img" aria-label={up ? "Online" : "Offline"}></span></span>
+                        <span class="flex min-w-0 items-baseline gap-2">
+                          <span class="min-w-0 truncate {up ? 'text-ink' : 'text-ink-2'}">{d.member || d.name}</span>
+                          {#if d.me}<span class="shrink-0 text-sm text-faint">This Mac</span>{/if}
                         </span>
-                        <span class="min-w-0 truncate pl-4 text-sm text-faint">
-                          {#if d.member}{d.name} · {/if}<span class={up ? "text-good" : ""} data-device-state>{up ? "Online" : "Offline"}</span>
-                          {#if !d.me}· {#if d.lastSeen}<TimeAgo at={d.lastSeen} prefix="last seen " />{:else}never seen{/if}{/if}{#if (d.agents ?? []).length} · {(d.agents ?? []).join(", ")}{/if}
-                        </span>
+                        <span class="col-start-2 min-w-0 truncate text-sm text-faint"><span data-device-state>{up ? "Online" : "Offline"}</span>{#if !up}{#if d.lastSeen}<TimeAgo at={d.lastSeen} prefix=", last seen " />{:else}, never seen{/if}{/if}{#if d.member}{" · "}{d.name}{/if}{#if up && d.agents?.length}{" · "}{d.agents.map(agentName).join(", ")}{/if}</span>
                       </span>
-                      <span class="flex items-center gap-3">
-                        <span class="grid justify-items-end">
-                          <span class="num text-ink">{d.freeSlots}</span>
-                          <span class="text-sm text-faint">free</span>
-                        </span>
+                      <span class="flex items-center gap-1.5">
                         {#if memberFor(share.members, d)}
                           {@const tm = memberFor(share.members, d)!}
                           <TeammateActions member={tm} onpin={(dir) => (pinning = { id: tm.deviceId, allow: dir === "allow" })} />
                         {/if}
                         {#if hub.admin && !d.me}
-                          <Button size="sm" variant="danger" aria-label="Remove {d.member || d.name} from the team"
-                            loading={hub.isBusy(`revoke:${d.name}`)} onclick={() => askRevoke(d.name, d.member || d.name)}>Remove</Button>
+                          <Button size="xs" icon variant="danger" class="opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100" aria-label="Remove {d.member || d.name} from the team" title="Remove from the team"
+                            loading={hub.isBusy(`revoke:${d.name}`)} onclick={() => askRevoke(d.name, d.member || d.name)}>{#if !hub.isBusy(`revoke:${d.name}`)}<Icon name="trash-2" size={14} />{/if}</Button>
                         {/if}
+                        {#if up}<span class="num w-10 text-right text-sm whitespace-nowrap {d.freeSlots ? 'text-ink-2' : 'text-faint'}" title={d.freeSlots ? `Room for ${d.freeSlots} more ${d.freeSlots === 1 ? "session" : "sessions"}` : "No room for another session"}>{d.freeSlots ? `${d.freeSlots} free` : "Full"}</span>{/if}
                       </span>
                       {#if pinning && memberFor(share.members, d)?.deviceId === pinning.id}
                         <div class="col-span-2 pt-2"><PinConfirm member={memberFor(share.members, d)!} allow={pinning.allow} ondone={() => (pinning = null)} /></div>
@@ -969,8 +904,8 @@
                     </li>
                   {/each}
                   {#each strangers as m (m.deviceId)}
-                    <li class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2.5" data-device-pinned={m.deviceId}>
-                      <span class="min-w-0 truncate text-ink">{m.name}</span>
+                    <li class="grid min-h-12 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-2 py-2" data-device-pinned={m.deviceId}>
+                      <span class="min-w-0 truncate pl-6 text-ink-2">{m.name}</span>
                       <TeammateActions member={m} onpin={(dir) => (pinning = { id: m.deviceId, allow: dir === "allow" })} />
                       {#if pinning?.id === m.deviceId}
                         <div class="col-span-2 pt-2"><PinConfirm member={m} allow={pinning.allow} ondone={() => (pinning = null)} /></div>
@@ -981,28 +916,32 @@
               {/if}
             </section>
 
-            <section class="min-w-0 rounded-xl border border-edge px-4 py-2" aria-label="Finished chores">
-              <h2 class="pb-1 pt-1.5 text-base font-medium text-ink">Results <span class="num ml-1 text-faint">{finishedCount}</span></h2>
-              <div class="grid gap-3">
-                <!-- Failed and escalated are open by default: they are the
-                     results a person may still have to act on. -->
-                <div class="border-t border-edge pt-2" data-results="failed">
-                  <h3 class="text-sm font-medium text-ink">Failed <span class="num font-normal text-faint">{sections.failed.length}</span></h3>
-                  {@render finished(sections.failed, "No failed chores.")}
-                </div>
-                <div class="border-t border-edge pt-2" data-results="escalated">
-                  <h3 class="text-sm font-medium text-ink">Escalated <span class="num font-normal text-faint">{sections.escalated.length}</span></h3>
-                  {@render finished(sections.escalated, "Nothing escalated.")}
-                </div>
-                <Disclosure label="Done" hint={String(sections.done.length)}>
-                  {@render finished(sections.done, "No finished chores yet.")}
-                </Disclosure>
-              </div>
-            </section>
+            <TeamShares />
           </aside>
         </div>
-      {/if}
-    </div>
+
+        {#if hub.board && finishedCount}
+          <section class="min-w-0" aria-labelledby="team-results">
+            {@render sectionHead("team-results", "Results", null)}
+            <!-- Failed and escalated are open by default: they are the
+                 results a person may still have to act on. -->
+            {#each [["failed", "Failed", sections.failed], ["escalated", "Escalated", sections.escalated]] as const as [key, title, rows] (key)}
+              {#if rows.length}
+                <div class="pt-3" data-results={key}>
+                  <h3 class="label px-2 text-faint">{title} <span class="num ml-1">{rows.length}</span></h3>
+                  {@render finished(rows)}
+                </div>
+              {/if}
+            {/each}
+            {#if sections.done.length}
+              <Disclosure label="Done" hint={String(sections.done.length)} class="pt-3">
+                {@render finished(sections.done)}
+              </Disclosure>
+            {/if}
+          </section>
+        {/if}
+      </div>
+    {/if}
   </div>
   </div>
 </div>
@@ -1014,13 +953,12 @@
 {/if}
 
 <style>
-  /* severity · id · package · where · age · action */
+  /* severity, id, package, where, age, action */
   .team-row {
-    grid-template-columns: 5.5rem minmax(9rem, 1.1fr) minmax(0, 1.4fr) minmax(0, 0.9fr) auto auto;
+    grid-template-columns: 5rem minmax(8rem, 0.8fr) minmax(0, 1.4fr) minmax(0, 0.9fr) 5rem auto;
   }
-  @media (min-width: 1280px) {
-    .team-row {
-      grid-template-columns: 5.5rem minmax(10rem, 1fr) minmax(0, 1.4fr) minmax(0, 0.9fr) 5rem auto;
-    }
+  @container (max-width: 860px) {
+    .team-row { grid-template-columns: 5rem minmax(7rem, 0.8fr) minmax(0, 1.4fr) auto; }
+    .team-row > :global(.team-place), .team-row > :global(.team-age) { display: none; }
   }
 </style>

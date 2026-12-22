@@ -7,6 +7,7 @@
   import { formatDiskBytes } from "$lib/diskbytes";
   import { needsDiscard, worktreeRemoval } from "$lib/worktreecleanup.svelte";
   import { store } from "$lib/store.svelte";
+  import { daemonDown, DAEMON_DOWN } from "$lib/daemondown";
   import Button from "./Button.svelte";
   import Checkbox from "./Checkbox.svelte";
   import Icon from "./Icon.svelte";
@@ -23,7 +24,8 @@
   const rows = $derived(data?.items ?? []);
   const selected = $derived(rows.filter(row => checked[row.token]));
   const bytes = $derived(selected.reduce((total, row) => total + (row.bytes ?? 0), 0));
-  const disabled = $derived(scanning || worktreeRemoval.running);
+  const down = $derived(daemonDown());
+  const disabled = $derived(down || scanning || worktreeRemoval.running);
 
   async function refresh(scan = false) {
     const request = ++revision;
@@ -56,6 +58,9 @@
     return () => clearInterval(timer);
   });
 
+  // The daemon's short verdicts, in full where one word leaves a question.
+  const REASON: Record<string, string> = { Changes: "Uncommitted changes" };
+
   function askRemove() {
     const batch = [...selected];
     const count = batch.length;
@@ -74,33 +79,34 @@
 </script>
 
 <Modal title="Worktree cleanup" width="600px" onClose={() => nav.closeOverlay()}>
-  <div class="flex items-center justify-between gap-2">
-    <Button size="xs" disabled={disabled} onclick={() => void refresh(true)}>
+  <p class="text-sm text-ink-2">Removing a worktree deletes its folder. Local branches are kept.</p>
+  <div class="mt-3 -mx-1.5 flex items-center justify-between gap-2">
+    <Button size="xs" disabled={disabled} title={down ? DAEMON_DOWN : undefined} onclick={() => void refresh(true)}>
       <Icon name={scanning ? "loader-circle" : "refresh-cw"} size={13} class={scanning ? "motion-safe:animate-loading-ring" : ""} />
       {scanning ? "Scanning…" : "Scan now"}
     </Button>
     {#if rows.length}
-      <div class="flex gap-1" aria-label="Select worktrees">
-        <Button size="xs" disabled={disabled} onclick={() => checked = Object.fromEntries(rows.map(row => [row.token, true]))}>All</Button>
-        <Button size="xs" disabled={disabled} onclick={() => checked = {}}>None</Button>
+      <div class="flex gap-1" role="group" aria-label="Select worktrees">
+        <Button size="xs" disabled={disabled} onclick={() => checked = Object.fromEntries(rows.map(row => [row.token, true]))}>Select all</Button>
+        <Button size="xs" disabled={disabled || !selected.length} onclick={() => checked = {}}>Clear</Button>
       </div>
     {/if}
   </div>
 
   {#if rows.length}
-    <ul class="mt-3 divide-y divide-edge/60 border-y border-edge/60" aria-label="Worktrees">
+    <ul class="mt-2 divide-y divide-edge/60 border-y border-edge/60" aria-label="Worktrees">
       {#each rows as row (row.token)}
         <li>
-          <label class="flex cursor-pointer items-center gap-3 rounded px-1 py-2 hover:bg-sel/50">
+          <label class="flex cursor-pointer items-center gap-3 rounded px-1 py-2 transition-colors duration-100 hover:bg-sel/50">
             <Checkbox checked={!!checked[row.token]} disabled={disabled} aria-label={row.path}
               onchange={e => checked[row.token] = e.currentTarget.checked} />
             <span class="min-w-0 flex-1" title={row.path}>
               <span class="block truncate text-ink">{row.title}</span>
-              <span class="block truncate text-sm text-faint">{row.project} · {row.path.split("/").at(-1)}</span>
+              <span class="block truncate text-sm text-faint">{store.displayNameFor(row.project)}</span>
             </span>
             <span class="shrink-0 text-right text-sm">
               {#if row.bytes}<span class="num block text-ink" title="Estimated disk usage">{formatDiskBytes(row.bytes)}</span>{/if}
-              <span class={row.reason === "Merged" ? "text-faint" : "text-warn"}>{row.reason}</span>
+              <span class={row.reason === "Merged" ? "text-faint" : "text-warn"}>{REASON[row.reason] ?? row.reason}</span>
             </span>
           </label>
           {#if worktreeRemoval.failures[row.token]}<p role="alert" class="px-1 pb-2 text-sm text-bad">{worktreeRemoval.failures[row.token]}</p>{/if}
@@ -117,7 +123,7 @@
       <span class="mr-auto self-center text-sm text-faint" aria-live="polite">
         {#if selected.length}{selected.length} selected{#if bytes > 0} · {formatDiskBytes(bytes)}{/if}{/if}
       </span>
-      <Button variant="primary" disabled={disabled || !selected.length} onclick={askRemove}>
+      <Button variant="secondary" loading={worktreeRemoval.running} disabled={disabled || !selected.length} onclick={askRemove}>
         {worktreeRemoval.running ? "Removing…" : "Remove selected"}
       </Button>
     </div>

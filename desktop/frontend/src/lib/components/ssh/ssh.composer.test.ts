@@ -66,7 +66,7 @@ describe("the approval card", () => {
     expect(screen.getByText("Everything the agent reads here is sent to its model provider.")).toBeInTheDocument();
     expect(screen.getByText("Lola does not filter commands. The remote user's permissions are the real limit.")).toBeInTheDocument();
     expect(container.querySelector("[data-unsandboxed]")).not.toBeNull();
-    expect(screen.getByText("PROD")).toBeInTheDocument();
+    expect(screen.getByText("Prod")).toBeInTheDocument();
     expect(screen.getByText("login directory")).toBeInTheDocument();
   });
   it("drops the unsandboxed note for a sandboxed agent", () => {

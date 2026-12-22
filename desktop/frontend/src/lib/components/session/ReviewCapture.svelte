@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { DaemonService } from '@bindings/desktop';
   import type { ReviewPackage } from '@bindings/internal/protocol';
+  import { daemonDown, DAEMON_DOWN } from '$lib/daemondown';
   import Button from '../Button.svelte';
   import Chevron from '../Chevron.svelte';
   import Icon from '../Icon.svelte';
@@ -83,7 +84,7 @@
       </details>
     </fieldset>
     {#if error}<p role="alert" class="capture-error">{error}</p>{/if}
-    <footer><p>{busy ? 'Opening the page and capturing…' : 'Captures the live page; it does not verify its code revision.'}</p><Button type="submit" size="sm" variant="primary" loading={busy}>{busy ? 'Capturing…' : 'Capture & save'}</Button></footer>
+    <footer><p>{busy ? 'Opening the page and capturing…' : 'Captures the live page; it does not verify its code revision.'}</p><Button type="submit" size="sm" variant="primary" loading={busy} disabled={daemonDown()} title={daemonDown() ? DAEMON_DOWN : undefined}>{busy ? 'Capturing…' : 'Capture & save'}</Button></footer>
   </form>
 </section>
 

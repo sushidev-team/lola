@@ -31,7 +31,7 @@
 
 {#if multi}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
-  <section data-card="question_multi" tabindex="-1" aria-label="{agent} has a question" class="ssh-fade-in grid min-h-0 max-h-[inherit] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-[10px] border border-edge bg-panel outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-orange" onkeydown={onKey}>
+  <section data-card="question_multi" tabindex="-1" aria-label="{agent} has a question" class="ssh-fade-in grid min-h-0 max-h-[inherit] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-[10px] border border-orange bg-panel outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-orange" onkeydown={onKey}>
     <div class="flex min-w-0 items-center gap-2 border-b border-edge px-3 py-2.5">
       <h3 class="min-w-0 font-medium text-orange">{agent} has a question</h3>
       {#if pager}<span class="ml-auto">{@render pager()}</span>{/if}

@@ -2,11 +2,12 @@
   import Select from "./Select.svelte";
   import PresetInput from "./PresetInput.svelte";
   import { modelsFor } from "$lib/settingPresets";
+  import { agentName } from "$lib/ssh";
 
   let {
     provider, model, onProviderChange, onModelChange,
     defaultProvider, providerLabel = "Provider", disabled = false,
-    rowClass = "grid min-w-0 gap-1.5", labelClass = "text-faint",
+    rowClass = "grid min-w-0 gap-1.5", labelClass = "text-ink",
   }: {
     provider: string;
     model?: string;
@@ -37,8 +38,8 @@
   <div class={rowClass}>
     <span class={labelClass}>{providerLabel}</span>
     <Select aria-label={providerLabel} value={provider} {disabled} onchange={(e) => chooseProvider(e.currentTarget.value)}>
-      {#if defaultProvider !== undefined}<option value="">Use default ({defaultProvider || "claude"})</option>{/if}
-      {#each providers as value}<option {value}>{value}</option>{/each}
+      {#if defaultProvider !== undefined}<option value="">Use default ({agentName(defaultProvider || "claude")})</option>{/if}
+      {#each providers as value}<option {value}>{agentName(value)}</option>{/each}
     </Select>
   </div>
 {/if}

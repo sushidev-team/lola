@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { tick } from "svelte";
-import { render, screen, cleanup } from "@testing-library/svelte";
+import { render, screen, cleanup, fireEvent } from "@testing-library/svelte";
 
 vi.mock("@bindings/desktop", () => ({ SSHService: {}, DaemonService: {}, ConfigService: {}, TermService: {} }));
 
 const { default: SidebarWaiting } = await import("./SidebarWaiting.svelte");
 const { store } = await import("$lib/store.svelte");
+
+const { ssh } = await import("$lib/ssh.svelte");
 
 const box = () => document.querySelector("[data-sidebar-waiting]");
 
@@ -16,31 +18,28 @@ beforeEach(() => {
 });
 
 describe("SidebarWaiting", () => {
-  it("says State unknown when down, never All clear", () => {
+  it("claims nothing while the daemon is down", () => {
+    store.sessions = [{ id: "a", agentState: "waiting_input" }] as never;
     store.alive = false;
     render(SidebarWaiting);
-    expect(box()).toHaveTextContent("State unknown");
-    expect(box()).not.toHaveTextContent("All clear");
+    expect(box()).toBeNull();
   });
-  it("says what is clear and how much runs", () => {
-    store.sessions = [{ id: "a", agentState: "working" }, { id: "b", agentState: "idle" }] as never;
-    render(SidebarWaiting);
-    expect(box()).toHaveTextContent("All clear · 1 running");
-  });
-  it("marks the moment the last wait clears, and only that moment", async () => {
+  it("goes away with the last wait", async () => {
     store.sessions = [{ id: "a", agentState: "waiting_input" }] as never;
     render(SidebarWaiting);
+    expect(box()).toHaveTextContent("1 waiting");
     store.sessions = [{ id: "a", agentState: "idle" }] as never;
     await tick();
-    expect(box()?.querySelector(".text-ink")).not.toBeNull();
-    cleanup();
-    render(SidebarWaiting);
-    await tick();
-    expect(box()?.querySelector(".text-ink")).toBeNull();
+    expect(box()).toBeNull();
   });
-  it("counts what waits and names the chord", () => {
+  it("counts what waits, names the chord and opens the next one", async () => {
     store.sessions = [{ id: "a", agentState: "waiting_input" }, { id: "b", agentState: "idle", delivery: "ci_failed" }] as never;
+    const next = vi.spyOn(ssh, "nextWaiting").mockImplementation(() => {});
     render(SidebarWaiting);
-    expect(screen.getByRole("button")).toHaveTextContent("Waiting 2 · ⌘J");
+    const button = screen.getByRole("button", { name: "2 waiting" });
+    expect(button).toHaveTextContent("⌘J");
+    await fireEvent.click(button);
+    expect(next).toHaveBeenCalledOnce();
+    next.mockRestore();
   });
 });

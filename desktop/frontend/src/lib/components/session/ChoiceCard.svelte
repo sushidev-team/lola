@@ -209,7 +209,7 @@
     data-choice={c.key}
     data-primary={primary ? "" : undefined}
   >
-    <kbd data-chord class="num inline-flex shrink-0 items-center justify-center rounded border font-mono text-sm leading-none transition-transform duration-100 motion-reduce:transition-none {reading ? 'size-6 bg-canvas text-ink-2' : 'size-4.5'} {primary ? 'border-accent-ink/45' : 'border-edge text-ink-2'} {sent ? 'translate-y-px bg-sel' : ''}" aria-hidden="true">{c.key}</kbd>
+    <kbd data-chord class="num inline-flex shrink-0 items-center justify-center rounded border font-mono text-sm leading-none transition-transform duration-100 motion-reduce:transition-none {reading ? 'size-6 bg-canvas text-ink-2' : 'size-4.5'} {primary ? 'border-accent-ink/45' : 'border-edge text-ink-2'} {sent ? 'translate-y-px bg-sel' : ''}" aria-hidden="true">{#if sent}<Icon name="check" size={12} class="cv-pop" />{:else}{c.key}{/if}</kbd>
     {#if reading}
       <span class="grid min-w-0 gap-1 self-center [overflow-wrap:anywhere]">
         <span class="font-medium">{#if sent}Sent{:else if sends}{phone ? "Other…" : c.label}{:else}{c.label}{/if}</span>
@@ -233,10 +233,10 @@
   data-prompt-hash={prompt.hash}
   tabindex={reading ? 0 : -1}
   aria-label={title}
-  class="ssh-fade-in grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden {phone ? 'rounded-[14px]' : 'rounded-[10px]'} border {reading ? 'max-h-[inherit] border-edge' : 'border-orange'} bg-panel outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-orange"
+  class="ssh-fade-in grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden {phone ? 'rounded-[14px]' : 'rounded-[10px]'} border border-orange {reading ? 'max-h-[inherit]' : ''} bg-panel outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-orange"
   onkeydown={onKey}
 >
-  <div class="flex min-w-0 items-center gap-2 {phone ? 'px-4 pt-3' : reading ? 'border-b border-edge px-3 py-2.5' : 'px-3 pt-2'}">
+  <div class="flex min-w-0 items-center gap-2 {phone ? 'px-4 pt-3' : reading ? 'border-b border-edge px-4 py-2.5' : 'px-4 pt-3'}">
     <h3 class="min-w-0 {phone ? 'text-headline text-warn' : 'font-medium text-orange'} {reading && !phone ? '' : 'truncate'}">{title}</h3>
     <span class="ml-auto flex shrink-0 items-center gap-1">
       {#if pager}{@render pager()}{/if}
@@ -245,7 +245,7 @@
     </span>
   </div>
 
-  <div bind:this={body} class="min-h-0 overflow-y-auto overscroll-contain {reading ? 'px-1 py-1' : 'px-3 pt-2 pb-1.5'}" onscroll={checkRead} data-card-body>
+  <div bind:this={body} class="min-h-0 overflow-y-auto overscroll-contain {reading ? 'px-1 py-1' : 'px-4 pt-2 pb-3'}" onscroll={checkRead} data-card-body>
     <div class={reading ? 'px-3 py-3' : ''}>
       {#if phone && !reading}
         <div class="rounded-lg bg-crust p-3 font-mono text-sm text-ink" data-prompt-code>
@@ -302,9 +302,9 @@
     {/if}
   </div>
   {:else}
-  <div class="grid gap-0 px-1 pb-1.5 {readEnd ? '' : 'border-t border-edge/60 pt-1'}" data-card-actions>
-    {#if !readEnd}<p class="px-2 text-sm text-faint" data-read-hint>Scroll to the end to answer.</p>{/if}
-    {#if refusal}<p class="px-2 text-sm text-faint" role="status" data-card-refusal>{refusal}</p>{/if}
+  <div class="grid gap-0.5 px-4 pb-3 {readEnd ? '' : 'border-t border-edge/60 pt-1'}" data-card-actions>
+    {#if !readEnd}<p class="text-sm text-faint" data-read-hint>Scroll to the end to answer.</p>{/if}
+    {#if refusal}<p class="text-sm text-faint" role="status" data-card-refusal>{refusal}</p>{/if}
     {#if folds}
       <div class="flex items-center gap-1 [&_[data-choice]]:w-auto!" data-choice-row>
         {#each plain as c (c.key)}{@render row(c)}{/each}

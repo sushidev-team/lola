@@ -68,6 +68,7 @@ describe("first-run setup", () => {
 
   it("saves optional general settings", async () => {
     render(Setup); await enterKey();
+    await fireEvent.click(screen.getByRole("button", { name: /^Defaults/, expanded: false }));
     await fireEvent.change(screen.getByLabelText("Default agent"), { target: { value: "codex" } });
     await waitFor(() => expect(screen.getByRole("option", { name: "Latte" })).toBeInTheDocument());
     await fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "catppuccin-latte" } });
@@ -213,6 +214,7 @@ describe("first-run setup", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Validate" }));
     await screen.findByText("Key is valid.");
     expect(list.querySelector('[data-item="linear"]')).toHaveAttribute("data-state", "ok");
-    expect(list.querySelector('[data-item="poll"]')).toHaveTextContent(/After you start Lola/);
+    expect(list.querySelector('[data-item="poll"]')).toHaveTextContent(/After Lola starts/);
+    expect(list.querySelector('[data-item="poll"]')).toHaveAttribute("data-state", "next");
   });
 });

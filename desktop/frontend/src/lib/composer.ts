@@ -432,8 +432,9 @@ export function placeholderFor(state: ComposerState, agent: string, driving: boo
     case "card":
     case "modal":
       return "Queue a note for after you answer…";
-    case "working":
     case "gone":
+      return `Write a message for when ${agent} is back…`;
+    case "working":
     case "quota":
     case "unproven":
       return `Talk to ${agent}…`;

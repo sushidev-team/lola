@@ -1229,7 +1229,7 @@ sans is used for reading; monospace is reserved for code and measured values.
 - On desktop a short vertical rule groups the request, its author, time and source. Transcript-only requests carry the Terminal label.
 - The agent’s name introduces its answer. The reply arrow jumps to the original request. Completed turns collapse preceding narration
   and tools into a compact Work details disclosure, with failure counts kept visible.
-- A compact panel groups the answer, its byline and explicit reader actions. An adjacent stack of completed work follows the answer. Supporting sections collapse by heading; headings naming
+- The answer stands unboxed with its byline and explicit reader actions; the latest answer opens in full. One line of completed work follows it. Supporting sections collapse by heading; headings naming
   risks, failures, questions, confirmation or next steps start open. Headingless long responses
   show the opening and keep the remainder under Full response. No source text is deleted.
 - Search and jumps open containing work groups and response sections before scrolling.
@@ -1302,14 +1302,13 @@ Human requests align right in blue notes; agent answers use teal summary bands w
 repeating an agent-name heading. Lola instructions stay purple. Body text is 13px
 with a 21px line height; an answer's opening gets the larger reading tier.
 
-Completed activity folds into a compact stack of colored icons and counts (commands, edits,
-reads, other calls and progress updates). The current update, running calls and
+Completed activity folds into one quiet line of counts, each number in the hue of its kind (commands, edits, reads, other
+calls and progress updates); only a failure count carries colour. The current update, running calls and
 unanswered failures stay visible. Expanding reveals chronological commentary and
-the existing animated tool stacks; individual calls still expand independently.
+the tool groups; individual calls still expand independently.
 Search and evidence jumps open both levels. Supporting answer sections are inline
-text disclosures; one opens at a time. Activity stays unboxed. Finished answers have
-one enclosed surface: summary band, aligned body details and, when adjacent, the
-turn receipt as its footer. An intervening event keeps the receipt separate.
+text disclosures; one opens at a time. Activity and answers stay unboxed: only a
+plate or a card has a border.
 No generated summaries or additional model calls are used.
 
 Automatic regrouping slides departed rows away and eases keyed neighbors into

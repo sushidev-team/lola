@@ -104,11 +104,11 @@ export function tierOf(tier: string | undefined): Tier {
 }
 
 export function tierWord(tier: string | undefined): string {
-  return tierOf(tier).toUpperCase();
+  return { production: "Production", staging: "Staging", dev: "Dev" }[tierOf(tier)];
 }
 
 export function tierShort(tier: string | undefined): string {
-  return { production: "PROD", staging: "STG", dev: "DEV" }[tierOf(tier)];
+  return { production: "Prod", staging: "Stg", dev: "Dev" }[tierOf(tier)];
 }
 
 export function tierTagClass(tier: string | undefined): string {
@@ -206,7 +206,7 @@ export function minutesBetween(from: string | undefined, to: string | undefined)
 export function clockTime(at: string | undefined): string {
   const t = toMillis(at);
   if (Number.isNaN(t)) return "";
-  return new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  return new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 
 export function clockSeconds(at: string | undefined): string {
@@ -1109,6 +1109,8 @@ export type HostRow = {
   name: string;
   who: string;
   refused: boolean;
+  /** Why it cannot start, in the words of the settings page rather than of the config file. */
+  reason: string;
   /** The right column. */
   note: string;
   noteCls: string;
@@ -1137,6 +1139,9 @@ export function hostRows(hosts: SSHHostInfo[] | null | undefined, sessions: Open
       name: host.label || host.name,
       who: host.user ? `${host.user}@${host.alias}` : host.alias,
       refused,
+      reason: /allow_unsandboxed/.test(host.directRefused ?? "")
+        ? "Production needs a sandboxed agent. In Settings, SSH hosts, run this host’s agent in a container, or allow unsandboxed agents for it."
+        : (host.directRefused ?? ""),
       note,
       noteCls: refused ? "text-faint" : here && tierOf(host.tier) === "production" ? "text-warn" : "text-faint",
       openIn: open ? { id: open.id, title: open.title || "a session" } : undefined,
@@ -1161,7 +1166,7 @@ export function connectRows(hosts: SSHHostInfo[] | null | undefined, session: { 
     const live = (session?.ssh?.connections ?? []).find((c) => c.host === host.name && !isEnded(c) && c.state !== "requested");
     const refused =
       tierOf(host.tier) === "production" && !host.allowUnsandboxed && !session?.sandbox
-        ? "Production needs a sandboxed session. Use a project with a sandbox, or set allow_unsandboxed on this host."
+        ? "Production needs a sandboxed session. Turn on the sandbox for this project, or allow unsandboxed agents for this host in Settings, SSH hosts."
         : "";
     return {
       host,
@@ -1182,10 +1187,11 @@ export function sessionKey(s: { issue?: string; id: string; location?: string; s
   return c ? hostName(c) : "";
 }
 
-/** Up to one usable host selected: the one asked for when it is usable, else the first. */
+/** Up to one usable host selected: the one asked for when it is usable, else the first that is not
+ *  production. A production host is only ever a person's own choice. */
 export function initialHost(rows: HostRow[], wanted = ""): string {
   const asked = rows.find((r) => r.host.name === wanted && !r.refused);
-  return (asked ?? rows.find((r) => !r.refused))?.host.name ?? "";
+  return (asked ?? rows.find((r) => !r.refused && tierOf(r.host.tier) !== "production"))?.host.name ?? "";
 }
 
 /** Does the session with these sessions wait on a human anywhere? The oldest wins. */

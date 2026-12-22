@@ -1,7 +1,7 @@
 <script lang="ts">
   import { openProject as openProjectWorkspace } from "$lib/workspacenav";
-  import GlyphIcon from "$lib/components/GlyphIcon.svelte";
   import Icon from "$lib/components/Icon.svelte";
+  import type { IconName } from "$lib/icons";
   import { projectTools } from "$lib/projectActions";
   import { projectFavorites } from "$lib/projectlists.svelte";
   import { matchesSearch, searchMatch } from "$lib/search";
@@ -9,6 +9,7 @@
   import { onDestroy, tick } from "svelte";
   import { store, type ProjectInfo } from "$lib/store.svelte";
   import { nav } from "$lib/nav.svelte";
+  import { waitingByProject } from "$lib/queue";
   import { confirm } from "$lib/confirm.svelte";
   import { displayName } from "$lib/slug";
   import {
@@ -70,6 +71,17 @@
     await tick();
     searchInput?.focus();
   }
+  // Escape clears the search first, then puts the field away and returns to its button.
+  let headerEl = $state<HTMLDivElement>();
+  async function filterKey(e: KeyboardEvent) {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (query) { query = ""; return; }
+    filterOpen = false;
+    await tick();
+    headerEl?.querySelector<HTMLButtonElement>("[data-filter-projects]")?.focus();
+  }
   const matches = $derived(store.projects.filter(p => matchesSearch(query, displayName(p), p.repo, p.path)));
   let pending = $state<Row<ProjectInfo>[] | null>(null);
   const rows = $derived(pending ?? buildRows(store.projects, store.groups));
@@ -107,18 +119,24 @@
       : [...collapsedStacks, name]);
   }
 
-  // Stacks use a drawn layers icon below, sharing the repository dots' poll
-  // colours. Folders carry a disclosure chevron and poll nothing.
-  function pollDot(p: ProjectInfo, stack: string): { glyph: string; cls: string; faint: boolean; hint: string } {
-    const [on, off] = ["●", "○"];
+  // A circle per project, the layers mark per stack. Its colour is the poll: green on, hollow off,
+  // red failing (the hint and an sr-only text say so in words). Folders carry a disclosure chevron
+  // and poll nothing.
+  function pollMark(p: ProjectInfo, stack: string): { icon: IconName; cls: string; off: boolean; hint: string } {
     // A member's own poll is intentionally off: its stack dispatches work.
     const ps = (store.status?.polls ?? []).find((x) => x.name === (stack || p.name));
     const prefix = stack ? `Part of ${nameOf(stack)} · ` : '';
-    if (!ps) return { glyph: "·", cls: "text-faint", faint: true, hint: `${prefix}polling status unavailable` };
-    if (ps.lastError) return { glyph: on, cls: "text-bad", faint: false, hint: `${prefix}poll error: ${ps.lastError}` };
-    if (ps.enabled) return { glyph: on, cls: "text-good", faint: false, hint: `${prefix}stack polling enabled` };
-    return { glyph: off, cls: "text-faint", faint: true, hint: `${prefix}stack polling paused` };
+    const icon = (on: boolean): IconName => isStack(p) ? 'layers' : on ? 'circle-dot' : 'circle';
+    const error = ps?.lastError || (stack ? '' : p.lastError);
+    if (error) return { icon: icon(true), cls: 'text-bad', off: false, hint: `${prefix}Polling fails: ${error}` };
+    if (!ps) return { icon: icon(false), cls: 'text-faint', off: false, hint: `${prefix}Polling status unavailable` };
+    if (ps.enabled) return { icon: icon(true), cls: 'text-good', off: false, hint: `${prefix}Polling is on` };
+    return { icon: icon(false), cls: 'text-faint', off: true, hint: `${prefix}Polling is paused` };
   }
+
+  // From the same queue as the roster's count and ⌘J, so the numbers add up. ProjectInfo.needsYou
+  // is the daemon's wider attention set and would not.
+  const waiting = $derived(waitingByProject(store.alive ? store.rosterSessions : []));
 
   const nameOf = (name: string) => {
     const p = store.projectByName(name);
@@ -679,20 +697,18 @@
 
 {#snippet projectRow(p: ProjectInfo, group: string, index: number, expanded?: boolean)}
   {@const stack = memberOf(store.projects, p.name)}
-  {@const d = pollDot(p, stack)}
+  {@const d = pollMark(p, stack)}
+  {@const needs = waiting.get(p.name) ?? 0}
   {@const match = searchMatch(query, displayName(p), p.repo, p.path)}
   {@const active = (nav.view === "cockpit" ? nav.scopeNames.includes(p.name) : ["detail", "prpicker", "ticketpicker"].includes(nav.view) && nav.project === p.name)}
   <NavRow
     label={displayName(p)}
-    glyph={d.glyph}
     glyphCls={d.cls}
-    dim={d.faint}
+    dim={d.off}
     {active}
     {expanded}
     ontoggle={expanded !== undefined ? () => toggleStack(p.name) : undefined}
-    title={stack ? d.hint : p.lastError
-      ? `poll error: ${p.lastError}`
-      : nav.gitMode ? "Open in Git" : "Show this project's sessions (⌘-click to add more)"}
+    title={stack || d.cls === "text-bad" ? d.hint : `${d.hint}\n${nav.gitMode ? "Open in Git" : "Show its sessions (⌘-click to add more)"}`}
     onclick={(e) => openProject(p.name, e)}
     onkeydown={(e) => {
       // A member is placed by its stack, not by the arrangement keys.
@@ -701,23 +717,14 @@
   >
     {#snippet labelContent()}<SearchHighlight text={displayName(p)} indices={match?.[0]} />{/snippet}
     {#snippet icon()}
-      {#if isStack(p)}
-        <Icon name="layers" class="size-3.5" />
-      {:else}
-        <GlyphIcon glyph={d.glyph} />
-      {/if}
+      <Icon name={d.icon} size={14} />
     {/snippet}
     {#snippet badges()}
-      <!-- Bare glyph counts on purpose: the triage row named "Needs You"
-           counts needs_input ONLY, while ProjectInfo.needsYou is the
-           wider attention set. Two different numbers must never appear
-           under one name, so this one never spells itself out. -->
-      <!-- The glyph is aria-hidden and the meaning is spelled out in an
-           sr-only sibling: `title` on a <span> is a mouse-only tooltip
-           that no screen reader announces, so "3!" was reaching AT as the
-           bare string "3!". -->
-      {#if p.needsYou > 0}<span class="num text-sm text-orange" title="{p.needsYou} need you"
-          ><span aria-hidden="true">{p.needsYou}!</span><span class="sr-only">{p.needsYou} need you</span></span
+      <!-- A filled count is always "waiting on you"; a plain one is a size. `title` is mouse-only,
+           so the meaning is also in the sr-only text. -->
+      {#if d.cls === "text-bad"}<span class="sr-only">Polling fails</span>{/if}
+      {#if needs > 0}<span class="num min-w-[18px] rounded-full border border-orange/40 px-1 text-center text-sm leading-4 font-medium text-orange" title="{needs} waiting on you"
+          ><span aria-hidden="true">{needs}</span><span class="sr-only">{needs} waiting on you</span></span
         >{/if}
     {/snippet}
     {#snippet actions()}
@@ -727,7 +734,7 @@
         <Button
           size="xs"
           icon
-          title="project settings"
+          title="Project settings"
           aria-label="{displayName(p)} settings"
           onclick={() => nav.openOverlay("project", p.name)}
         >
@@ -745,9 +752,9 @@
   <li class="-my-px h-0.5 rounded-full bg-accent" aria-hidden="true"></li>
 {/snippet}
 
-<nav class="min-h-full min-w-0 px-3 pt-3" aria-label="Projects" oncontextmenu={openBackgroundMenu}>
+<nav class="min-h-full min-w-0 px-2 pt-2 pb-6" aria-label="Projects" oncontextmenu={openBackgroundMenu}>
   {#if !nav.gitMode}
-    <div class="mb-3">
+    <div class="mb-4">
       <NavRow label="Recents" active={nav.view === "cockpit" && nav.recents} onclick={() => nav.showRecents()}>
         {#snippet icon()}<Icon name="history" size={14} />{/snippet}
       </NavRow>
@@ -755,7 +762,7 @@
   {/if}
   {#if favorites.length && !query.trim()}
     <section class="mb-3" aria-label="Favorites">
-      <h2 class="label flex h-6 items-center px-2 text-[11px]! text-faint">Favorites</h2>
+      <h2 class="label flex h-6 items-center px-2 text-faint">Favorites</h2>
       <ul>
         {#each favorites as p (p.name)}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -766,33 +773,34 @@
       </ul>
     </section>
   {/if}
-  <div class="flex h-6 items-center px-2">
-    <h2 class="label text-[11px]! text-faint">Projects</h2>
+  <div bind:this={headerEl} class="flex h-6 items-center pl-2">
+    <h2 class="label text-faint">Projects</h2>
     <Button
       size="xs"
       icon
       class="ml-auto transition-opacity {searching ? '' : 'opacity-0 group-hover/side:opacity-100 focus-visible:opacity-100'}"
-      title="filter projects"
+      title="Filter projects"
       aria-label="Filter projects"
       aria-pressed={searching}
+      data-filter-projects
       onclick={toggleFilter}><Icon name="list-filter" size={14} /></Button
     >
     <Button
       size="xs"
       icon
-      class="opacity-0 transition-opacity group-hover/side:opacity-100 focus-visible:opacity-100"
-      title="Project options"
+      class={store.projects.length ? "" : "opacity-0 transition-opacity group-hover/side:opacity-100 focus-visible:opacity-100"}
+      title="Add or arrange projects"
       aria-label="Project options"
       aria-expanded={!!addMenu}
       aria-haspopup="menu"
-      onclick={openAddMenu}><Icon name="ellipsis" size={14} /></Button
+      onclick={openAddMenu}><Icon name="plus" size={14} /></Button
     >
   </div>
 
   {#if searching}
   <div class="px-2 py-2">
     <div class="relative">
-      <input bind:this={searchInput} class="w-full rounded border border-edge bg-panel py-1.5 pr-8 pl-2 text-sm outline-none focus:border-accent" placeholder="Search projects…" aria-label="Search projects" bind:value={query} />
+      <input bind:this={searchInput} class="w-full rounded border border-edge bg-panel py-1.5 pr-8 pl-2 text-sm outline-none focus:border-accent" placeholder="Search projects…" aria-label="Search projects" bind:value={query} onkeydown={filterKey} />
       {#if query}
         <Button icon size="xs" class="absolute top-1/2 right-1 -translate-y-1/2" aria-label="Clear project search" title="Clear search" onclick={() => { query = ""; searchInput?.focus(); }}>
           <Icon name="x" class="size-3" />
@@ -818,15 +826,17 @@
         </li>
       {:else}<li class="px-2 py-3 text-sm text-faint">No matching projects</li>{/each}
     </ul>
+  {:else if !store.alive && store.projects.length === 0 && store.groups.length === 0}
+    <!-- Nobody can say yet whether this workspace is empty, so it does not offer to set one up. -->
+    <p class="px-2 py-1 text-sm text-faint">{store.connected ? "Projects show here once the daemon runs." : "Connecting…"}</p>
   {:else if store.projects.length === 0 && store.groups.length === 0}
     <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2" aria-label="Get started" role="region">
       <Button variant="secondary" size="sm" block onclick={() => nav.openOverlay("project", "")}>
         <Icon name="plus" size={14} /> Add project
       </Button>
-      <SetupChecklist compact dismissKey="sidebar" />
     </div>
   {:else}
-    {#if store.connected && !store.projects.some((p) => p.pollsEnabled > 0)}
+    {#if store.connected && store.alive && !store.projects.some((p) => p.pollsEnabled > 0)}
       <!-- Projects exist but none picks up issues: the checklist stays while
            anything else is left to do. Polling alone does not keep it up — a
            Mac that only takes hub chores or manual sessions never polls — and
@@ -861,6 +871,7 @@
               <SidebarGroupRow
                 label={g.label || g.name}
                 count={row.projects.length}
+                needs={row.projects.reduce((n, p) => n + (waiting.get(p.name) ?? 0), 0)}
                 {collapsed}
                 dragging={drag?.kind === "group" && drag.name === g.name}
                 dropTarget={target?.kind === "into" && target.group === g.name}

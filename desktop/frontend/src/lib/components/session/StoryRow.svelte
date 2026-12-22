@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "$lib/components/Icon.svelte";
+  import { untrack } from "svelte";
   // Store messages, recorded shell commands and agent transcript entries retain
   // distinct sources even when they share the same reading column.
   import { store } from "$lib/store.svelte";
@@ -8,7 +9,6 @@
   import { feed } from "$lib/feed.svelte";
   import { agentName, droveFor, maybeAnsweredInPane, transcriptLabel, formatMs, plural, type SSHElement as SSHElementData } from "$lib/ssh";
   import { clampsRow, fitNames, type StoryRow, type TurnFiles } from "$lib/turns";
-  import { answerShaped } from "$lib/answerblocks";
   import { youAttachments, type YouPart } from "$lib/composerpaste";
   import { imageRoot, previewThumbnail } from "$lib/messageimage";
   import Button from "../Button.svelte";
@@ -64,6 +64,13 @@
   const agent = $derived(agentName(session?.agent));
   const noFeed = $derived(talk.state(sessionId)?.caps?.feed === false);
   const f = $derived(feed.view(sessionId));
+  // The newest answer is what the person came to read, so nothing in it starts folded. It stays
+  // that way once shown: a later message must not fold a page someone is reading.
+  $effect(() => {
+    if (row.kind !== "prose" || role !== "answer" || !latest) return;
+    const id = `read-${row.id}`;
+    untrack(() => f.standing.add(id));
+  });
 </script>
 
 {#snippet clamped(id: string, text: string, cls: string, lines: 6 | 12 = 12, parts?: YouPart[])}
@@ -95,7 +102,7 @@
       <div class="min-w-0 selectable text-prose text-ink-2" data-voice="agent" data-role="narration"><SSHRich {sessionId} text={row.text} quiet conversation /></div>
     </aside>
   {:else}
-  <div class="selectable {answerShaped(row.text) ? 'text-ink-2' : 'text-ink'} text-prose" data-voice="agent" data-role={role}><SSHRich {sessionId} text={row.text} conversation compact={role === "answer"} reveal={view.cursor === row.id} picker={role === "answer" && latest && !readonly} /></div>
+  <div class="selectable text-ink text-prose" data-voice="agent" data-role={role}><SSHRich {sessionId} text={row.text} conversation compact={role === "answer" && !latest && !f.standing.has(`read-${row.id}`)} reveal={view.cursor === row.id} picker={role === "answer" && latest && !readonly} /></div>
   {/if}
   {#if row.truncated}
     <p class="mt-1 flex items-center gap-2 text-sm text-faint">
@@ -151,7 +158,7 @@
 {:else if row.kind === "terminal"}
   <div class="cv-user-message">
     <span class="sr-only">In terminal</span>
-    <div class="text-prose" data-voice="terminal">{@render clamped(row.id, row.text, "text-ink-2", 6)}</div>
+    <div class="text-prose" data-voice="terminal">{@render clamped(row.id, row.text, "text-ink", 6)}</div>
   </div>
 {:else if row.kind === "origin"}
   {#if row.source === "lola"}

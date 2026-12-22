@@ -131,7 +131,6 @@ describe("BoardPanel motion", () => {
   it("animates only while the agent is working on a fresh report", () => {
     const { container } = render(BoardPanel, { session: sess(plan(), { agentState: "working" }) });
     expect(container.querySelector('[class*="animate-pulse"]')).not.toBeNull();
-    expect(container.querySelector(".shimmer")).not.toBeNull();
   });
 
   it("sits still for an idle agent", () => {

@@ -1,5 +1,6 @@
+import { tick } from "svelte";
 import { it, expect, beforeEach, vi } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/svelte";
+import { render, screen, cleanup, fireEvent, within } from "@testing-library/svelte";
 import CommandPalette from "./CommandPalette.svelte";
 import { store, type ProjectInfo, type SessionInfo } from "$lib/store.svelte";
 import { nav } from "$lib/nav.svelte";
@@ -32,7 +33,7 @@ it("waits for actual mouse movement before highlighting a row under the pointer"
   const parked = { clientX: 300, clientY: 120 };
   await fireEvent.mouseMove(third, parked);
   expect(screen.getByRole("option", { selected: true })).toBe(first);
-  expect(screen.getAllByRole("option").some(row => row.classList.contains("bg-sel"))).toBe(false);
+  expect(screen.getAllByRole("option").filter(row => row.classList.contains("bg-sel"))).toEqual([first]);
 
   await fireEvent.keyDown(input, { key: "ArrowDown" });
   await fireEvent.mouseMove(third, parked);
@@ -50,11 +51,11 @@ it("opens the previous project with Enter and switches back to ordinary search w
   render(CommandPalette);
   expect(screen.getByText("Recent projects")).toBeInTheDocument();
   expect(screen.getAllByRole("option")[0]).toHaveTextContent("Client Web");
-  expect(screen.queryByRole("option", { name: /^Hlmw9 Website.*Project$/ })).toBeNull();
+  expect(screen.queryByRole("option", { name: /^Hlmw9 Website/ })).toBeNull();
   const input = screen.getByRole("combobox");
   await fireEvent.input(input, { target: { value: "hlmw9" } });
   expect(screen.queryByText("Recent projects")).toBeNull();
-  expect(screen.getByRole("option", { name: /^Hlmw9 Website.*Project$/ })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: /^Hlmw9 Website/ })).toBeInTheDocument();
   await fireEvent.input(input, { target: { value: "" } });
   await fireEvent.keyDown(input, { key: "Enter" });
   expect(nav.project).toBe("client");
@@ -79,7 +80,7 @@ it("opens the Team view and syncs the hub from the palette", async () => {
  const flash = vi.spyOn(store, "setFlash");
  render(CommandPalette);
  await fireEvent.input(screen.getByRole("combobox"),{target:{value:"Team: Sync"}});
- expect(screen.getByRole("option", { name: /Team: Sync now/ })).toBeInTheDocument();
+ expect(screen.getByRole("option", { name: /Sync team/ })).toBeInTheDocument();
  await fireEvent.keyDown(screen.getByRole("combobox"),{key:"Enter"});
  expect(sync).toHaveBeenCalled();
  await vi.waitFor(() => expect(flash).toHaveBeenCalledWith("Team hub sync queued", "good"));
@@ -96,9 +97,9 @@ it("shows the five newest sessions before typing and searches older sessions too
  } as SessionInfo));
  render(CommandPalette);
  expect(screen.getByText("Latest sessions")).toBeInTheDocument();
- const latest = screen.getAllByRole("option", {name: /Session$/});
+ const latest = within(screen.getByRole("group", { name: "Latest sessions" })).getAllByRole("option");
  expect(latest).toHaveLength(5);
- [6, 5, 4, 3, 2].forEach((day, index) => expect(latest[index]).toHaveAccessibleName(new RegExp(`^Work ${day} `)));
+ [6, 5, 4, 3, 2].forEach((day, index) => expect(latest[index]).toHaveTextContent(`Work ${day}`));
  expect(screen.getByRole("option", { name: /New session/ })).toBeInTheDocument();
  expect(screen.queryByRole("option", { name: /Doctor/ })).toBeNull();
  const input = screen.getByRole("combobox");
@@ -126,10 +127,10 @@ it("jumps to the first result of adjacent visible sections with Option and the a
   expect(selected()).toHaveTextContent("Checkout two");
   await arrow("ArrowDown");
   expect(selected()).toHaveTextContent("Hlmw9 Website");
-  expect(selected()).toHaveTextContent(/Project$/);
+  expect(screen.getByRole("group", { name: "Projects" })).toContainElement(selected());
   await arrow("ArrowDown");
   const firstAction = selected();
-  expect(firstAction).toHaveTextContent(/Action$/);
+  expect(screen.getByRole("group", { name: "Actions" })).toContainElement(firstAction);
   await arrow("ArrowDown");
   expect(selected()).toBe(firstAction);
   await arrow("ArrowUp");
@@ -172,5 +173,31 @@ it("returns focus to the invoking control when closed", async () => {
  const { unmount } = render(CommandPalette);
  await vi.waitFor(() => expect(document.activeElement).not.toBe(opener));
  nav.closeOverlay(); unmount();
- expect(opener).toHaveFocus(); opener.remove();
+ await vi.waitFor(() => expect(opener).toHaveFocus()); opener.remove();
+});
+
+it("leaves focus alone when a command opened another overlay", async () => {
+ const opener = document.createElement("button"); document.body.append(opener); opener.focus();
+ const { unmount } = render(CommandPalette);
+ await vi.waitFor(() => expect(document.activeElement).not.toBe(opener));
+ nav.openOverlay("help"); unmount();
+ await tick(); await tick();
+ expect(opener).not.toHaveFocus(); opener.remove(); nav.closeOverlay();
+});
+
+it("names a session's state and ranks labels that start with the query first", async () => {
+ store.sessions = [
+  { id: "x", title: "Rework the checkout", agentState: "working", firstSeen: "2026-11-02T10:00:00Z" },
+  { id: "y", title: "Checkout totals", agentState: "waiting_input", firstSeen: "2026-11-01T10:00:00Z" },
+ ] as SessionInfo[];
+ render(CommandPalette);
+ expect(screen.getByRole("option", { name: /^Working Rework/ })).toBeInTheDocument();
+ await fireEvent.input(screen.getByRole("combobox"), { target: { value: "checkout" } });
+ expect(screen.getAllByRole("option")[0]).toHaveAccessibleName(/^Needs you Checkout totals/);
+});
+
+it("draws a shortcut as one key per cap and reads it as one chord", () => {
+ render(CommandPalette);
+ const chord = within(screen.getByRole("option", { name: /Git workspace/ })).getByRole("img", { name: "⌘⇧G" });
+ expect([...chord.querySelectorAll("kbd")].map(k => k.textContent)).toEqual(["⌘", "⇧", "G"]);
 });

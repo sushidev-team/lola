@@ -12,7 +12,8 @@ const { default: SidebarRoster } = await import("./SidebarRoster.svelte");
 const { store } = await import("$lib/store.svelte");
 const { nav } = await import("$lib/nav.svelte");
 const { ssh } = await import("$lib/ssh.svelte");
-const { recentSessionGroups } = await import("$lib/roster");
+const { recentSessionGroups, rosterMark } = await import("$lib/roster");
+const { waitingQueue } = await import("$lib/queue");
 
 const row = (id: string, o: Record<string, unknown> = {}) => ({ id, project: "lola", title: id, agentState: "idle", firstSeen: "2026-01-01T00:00:00Z", ...o }) as never;
 const order = () => [...document.querySelectorAll("[data-roster-row]")].map((e) => e.getAttribute("data-roster-row"));
@@ -124,12 +125,53 @@ describe("SidebarRoster", () => {
     expect(screen.getByText("kept")).toBeInTheDocument();
     (store as unknown as { retained: unknown[] }).retained = [];
   });
-  it("shows issue, delivery and current activity separately", () => {
+  it("shows the issue, one status phrase, and a way into the review", () => {
     store.sessions = [row("a", { issue: "LOLA-42", prNumber: 84, delivery: "review_pending", headline: "Finished sidebar layout" })];
     render(SidebarRoster);
     expect(document.querySelector('[data-roster-meta]')).toHaveTextContent('LOLA-42');
     expect(screen.getByRole('button', { name: 'Review PR #84' })).toHaveTextContent('Review');
-    expect(document.querySelector('[data-roster-line]')).toHaveTextContent('Finished sidebar layout');
+    expect(document.querySelector('[data-roster-line]')).toHaveTextContent('Ready for review');
+    expect(document.querySelectorAll('[data-roster-line]')).toHaveLength(1);
+  });
+  it('colours a phrase only while the session waits on a person', () => {
+    store.sessions = [
+      row('asks', { agentState: 'waiting_input' }), row('broken', { delivery: 'ci_failed' }), row('changes', { delivery: 'changes_requested' }),
+      row('fixing', { delivery: 'ci_failed', agentState: 'working' }), row('review', { delivery: 'review_pending' }), row('merged', { delivery: 'merged' }), row('gone', { agentState: 'exited' }),
+    ];
+    render(SidebarRoster);
+    const coloured = [...document.querySelectorAll('[data-roster-line]')].filter(e => e.matches('.text-orange, .text-bad'))
+      .map(e => e.closest('[data-roster-row]')!.getAttribute('data-roster-row')).sort();
+    expect(coloured).toEqual(waitingQueue(store.sessions).map(w => w.id).sort());
+    expect(coloured).toEqual(['asks', 'broken', 'changes']);
+  });
+  it('puts a red mark before broken work an agent is on, and leaves its words neutral', () => {
+    store.sessions = [
+      row('fixing', { delivery: 'ci_failed', agentState: 'working' }), row('conflict', { delivery: 'merge_conflict', agentState: 'working' }),
+      row('changes', { delivery: 'changes_requested', agentState: 'working' }), row('waits', { delivery: 'ci_failed' }), row('fine', { delivery: 'ci_pending', agentState: 'working' }),
+    ];
+    render(SidebarRoster);
+    const marked = [...document.querySelectorAll('[data-failing-mark]')].map(e => e.closest('[data-roster-row]')!.getAttribute('data-roster-row')).sort();
+    expect(marked).toEqual(['conflict', 'fixing']);
+    const line = document.querySelector('[data-roster-row="fixing"] [data-roster-line]')!;
+    expect(line).toHaveTextContent('CI failing');
+    expect(line).not.toHaveClass('text-bad');
+  });
+  it('keeps the check for approved work and shows an unread finish as a dot that opening clears', async () => {
+    const since = '2026-01-02T00:00:00Z';
+    store.sessions = [row('approved', { delivery: 'approved' }), row('done', { agentStateSince: since }), row('merged', { delivery: 'merged', agentStateSince: since }), row('waits', { delivery: 'ci_failed', agentStateSince: since })];
+    render(SidebarRoster);
+    const at = (id: string) => document.querySelector(`[data-roster-row="${id}"]`)!;
+    expect(at('approved').querySelector('[data-state-badge="approved"] .lucide-circle-check')).not.toBeNull();
+    expect(document.querySelectorAll('[data-state-badge="approved"]')).toHaveLength(1);
+    expect(at('done').querySelector('[data-state-badge="resting"]')).not.toBeNull();
+    expect(screen.getAllByRole('img', { name: 'Finished since you last looked' })).toHaveLength(1);
+    expect(at('done').querySelector('[data-unread-mark]')).not.toBeNull();
+    const before = rosterMark(store.sessions[1]);
+    nav.markSeen('done');
+    await new Promise(r => setTimeout(r));
+    expect(document.querySelector('[data-unread-mark]')).toBeNull();
+    expect(rosterMark(store.sessions[1], nav.seenAt('done'))).toEqual({ ...before, unread: false });
+    expect(at('done').querySelector('[data-state-badge="resting"]')).not.toBeNull();
   });
   it("filters by multiple search words without changing the active session", async () => {
     store.sessions = [row("a", { issue: "LOLA-42", prNumber: 84 }), row("b")];
@@ -190,7 +232,7 @@ describe("SidebarRoster", () => {
     store.sessions = [row('orphan', { title: 'NOR-389', issue: 'NOR-389', agentState: 'orphaned' })];
     render(SidebarRoster);
     expect(screen.getAllByText('NOR-389')).toHaveLength(1);
-    expect(document.querySelector('[data-roster-meta]')).toBeNull();
+    expect(document.querySelector('[data-roster-meta]')!.textContent!.trim()).toBe('Orphaned');
     expect(screen.getByRole('img', { name: 'Orphaned' }).querySelector('svg')).not.toBeNull();
     expect(document.querySelector('[data-roster-line]')).toHaveTextContent('Orphaned');
   });
@@ -210,12 +252,12 @@ describe("SidebarRoster", () => {
     expect(screen.queryByRole('img', { name: 'Awaiting review' })).toBeNull();
   });
 
-  it("collapses routine review notifications into a two-line row", () => {
+  it("does not repeat a routine agent notification as the status", () => {
     store.sessions = [row('review', { issue: 'CE-79', delivery: 'review_pending', lastNotification: 'Claude is waiting for your input' })];
     render(SidebarRoster);
     const rowEl = document.querySelector('[data-roster-row="review"]')!;
-    expect(rowEl.closest('.sidebar-session-item')).toHaveClass('compact');
-    expect(rowEl.querySelector('[data-roster-line]')).toBeNull();
+    expect(rowEl).not.toHaveTextContent('waiting for your input');
+    expect(rowEl.querySelector('[data-roster-line]')).toHaveTextContent('Ready for review');
     expect(screen.getByRole('img', { name: 'Awaiting review' })).toBeInTheDocument();
   });
 

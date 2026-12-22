@@ -233,7 +233,7 @@
   {#if loadErr}
     <p role="alert" class="text-sm text-bad">{loadErr}</p>
   {:else if !status}
-    <p class="text-sm text-faint">Checking…</p>
+    <p class="text-sm text-faint" role="status">Checking the sandbox…</p>
   {:else}
     <ul class="grid gap-2.5 text-sm" aria-label="Sandbox status">
       {#each rows as r (r.id)}
@@ -253,7 +253,7 @@
 
 <SettingsGroup title="Image" help="Empty uses Lola’s image. Any image with sh, git and the coding agent works; a project can set its own.">
   <div class={rowCls}>
-    <label for={`${formId}-image`} class="text-faint">Default image</label>
+    <label for={`${formId}-image`} class="text-ink">Default image</label>
     <input
       id={`${formId}-image`}
       class="{inputCls} font-mono"
@@ -276,7 +276,7 @@
 
 <SettingsGroup title="Claude login" help="A container cannot read your keychain, so sandboxed agents log in with a Claude token. Lola keeps it in the macOS keychain and never shows it again.">
   {#if loggedIn && !replacing && status}
-    <div class="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-good/40 bg-good/5 px-3 py-2.5" data-claude-login="ok">
+    <div class="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-edge px-3 py-2.5" data-claude-login="ok">
       <span class="text-good"><Icon name="circle-check" size={18} /></span>
       <span class="grid min-w-0 flex-1">
         <span class="text-ink">Logged in</span>

@@ -82,13 +82,13 @@
     {#if session.problem}
       <p class="text-bad">{session.problem}</p>
     {:else if !session.started}
-      <p class="text-faint">Opening…</p>
+      <p class="py-6 text-center text-faint" role="status">Creating a pairing code…</p>
     {:else if session.state === "waiting"}
       <div class="grid justify-items-center gap-3">
         <QRCode value={session.payload} size={220} label="Pairing code" />
-        <p class="text-faint">Scan with Lola on your phone.</p>
+        <p class="text-ink">Scan with Lola on your phone.</p>
         {#if secondsLeft > 0}
-          <p class="text-sm text-faint">Expires in {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}</p>
+          <p class="num text-sm text-faint">Expires in {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}</p>
         {/if}
       </div>
     {:else if confirming}
@@ -103,12 +103,13 @@
           {/if}
         </div>
         {#if session.status?.replaces}
-          <p class="text-sm text-faint">Replaces {replaced}</p>
+          <p class="text-sm text-faint">Replaces {replaced}.</p>
         {/if}
         <label class="grid gap-1.5">
-          <span class="text-faint">Type the code shown on the phone</span>
+          <span class="text-ink">Type the code shown on the phone</span>
           <input
-            class="w-full rounded border border-edge bg-canvas px-2 py-1.5 font-mono text-lg tracking-widest text-ink"
+            class="w-full rounded border border-edge bg-canvas px-2 py-1.5 font-mono text-lg tracking-widest text-ink outline-none focus:border-accent"
+            {@attach (el) => el.focus()}
             inputmode="numeric"
             autocomplete="off"
             maxlength="6"
@@ -120,7 +121,7 @@
           <p class="text-bad">{session.error}</p>
         {/if}
         {#if session.status?.triesLeft !== undefined}
-          <p class="text-sm text-faint">{session.status.triesLeft} tries left</p>
+          <p class="text-sm text-faint">{session.status.triesLeft} {session.status.triesLeft === 1 ? "try" : "tries"} left</p>
         {/if}
         <div class="flex justify-end gap-2">
           <Button variant="secondary" size="md" onclick={dismiss}>Reject</Button>

@@ -19,7 +19,7 @@ describe("no markup from agent or remote text", () => {
 describe("tier tag", () => {
   it("reads PRODUCTION for an unknown tier", () => {
     render(SSHTierTag, { tier: "mystery" });
-    expect(screen.getByText("PRODUCTION")).toBeInTheDocument();
+    expect(screen.getByText("Production")).toBeInTheDocument();
   });
 });
 

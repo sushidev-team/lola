@@ -12,17 +12,20 @@
   import { nav } from "$lib/nav.svelte";
   import { bestOf } from "$lib/bestof.svelte";
   import { sessionMenu } from "$lib/sessionmenu.svelte";
-  import UsageMark from "../UsageMark.svelte";
+  import UsageCard from "../UsageCard.svelte";
+  import { usageHeadline } from "$lib/usage";
   import { toMillis } from "$lib/time";
   import { agentName } from "$lib/ssh";
   import { isAgentless } from "$lib/sessionview";
   import { talk } from "$lib/talk.svelte";
+  import { endedMark, rosterMark } from "$lib/roster";
   import { widthOf } from "./measure";
+  import StateGlyph from "../StateGlyph.svelte";
   import Button from "../Button.svelte";
   import HoverCard from "../HoverCard.svelte";
   import ShareControl from "./ShareControl.svelte";
 
-  let { sessionId }: { sessionId: string } = $props();
+  let { sessionId, compact = false }: { sessionId: string; /** Too narrow for more than the title and its controls. */ compact?: boolean } = $props();
 
   const session = $derived(store.sessionById(sessionId));
   // A session that left the list has only its record, and nothing here can act on it.
@@ -30,6 +33,8 @@
   const owner = $derived(session?.agentTabParent ? store.sessionById(session.agentTabParent) ?? session : session);
   const title = $derived(owner?.title || owner?.branch || owner?.issue || ended?.title || ended?.issue || "Session");
   const issue = $derived(owner?.issue || ended?.issue || "");
+  // The roster row's own mark, so opening a session never changes what its state looks like.
+  const mark = $derived(owner ? rosterMark(owner) : ended ? endedMark(ended) : null);
   const agentless = $derived(!!session && isAgentless(session));
   // Only a session lola owns can be shared: not a plain shell, a stack, or a borrowed directory.
   const shareable = $derived(!!session && !agentless && !session.stack && (!session.location || session.location === "worktree"));
@@ -37,11 +42,14 @@
   let width = $state(0);
   // 0 means not measured yet, which is the wide layout: never narrow a bar on a guess.
   const narrow = $derived(width > 0 && width < 880);
+  const tight = $derived(width > 0 && width < 440);
+  const usageShown = $derived(!!session?.usage && !compact);
 
   const hoverRows = $derived.by<[string, string][]>(() => {
     const s = session;
     if (!s) return [];
     const rows: [string, string][] = [];
+    if (tight && issue) rows.push(["Issue", issue]);
     if (!agentless) rows.push(["Agent", agentName(s.agent)]);
     if (s.model) rows.push(["Model", s.model]);
     if (s.branch) rows.push(["Branch", s.branch]);
@@ -78,8 +86,10 @@
             <dd class="min-w-0 break-all text-ink">{v}</dd>
           {/each}
         </dl>
+        {#if session?.usage && !usageShown}<div class="mt-2 border-t border-edge pt-2" data-session-usage><UsageCard usage={session.usage} agent={false} /></div>{/if}
       {/snippet}
-      {#if issue}<span class="selectable shrink-0 text-sm text-faint">{issue}</span>{/if}
+      {#if mark}<span class="grid size-4 shrink-0 place-items-center self-center" role="img" aria-label={mark.label} data-session-mark><StateGlyph class="sidebar-status-icon" glyph={mark.glyph} label={mark.label} cls={mark.cls} /></span>{/if}
+      {#if issue && !tight}<span class="selectable shrink-0 text-sm text-faint">{issue}</span>{/if}
       {#if owner}
         <Button variant="bare" size="xs" class="h-auto! min-w-0 shrink! truncate px-0! text-[13px]! font-medium text-ink" title="Rename session" onclick={() => nav.openOverlay("rename-session", owner.id)}>
           <span class="min-w-0 truncate">{title}</span>
@@ -90,16 +100,23 @@
     </HoverCard>
     {#if session?.hub}<HubChip hub={session.hub} class="max-w-[16rem]" />{/if}
     {#if ended}<span class="min-w-0 truncate text-sm text-faint" data-ended-tag>Ended{#if ended.reason}{" · "}{ended.reason}{/if}</span>{/if}
-
-
+    <!-- Beside the title, because these act on this session; the far end is about the account. -->
+    <span class="-ml-1 flex shrink-0 items-center gap-0.5">
+      {#if shareable}<ShareControl {sessionId} />{/if}
+      {#if session}<Button icon size="xs" aria-label="Session actions" aria-haspopup="menu" title="Session actions" onclick={(e) => sessionMenu.open(sessionId, e)}><Icon name="ellipsis" size={14} /></Button>{/if}
+    </span>
+    {#if usageShown && session?.usage}
+      <HoverCard class="num inline-flex shrink-0 items-center gap-1 text-sm whitespace-nowrap text-faint outline-none">
+        {#snippet card()}<UsageCard usage={session.usage!} />{/snippet}
+        {#if session.usage.burning}<Icon name="flame" size={13} class="text-orange" role="img" aria-label="Burning tokens fast" aria-hidden={false} />{/if}
+        {usageHeadline(session.usage)}
+      </HoverCard>
+    {/if}
   </div>
 
-  <div class="flex shrink-0 items-center gap-3">
-    {#if session?.usage}<UsageMark usage={session.usage} class="text-xs text-faint" />{/if}
+  <div class="flex shrink-0 items-center gap-3 pr-1">
     {#if action && !narrow}
       <Button variant="secondary" size="xs" loading={action.loading} onclick={action.run} data-session-action>{action.label}</Button>
     {/if}
-    {#if shareable}<ShareControl {sessionId} />{/if}
-    {#if session}<Button icon size="xs" aria-label="Session actions" aria-haspopup="menu" title="Session actions" onclick={(e) => sessionMenu.open(sessionId, e)}><Icon name="ellipsis" size={14} /></Button>{/if}
   </div>
 </div>

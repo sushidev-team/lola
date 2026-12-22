@@ -15,6 +15,7 @@
   let {
     label,
     count,
+    needs = 0,
     collapsed = false,
     dragging = false,
     dropTarget = false,
@@ -28,6 +29,8 @@
   }: {
     label: string;
     count: number;
+    /** Sessions inside that wait on a person. Shown while collapsed, when no member can say so. */
+    needs?: number;
     collapsed?: boolean;
     /** True while THIS row is the one being dragged. */
     dragging?: boolean;
@@ -102,7 +105,7 @@
      right edge and left the row looking permanently mid-hover. -->
 <div
   data-head
-  class="sidebar-nav-row group/row relative flex h-7 w-full items-center rounded-md text-faint hover:bg-sel/60 hover:text-ink"
+  class="sidebar-nav-row group/row relative flex h-7 w-full items-center rounded-md text-ink-2 hover:bg-sel/50 hover:text-ink"
   class:opacity-40={dragging}
   class:bg-accent-fill={dropTarget}
   class:text-accent-ink={dropTarget}
@@ -113,7 +116,7 @@
     bind:this={header}
     class="flex h-full min-w-0 grow cursor-pointer items-center gap-2 rounded-md px-2 text-left group-hover/row:pr-14 group-focus-within/row:pr-14"
     aria-expanded={!collapsed}
-    title={collapsed ? "expand group" : "collapse group"}
+    title={collapsed ? "Expand group" : "Collapse group"}
     onclick={ontoggle}
     onkeydown={headerKey}
   >
@@ -122,16 +125,17 @@
          two characters could not animate between states. This is the sidebar's
          own icon language (see the project row's gear) at the same 14px as the
          glyph column it sits in, and it ROTATES rather than swapping shape. -->
-    <Icon name="chevron-right" class="h-3.5 w-3.5 shrink-0 transition-transform duration-150 {!collapsed ? 'rotate-90' : ''}" />
-    <span class="truncate font-medium">{label}</span>
-    <!-- Always rendered, 0 included: a count that appears and vanishes as
-         projects move in and out makes the whole list jump. It steps aside for
-         the actions on hover — they share this slot rather than queueing up
-         beside it, which is what keeps the count on the right edge at rest. -->
-    <span
-      class="num ml-auto shrink-0 pl-2 text-sm group-hover/row:opacity-0 group-focus-within/row:opacity-0"
-      class:text-faint={!dropTarget}>{count}</span
-    >
+    <Icon name="chevron-right" class="h-3.5 w-3.5 shrink-0 text-faint transition-transform duration-150 ease-out motion-reduce:transition-none {!collapsed ? 'rotate-90' : ''}" />
+    <span class="truncate">{label}</span>
+    <!-- An open group shows its projects, so its count is for a screen reader. A collapsed one
+         says how many it holds, or how many sessions in it wait. The slot is shared with the
+         actions, which take it on hover. -->
+    {#if collapsed && needs > 0}
+      <span class="num ml-auto min-w-[18px] shrink-0 rounded-full border border-orange/40 px-1 text-center text-sm leading-4 font-medium text-orange group-hover/row:opacity-0 group-focus-within/row:opacity-0" title="{needs} waiting on you"
+        ><span aria-hidden="true">{needs}</span><span class="sr-only">{count}, {needs} waiting on you</span></span>
+    {:else}
+      <span class={collapsed ? "num ml-auto shrink-0 pl-2 text-sm text-faint group-hover/row:opacity-0 group-focus-within/row:opacity-0" : "sr-only"}>{count}</span>
+    {/if}
   </button>
   <!-- data-drag-ignore: controls, not drag handles (see SidebarProjects).
        ABSOLUTE, so at rest they cost no width — see the wrapper's comment. -->
@@ -139,10 +143,10 @@
     class="absolute right-2 flex items-center opacity-0 group-hover/row:opacity-100 focus-within:opacity-100"
     data-drag-ignore
   >
-    <Button size="xs" icon title="rename group" aria-label="Rename {label}" onclick={onrename}><Icon name="pencil" size={14} /></Button>
+    <Button size="xs" icon title="Rename group" aria-label="Rename {label}" onclick={onrename}><Icon name="pencil" size={14} /></Button>
     <!-- Deleting a folder never deletes a project — they return to the top
          level — but it is still irreversible arrangement, so it confirms. -->
-    <Button size="xs" icon variant="danger" title="remove group" aria-label="Remove {label}" onclick={onremove}
+    <Button size="xs" icon variant="danger" title="Remove group" aria-label="Remove {label}" onclick={onremove}
       ><Icon name="x" size={14} /></Button
     >
   </span>
@@ -162,5 +166,6 @@
 {/if}
 
 <style>
-  .sidebar-nav-row :global(button) { transition:none; }
+  .sidebar-nav-row { transition:background-color 120ms ease-out,color 120ms ease-out; }
+  @media (prefers-reduced-motion:reduce) { .sidebar-nav-row { transition:none; } }
 </style>

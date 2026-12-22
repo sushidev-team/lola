@@ -21,7 +21,7 @@
     confirm.ask({
       title: "Revoke phone?",
       subject: device.name,
-      body: "It loses access now.",
+      body: "It loses access now. Pair it again to bring it back.",
       confirmLabel: "Revoke",
       onConfirm: () => void phones.revoke(device.id),
     });

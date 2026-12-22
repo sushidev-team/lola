@@ -13,7 +13,7 @@ it('resizes with the keyboard, persists the preference and resets on double clic
   await fireEvent.keyDown(handle, { key: 'End' });
   expect(nav.sidebarWidth).toBe(760);
   await fireEvent.dblClick(handle);
-  expect(nav.sidebarWidth).toBe(540);
+  expect(nav.sidebarWidth).toBe(480);
 });
 it('drags the divider within the available width and stops after release', async () => {
   nav.sidebarOpen = true;

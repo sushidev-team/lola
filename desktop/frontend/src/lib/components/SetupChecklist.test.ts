@@ -48,7 +48,7 @@ describe("checklist()", () => {
     const items = checklist(allGood.map((r) => (r.name === "claude" ? row("claude", false) : r)));
     const agent = stateOf(items, "agent");
     expect(agent.state).toBe("todo");
-    expect(agent.sentence).toMatch(/claude/);
+    expect(agent.sentence).toMatch(/Claude CLI/);
     expect(agent.fix).toEqual({ kind: "command", command: "npm install -g @anthropic-ai/claude-code" });
   });
 
@@ -56,6 +56,12 @@ describe("checklist()", () => {
     const items = checklist([row("tmux", true)]);
     expect(stateOf(items, "git").state).toBe("unknown");
     expect(stateOf(items, "poll").state).toBe("unknown");
+  });
+
+  it("gives an unreported row a command to check it by hand", () => {
+    const gh = checklist([]).find((i) => i.id === "gh")!;
+    expect(gh.state).toBe("unknown");
+    expect(gh.verify).toBe("gh auth status");
   });
 
   it("asks for a project, then for a polling team", () => {
@@ -136,7 +142,7 @@ describe("SetupChecklist", () => {
     render(SetupChecklist);
     await fireEvent.click(await screen.findByRole("button", { name: "Copy command: brew install tmux" }));
     expect(writeText).toHaveBeenCalledWith("brew install tmux");
-    expect(await screen.findByText("Copied")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
   });
 
   it("runs an app action from its button", async () => {

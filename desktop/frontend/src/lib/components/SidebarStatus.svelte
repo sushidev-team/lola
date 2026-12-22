@@ -31,7 +31,8 @@
   // Reads the store directly (leaf component) — see Sidebar.svelte.
 
   const health = $derived(
-    store.status ? `runtime ${store.status.runtimeOk ? "✓" : "✗"} · linear ${store.status.linearOk ? "✓" : "✗"}` : "daemon health unknown",
+    !store.connected ? "Connecting to the daemon" : !store.alive ? "The daemon isn't running"
+      : !store.status ? "Health unknown" : `Runtime ${store.status.runtimeOk ? "works" : "fails"}, Linear ${store.status.linearOk ? "connected" : "unreachable"}`,
   );
   // The chip merges the vitals dot with the footer's liveness pill, so the one
   // place that says "is lola alive" is also the way into the doctor report.
@@ -44,30 +45,25 @@
   // glance and the tooltip only says WHICH half is down.
   const healthOk = $derived(!!store.status && store.status.runtimeOk && store.status.linearOk);
   const degraded = $derived(store.alive && !healthOk);
-  // Trailing `!`: this colour must beat the <Button> variant's own `text-faint`,
-  // and two equal-specificity utilities are resolved by Tailwind's order in the
-  // compiled sheet rather than by the order in the class attribute.
-  const daemonCls = $derived(
-    !store.connected ? "text-faint!" : !store.alive ? "text-bad!" : healthOk ? "text-good!" : "text-warn!",
+  // Only the mark is coloured: a healthy daemon is not news, so its word stays quiet.
+  const markCls = $derived(
+    !store.connected ? "text-faint" : !store.alive ? "text-bad" : healthOk ? "text-good" : "text-warn",
   );
   const daemonText = $derived(
-    store.alive ? (healthOk ? "Running" : "Degraded") : store.connected ? "Down" : "Connecting…",
+    !store.connected ? "Connecting…" : !store.alive ? "Not running" : healthOk ? "Running"
+      : !store.status ? "Checking…" : store.status.runtimeOk ? "Linear unreachable" : "Runtime fails",
   );
 </script>
 
 <div class="group/status flex h-11 items-center gap-1 border-t border-edge px-3 text-sm">
-  <Button class="min-w-0 shrink! {daemonCls}" title="{health} · open doctor (d)" onclick={() => nav.openOverlay("doctor")}>
-    <span aria-hidden="true"><GlyphIcon glyph={degraded ? "▲" : store.alive ? "●" : "○"} /></span>
+  <Button class="min-w-0 shrink! px-1! {healthOk && store.alive ? '' : 'text-ink!'}" title="{health}. Open the health check (d)" onclick={() => nav.openOverlay("doctor")}>
+    <span class={markCls} aria-hidden="true"><GlyphIcon glyph={degraded ? "▲" : store.alive ? "●" : "○"} /></span>
     <span class="truncate">{daemonText}</span>
   </Button>
 
   {#if store.alive}
     <!-- Revealed on row hover: two low-frequency, one-way controls that should
          not sit permanently under the cursor's path. -->
-    <!-- Drawn as SVG, not the ⟳ / ■ glyphs they used to be: a text glyph is sized
-         by the 12px font of this row, so both controls rendered visibly smaller
-         than the 16px gear sitting a few pixels away. An explicit h-4 w-4 puts all
-         three icons on the same optical size regardless of the type scale. -->
     <!-- COLLAPSED to zero width at rest, not merely transparent: an invisible
          control that still occupies its slot stole the room the daemon line
          needs, so a status as ordinary as "Connecting…" arrived truncated. The
@@ -75,14 +71,14 @@
          then makes space — which is also why the status button may shrink
          (shrink! above) rather than being pushed past the sidebar's edge. -->
     <span
-      class="flex max-w-0 items-center overflow-hidden opacity-0 transition-all duration-150 group-hover/status:max-w-16 group-hover/status:opacity-100 focus-within:max-w-16 focus-within:opacity-100"
+      class="flex max-w-0 items-center overflow-hidden opacity-0 transition-[max-width,opacity] duration-150 ease-out motion-reduce:transition-none group-hover/status:max-w-16 group-hover/status:opacity-100 focus-within:max-w-16 focus-within:opacity-100"
     >
-      <Button icon title="restart daemon" aria-label="Restart daemon" onclick={() => store.restartDaemon()}>
-        <Icon name="refresh-cw" class="h-4 w-4" />
+      <Button icon title="Restart daemon" aria-label="Restart daemon" onclick={() => store.restartDaemon()}>
+        <Icon name="refresh-cw" size={14} />
       </Button>
       <!-- Asks first: stopping the daemon halts every poll. -->
-      <Button variant="danger" icon title="stop daemon" aria-label="Stop daemon" onclick={() => store.askStopDaemon()}>
-        <Icon name="square" class="h-4 w-4" />
+      <Button variant="danger" icon title="Stop daemon" aria-label="Stop daemon" onclick={() => store.askStopDaemon()}>
+        <Icon name="square" size={10} class="fill-current" />
       </Button>
     </span>
   {:else if store.connected}
@@ -100,12 +96,12 @@
     <Button icon class="relative" title={needs ? `Team (T) · ${needs} ${needs === 1 ? "chore needs" : "chores need"} you` : "Team (T)"}
       aria-label={needs ? `Team, ${needs} ${needs === 1 ? "chore needs" : "chores need"} you` : "Team"} onclick={() => nav.goTeam()}>
       <Icon name="users" size={14} />
-      {#if needs}<span class="num absolute -right-1 -top-1 min-w-4 rounded-full bg-bad px-1 text-center text-[10px] font-semibold leading-4 text-on-bad" aria-hidden="true" data-team-badge>{needs > 9 ? "9+" : needs}</span>{/if}
+      {#if needs}<span class="num absolute -right-1 -top-1 min-w-4 rounded-full bg-pill-urgent px-1 text-center text-[10px] font-semibold leading-4 text-pill-urgent-fg" aria-hidden="true" data-team-badge>{needs > 9 ? "9+" : needs}</span>{/if}
     </Button>
-    <Button icon title="keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onclick={() => nav.openOverlay("help")}>
+    <Button icon title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onclick={() => nav.openOverlay("help")}>
       <Icon name="circle-help" size={14} /></Button>
     <Button icon title="Settings" aria-label="Settings" onclick={() => nav.openOverlay("settings")}>
-      <Icon name="settings" class="h-4 w-4" />
+      <Icon name="settings" size={14} />
     </Button>
   </span>
 </div>

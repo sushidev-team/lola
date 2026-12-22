@@ -94,6 +94,6 @@
   </section>
 
   {#if usage.load?.busy}
-    <p class="mt-3 rounded-md bg-bad/12 px-2 py-1.5 text-sm text-bad">Dispatch held — {usage.load.busy}</p>
+    <p class="mt-3 rounded-md bg-bad/12 px-2 py-1.5 text-sm text-bad">No new sessions for now: {usage.load.busy}</p>
   {/if}
 </div>

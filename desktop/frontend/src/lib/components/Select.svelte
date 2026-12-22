@@ -15,7 +15,7 @@
   let options = $state<{ index: number; label: string; selectedLabel: string; description: string; disabled: boolean; hidden: boolean; group: string }[]>([]);
   let active = $state(-1);
   let selected = $state(-1);
-  let position = $state({ left: 0, top: 0, width: 0, height: 280 });
+  let position = $state({ left: 0, top: 0, width: 0, height: 280, up: false });
   let search = '';
   let searchedAt = 0;
 
@@ -54,7 +54,7 @@
     const desired = Math.min(288, options.filter(o => !o.hidden).reduce((height, option) => height + (option.description ? 52 : 32), 10));
     const up = below < desired && above > below;
     const height = Math.max(40, Math.min(desired, up ? above : below));
-    position = { left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)), top: up ? rect.top - height - 4 : rect.bottom + 4, width, height };
+    position = { left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)), top: up ? rect.top - height - 4 : rect.bottom + 4, width, height, up };
   }
   async function reveal() {
     await tick();
@@ -134,11 +134,11 @@
 </span>
 
 {#if open}
-  <div use:portal bind:this={menu} id={`${uid}-list`} role="listbox" aria-label={rest['aria-label'] || field?.labels?.[0]?.textContent?.trim() || 'Options'} class="lola-select-menu" style={`left:${position.left}px;top:${position.top}px;width:${position.width}px;max-height:${position.height}px`}>
+  <div use:portal bind:this={menu} id={`${uid}-list`} role="listbox" aria-label={rest['aria-label'] || field?.labels?.[0]?.textContent?.trim() || 'Options'} class="lola-select-menu select-menu" class:up={position.up} style={`left:${position.left}px;top:${position.top}px;width:${position.width}px;max-height:${position.height}px`}>
     {#each options as option, i (option.index)}
       {#if !option.hidden}
         {#if option.group && (i === 0 || options[i - 1].group !== option.group)}<div class="lola-select-group">{option.group}</div>{/if}
-        <button type="button" tabindex="-1" role="option" id={`${uid}-${option.index}`} aria-selected={selected === option.index} aria-disabled={option.disabled} data-option-index={option.index} class="lola-select-option" class:highlighted={active === option.index}
+        <button type="button" tabindex="-1" role="option" id={`${uid}-${option.index}`} aria-selected={selected === option.index} aria-disabled={option.disabled} data-option-index={option.index} class="lola-select-option select-option" class:highlighted={active === option.index}
           onpointermove={() => { if (!option.disabled) active = option.index; }}
           onmousedown={(event) => event.preventDefault()} onclick={() => choose(option.index)}>
           <span class="lola-select-check">{#if selected === option.index}<Icon name="check" size={14} />{/if}</span>
@@ -150,6 +150,14 @@
 {/if}
 
 <style>
+  .select-menu { transform-origin:top left; animation:select-in 120ms cubic-bezier(.23,1,.32,1); }
+  .select-menu.up { transform-origin:bottom left; }
+  @keyframes select-in { from { opacity:0; transform:scale(.97); } }
+  @media (prefers-reduced-motion:reduce) { .select-menu { animation:none; } }
+  /* The check marks the choice; its row keeps the ink of the others. */
+  .select-menu .select-option[aria-selected="true"] { color:var(--color-ink); font-weight:500; }
+  .select-menu .select-option { align-items:flex-start; }
+  .select-menu .lola-select-check { height:18px; color:var(--color-ink-2); }
   .has-description select { color:transparent; -webkit-text-fill-color:transparent; }
   .select-value { position:absolute; inset:0 32px 0 12px; pointer-events:none; display:grid; align-content:center; gap:2px; font-size:13px; color:var(--color-ink); }
   .select-value > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

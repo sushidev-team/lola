@@ -7,12 +7,17 @@
   import { store } from "$lib/store.svelte";
   import { nav } from "$lib/nav.svelte";
   import Button from "./Button.svelte";
+  import EmptyState from "./EmptyState.svelte";
+  import Icon from "./Icon.svelte";
+  import Skeleton from "./Skeleton.svelte";
   import Select from "./Select.svelte";
   import GoalAuthorization from "./GoalAuthorization.svelte";
   import GoalPlanner from "./GoalPlanner.svelte";
   import GoalRecovery from "./GoalRecovery.svelte";
 
   let { project, goalId = "", expanded = false }: { project: string; goalId?: string; expanded?: boolean } = $props();
+  // Opened as its own panel the dialog names it and there is nothing to fold away.
+  const panel = untrack(() => expanded);
   let goals = $state<Overview[]>([]);
   let selected = $state("");
   let loading = $state(false);
@@ -112,37 +117,38 @@
     }
   }
   function openSession(id: string) { nav.closeOverlay(); nav.goCockpit(project); nav.openSession(id); }
+  const stateLabel = (s: string) => (s ? s[0].toUpperCase() + s.slice(1).replace(/[-_]/g, " ") : "");
   const number = (n: number) => n.toLocaleString();
 </script>
 
-<section class="rounded-[10px] border border-edge" aria-label="Project goals">
-  <button bind:this={toggle} disabled={recoveryOpen} class="flex w-full items-center justify-between gap-3 rounded-[10px] px-3 py-2 text-left enabled:hover:bg-sel/50 disabled:cursor-not-allowed" aria-expanded={expanded} onclick={() => (expanded = !expanded)}>
+<section aria-label="Project goals">
+  {#if !panel}<button bind:this={toggle} disabled={recoveryOpen} class="flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left enabled:hover:bg-sel/50 disabled:cursor-not-allowed" aria-expanded={expanded} onclick={() => (expanded = !expanded)}>
     <span><span class="block font-medium text-ink">Goals</span><span class="block text-sm text-faint">Autonomous work, verified progress and controls</span></span>
     <span class="text-sm text-faint">{expanded ? "Hide" : "Show"}</span>
-  </button>
+  </button>{/if}
   {#if expanded}
-    <div class="flex flex-col gap-3 border-t border-edge p-3">
+    <div class="flex flex-col gap-4">
       <div class="flex items-center justify-between gap-2">
-        <p class="text-sm text-faint">Work stays on isolated goal branches. You merge the final PRs.</p>
-        <Button size="sm" disabled={loading || busy || !!pending || recoveryOpen} onclick={() => void refresh()}>Refresh</Button>
+        <p class="text-ink-2">Agents work through a plan on their own branches. You merge the final pull requests.</p>
+        <Button icon aria-label="Refresh" title="Refresh" disabled={loading || busy || !!pending || recoveryOpen} onclick={() => void refresh()}><Icon name="refresh-cw" size={14} /></Button>
       </div>
       {#if error}<p role="alert" class="selectable text-sm text-bad">{error}</p>{/if}
-      {#if !loaded && loading}<p role="status" class="text-sm text-faint">Loading goals…</p>{/if}
+      {#if !loaded && loading}<div role="status" aria-label="Loading goals" class="grid gap-3 border-t border-edge pt-4"><Skeleton width="40%" /><Skeleton width="72%" /><Skeleton width="56%" /></div>{/if}
       {#if loaded && goals.length === 0}
-        <p class="text-sm text-faint">No goals in this project yet. Plan a goal below or create one with <code class="text-ink">lola goal</code>.</p>
+        <div class="border-t border-edge"><EmptyState icon="layers" title="No goals in this project yet" body="Describe an outcome. Lola proposes the tasks, and nothing starts until you accept them." /></div>
       {/if}
-      {#if !recoveryOpen}{#key project}<GoalPlanner {project} onaccepted={(id) => { selections.set(project, id); selected = id; void refresh(); }} />{/key}{/if}
+      {#if !recoveryOpen}{#key project}<GoalPlanner {project} lead={loaded && goals.length === 0} onaccepted={(id) => { selections.set(project, id); selected = id; void refresh(); }} />{/key}{/if}
       {#if goals.length > 0}
         <label class="flex flex-col gap-1 text-sm text-faint">Goal
           <Select class="min-w-0" bind:value={selected} onchange={(e) => selections.set(project, e.currentTarget.value)} disabled={busy || !!pending || recoveryOpen}>
-            {#each goals as g (g.id)}<option value={g.id}>{g.title} · {g.state}</option>{/each}
+            {#each goals as g (g.id)}<option value={g.id}>{g.title} · {stateLabel(g.state)}</option>{/each}
           </Select>
         </label>
       {/if}
       {#if current}
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="min-w-0 break-words font-medium text-ink">{current.title}</h3>
-          <span class="text-sm text-faint">{current.state}{current.stopping ? " · workers stopping or stopped" : ""}</span>
+          <h3 class="min-w-0 break-words text-lg text-ink">{current.title}</h3>
+          <span class="text-sm text-ink-2">{stateLabel(current.state)}{current.stopping ? " · workers stopping or stopped" : ""}</span>
         </div>
         <p class="selectable max-w-prose whitespace-pre-wrap break-words text-sm text-ink">{current.outcome}</p>
         {#if current.syncError}<p role="status" class="selectable text-sm text-warn">Linear needs reconciliation: {current.syncError}</p>{/if}
@@ -174,7 +180,7 @@
             {#each current.tasks as task, i (task.id)}
               <li class="py-2">
                 <details>
-                  <summary class="cursor-pointer text-sm"><Chevron class="disclosure-chevron" /><span class="text-ink">{i + 1}. {task.title}</span> <span class="text-faint">— {task.state}{task.replacedBy?.length ? " · decomposed" : ""}</span></summary>
+                  <summary class="cursor-pointer text-sm"><Chevron class="disclosure-chevron" /><span class="text-ink">{i + 1}. {task.title}</span> <span class="ml-1 text-faint">{stateLabel(task.state)}{task.replacedBy?.length ? " · decomposed" : ""}</span></summary>
                   <div class="mt-2 flex flex-col gap-2 pl-3 text-sm">
                     {#if task.apps?.length}<p class="text-faint">Repositories: {task.apps.join(", ")}</p>{/if}
                     {#if task.blockedBy?.length}<p class="text-faint">Depends on tasks {task.blockedBy.join(", ")}</p>{/if}
@@ -182,7 +188,7 @@
                     {#if task.issue.confirmed}<Button size="sm" class="self-start" onclick={() => store.openURL(`https://linear.app/issue/${task.issue.id}`)}>Open {task.issue.identifier || "task"} in Linear</Button>{/if}
                     {#each task.attempts as attempt, n (attempt.id)}
                       <div class="border-t border-edge pt-2">
-                        <div class="flex flex-wrap items-center gap-2"><span class="text-ink">Attempt {n + 1} · {attempt.state}</span>{#if attempt.sessionId}<Button size="sm" onclick={() => openSession(attempt.sessionId)}>View session</Button>{/if}</div>
+                        <div class="flex flex-wrap items-center gap-2"><span class="text-ink">Attempt {n + 1} · {stateLabel(attempt.state)}</span>{#if attempt.sessionId}<Button size="sm" onclick={() => openSession(attempt.sessionId)}>View session</Button>{/if}</div>
                         {#if attempt.error}<p class="selectable whitespace-pre-wrap break-words text-warn">{attempt.error}</p>{/if}
                         {#if attempt.summary}<p class="selectable whitespace-pre-wrap break-words text-faint">{attempt.summary}</p>{/if}
                       </div>
@@ -200,7 +206,7 @@
               <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
                 <span class="break-all text-ink">{member.repo || member.id}</span><span class="text-faint">to {member.target}</span>
                 <code class="selectable text-faint" title={member.commit}>{member.commit?.slice(0, 12) || "Not initialized"}</code>
-                {#if member.prUrl}<Button size="sm" variant="secondary" onclick={() => store.openURL(member.prUrl)}>PR #{member.prNumber} · {member.deliveryState}</Button>{/if}
+                {#if member.prUrl}<Button size="sm" variant="secondary" onclick={() => store.openURL(member.prUrl)}>#{member.prNumber} · {stateLabel(member.deliveryState)}</Button>{/if}
               </div>
             {/each}
           </div>

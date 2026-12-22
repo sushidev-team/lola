@@ -233,8 +233,7 @@
   <header class="diff-header">
     <span class="diff-path" title={file.path}><Icon name="file-text" size={14} /><span>{file.path}</span></span>
     <div class="diff-options">{#if changeStarts.length}<span class="change-nav" role="group" aria-label="Changes in this file"><Button size="xs" icon aria-label="Previous change" title="Previous change" disabled={currentChange <= 0} onclick={() => goToChange(currentChange - 1)}><Icon name="chevron-up" size={14} /></Button><span class="change-count" aria-live="polite">{Math.max(currentChange, 0) + 1} / {changeStarts.length}</span><Button size="xs" icon aria-label="Next change" title="Next change" disabled={currentChange >= changeStarts.length - 1} onclick={() => goToChange(currentChange + 1)}><Icon name="chevron-down" size={14} /></Button></span>{/if}<span class="add-count">+{file.additions}</span><span class="del-count">−{file.deletions}</span>
-      <Button size="xs" selected={!split} onclick={() => split = false}>Unified</Button>
-      <Button size="xs" selected={split} onclick={() => split = true}>Split</Button>
+      <div class="seg" role="group" aria-label="Diff layout"><Button size="xs" selected={!split} onclick={() => split = false}>Unified</Button><Button size="xs" selected={split} onclick={() => split = true}>Split</Button></div>
       <Button size="xs" selected={wrap} onclick={() => wrap = !wrap}>Wrap</Button>
       <Button size="xs" selected={changesOnly} aria-pressed={changesOnly} title="Fold unchanged lines between changes" onclick={() => setChangesOnly(!changesOnly)}>Changes only</Button>
     </div>
@@ -287,6 +286,7 @@
   .diff-path { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
   .diff-path > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
   .diff-options { display:flex; align-items:center; gap:4px; font-size:12px; }
+  .diff-options :global(button[aria-pressed="true"]) { background:var(--color-sel); color:var(--color-ink); }
   .change-nav { display:inline-flex; align-items:center; gap:2px; margin-right:10px; }
   .change-count { min-width:42px; text-align:center; color:var(--color-ink-2); font-variant-numeric:tabular-nums; }
   .add-count,.del-count { font-family:var(--font-mono); }

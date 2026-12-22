@@ -60,14 +60,14 @@
   // Built as a string rather than `class:` directives: `hover:bg-sel/60` is not
   // a legal class-directive name, and Tailwind's scanner sees the literal here.
   //
-  // Active spends THREE signals, not two: band + weight + foreground. `sel` on
+  // Active is band + weight + foreground. `sel` on
   // `canvas` measures 1.40:1 on mocha and only 1.27:1 on latte, so on the light
   // flavor the band is very nearly invisible and a 400→500 weight step on 13px
   // text was carrying the entire selected state on its own. The `text-ink` /
-  // `text-faint` split is the one signal that survives both flavors.
+  // `text-ink-2` split is the one signal that survives both flavors.
   const rowCls = $derived(
     "sidebar-nav-row group/row relative flex h-7 w-full items-center rounded-md " +
-      (active ? "bg-sel text-ink" : "text-faint hover:bg-sel/60 hover:text-ink"),
+      (active ? "bg-sel text-ink" : "text-ink-2 hover:bg-sel/50 hover:text-ink"),
   );
 </script>
 
@@ -116,5 +116,6 @@
 </div>
 
 <style>
-  .sidebar-nav-row :global(button) { transition:none; }
+  .sidebar-nav-row { transition:background-color 120ms ease-out,color 120ms ease-out; }
+  @media (prefers-reduced-motion:reduce) { .sidebar-nav-row { transition:none; } }
 </style>

@@ -39,7 +39,7 @@ vi.mock("@bindings/desktop", () => ({
   TermService: { CloseSessionShells: (...a: unknown[]) => CloseSessionShells(...a) },
 }));
 
-const { store, dirtyWorktreeRefusal } = await import("./store.svelte");
+const { store, dirtyCheckoutFlash, dirtyWorktreeRefusal } = await import("./store.svelte");
 const { confirm } = await import("./confirm.svelte");
 const { ConfigService, DaemonService } = await import("@bindings/desktop");
 
@@ -152,10 +152,10 @@ describe("destructive actions ask first", () => {
   it("explains managed checkout removal and uses session cleanup only after confirmation", () => {
     store.sessions = [{id:"managed",issue:"ENG-42",title:"Update dependency",worktree:"/managed",branch:"deps"} as never];
     store.askRemoveManagedWorktree("/managed");
-    expect(confirm.request?.subject).toContain("ENG-42 — Update dependency");
+    expect(confirm.request?.subject).toContain("ENG-42 · Update dependency");
     expect(confirm.request?.subject).not.toContain("/managed");
     expect(confirm.request?.alternative).toBeUndefined();
-    expect(confirm.request?.detail).toContain("Unpushed commits may be lost");
+    expect(confirm.request?.lost).toContain("commits that exist only in it");
     expect(Kill).not.toHaveBeenCalled();
     confirm.accept();
     expect(Kill).toHaveBeenCalledWith("managed", false, false);
@@ -291,7 +291,20 @@ describe("destructive actions ask first", () => {
   it("askKill opens a confirmation and does NOT kill yet", () => {
     store.askKill("sess-1");
     expect(Kill).not.toHaveBeenCalled();
-    expect(confirm.request?.confirmLabel).toBe("Kill");
+    expect(confirm.request?.confirmLabel).toBe("Kill session");
+  });
+
+  it("says what is lost and what stays, per kind of session", () => {
+    store.sessions = [{ id: "own" }, { id: "main", location: "main" }, { id: "goal", goalId: "g1" }] as never;
+    store.askKill("own");
+    expect(confirm.request?.lost).toContain("commits that exist only in it");
+    expect(confirm.request?.kept).toContain("keeps the worktree and its branch");
+    store.askKill("main");
+    expect(confirm.request?.lost).toBeUndefined();
+    expect(confirm.request?.kept).toBe("The directory and all its files.");
+    store.askKill("goal");
+    expect(confirm.request?.lost).toBeUndefined();
+    expect(confirm.request?.kept).toContain("goal attempt");
   });
 
   it("accepting the confirmation kills the session", () => {
@@ -317,10 +330,9 @@ describe("destructive actions ask first", () => {
     store.sessions = [{ id: "sess-1", issue: "ENG-42", agent: "claude" } as never];
     store.askSwitchAgent("sess-1", "codex");
     expect(SwitchAgent).not.toHaveBeenCalled();
-    expect(confirm.request?.title).toBe("Switch agent?");
-    expect(confirm.request?.subject).toBe("ENG-42: claude → codex");
-    expect(confirm.request?.detail).toBe("The pane is replaced on the same worktree.");
-    expect(confirm.request?.confirmLabel).toBe("Switch");
+    expect(confirm.request?.title).toBe("Switch ENG-42 to Codex?");
+    expect(confirm.request?.body).toContain("works in the same worktree");
+    expect(confirm.request?.confirmLabel).toBe("Switch to Codex");
   });
 
   it("accepting the switch agent confirmation calls switchAgent", () => {
@@ -433,6 +445,12 @@ describe("dirty-worktree kill re-asks with force", () => {
     await store.kill("sess-1", true);
     expect(confirm.request).toBeNull();
     expect(store.flash?.kind).toBe("bad");
+    expect(store.flash).toMatchObject({ text: "sess-1 has uncommitted changes", description: "Commit or discard them, then try again." });
+  });
+
+  it("names the issue of the session with uncommitted changes, and leaves other errors verbatim", () => {
+    expect(dirtyCheckoutFlash("RuntimeError: worktree has uncommitted changes", "NOR-402")?.text).toBe("NOR-402 has uncommitted changes");
+    expect(dirtyCheckoutFlash("RuntimeError: unknown session x", "NOR-402")).toBeNull();
   });
 });
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { daemonDown, DAEMON_DOWN } from '$lib/daemondown';
   import { DaemonService } from '@bindings/desktop';
   import Button from '../Button.svelte';
   let { sessionId, packageId, artifact, label }: { sessionId: string; packageId: string; artifact: string; label: string } = $props();
@@ -26,9 +27,9 @@
     {#if src}<Button size="xs" aria-pressed={full} onclick={() => full = !full}>{full ? 'Fit image' : 'Full size'}</Button>{/if}
   </figcaption>
   <div class="image-well" class:full>
-    {#if error}<p class="p-4 text-warn" role="status">Could not load screenshot. <Button size="xs" onclick={() => retry++}>Retry image</Button></p>
+    {#if error}<div class="grid justify-items-center gap-2 px-4 py-8 text-center text-ink-2" role="status"><p>Could not load screenshot.</p><Button size="xs" variant="secondary" disabled={daemonDown()} title={daemonDown() ? DAEMON_DOWN : undefined} onclick={() => retry++}>Retry image</Button></div>
     {:else if src}<img {src} alt={label} onerror={() => { error = 'Image could not be decoded'; src = ''; }} />
-    {:else}<p class="p-4 text-faint" role="status">Loading screenshot…</p>{/if}
+    {:else}<p class="px-4 py-8 text-center text-faint" role="status">Loading screenshot…</p>{/if}
   </div>
 </figure>
 

@@ -40,7 +40,7 @@
     {#if createBranch}<label for={`${uid}-branch`}>Branch name</label><input id={`${uid}-branch`} bind:value={name} disabled={busy} required placeholder="feature/parallel-work" spellcheck="false" autocomplete="off" />{/if}
     <label class="choice"><Checkbox bind:checked={open} disabled={busy}/>Open worktree when created</label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <div class="dialog-actions"><Button disabled={busy} onclick={close}>Cancel</Button><Button type="submit" variant="primary" loading={git.busy==='create-worktree'} disabled={busy || !path.trim() || (createBranch && !name.trim())}><Icon name="folder" size={15}/>Create worktree</Button></div>
+    <div class="dialog-actions"><Button class="cancel" disabled={busy} onclick={close}>Cancel</Button><Button type="submit" variant="primary" loading={git.busy==='create-worktree'} disabled={busy || !path.trim() || (createBranch && !name.trim())}><Icon name="folder" size={15}/>Create worktree</Button></div>
   </form>
 </Modal>
 <style>
@@ -49,10 +49,10 @@
   input { min-width:0; width:100%; padding:8px 10px; border:1px solid var(--color-edge); border-radius:6px; background:var(--color-canvas); color:var(--color-ink); font:13px var(--font-mono); }
   input:focus { outline:2px solid var(--color-accent); outline-offset:1px; }
   p { color:var(--color-ink-2); font-size:12px; }
-  .source { display:flex; align-items:center; gap:7px; margin-bottom:12px; font-size:13px; color:var(--color-accent); }
+  .source { display:flex; align-items:center; gap:7px; margin-bottom:12px; font-size:13px; color:var(--color-ink); }
   .source span { min-width:0; overflow-wrap:anywhere; }
   .source code { margin-left:auto; color:var(--color-ink-2); font:11px var(--font-mono); }
   .choice { display:flex; align-items:center; gap:8px; margin-top:10px; }
   .error { color:var(--color-bad); white-space:pre-wrap; overflow-wrap:anywhere; }
-  .dialog-actions { display:flex; justify-content:space-between; gap:12px; margin-top:16px; }
+  .dialog-actions { margin-top:16px; }
 </style>

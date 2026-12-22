@@ -47,6 +47,18 @@ describe("the first-open line", () => {
     expect(document.querySelector("[data-first-open]")).not.toBeNull();
   });
 
+  it("keeps its one showing for a quiet turn, and steps aside for a card", async () => {
+    const r = render(FirstOpen, { sessionId: "a", carded: true });
+    expect(localStorage.getItem("lola.session.intro")).toBeNull();
+    await r.rerender({ sessionId: "a", carded: false, quiet: false });
+    expect(document.querySelector("[data-first-open]")).toBeNull();
+    expect(localStorage.getItem("lola.session.intro")).toBeNull();
+    await r.rerender({ sessionId: "a", carded: false, quiet: true });
+    expect(document.querySelector("[data-first-open]")).not.toBeNull();
+    await r.rerender({ sessionId: "a", carded: true, quiet: true });
+    expect(document.querySelector("[data-first-open]")).toBeNull();
+  });
+
   it("Always open there sets the preference and goes to the terminal", async () => {
     render(FirstOpen, { sessionId: "a" });
     await fireEvent.click(screen.getByRole("button", { name: "Always open there" }));

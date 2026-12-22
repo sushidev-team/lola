@@ -20,6 +20,7 @@
   import { PreviewService, TalkService } from "@bindings/desktop";
   import { ssh } from "$lib/ssh.svelte";
   import { store } from "$lib/store.svelte";
+  import { daemonDown, DAEMON_DOWN } from "$lib/daemondown";
   import { confirm } from "$lib/confirm.svelte";
   import { annotationCaption, elementForAgent, feedback, type ElementDraft } from "$lib/feedback.svelte";
   import { NativeSessionPage, nativeSessionAvailable } from "$lib/nativesessionpreview";
@@ -1160,7 +1161,7 @@
         <Button size="xs" onclick={replayView}>Open review page</Button>
       {:else}
         <details>
-          <summary><span role="status">{preparationNotice}</span></summary>
+          <summary><Chevron class="disclosure-chevron" /><span role="status">{preparationNotice}</span></summary>
           {#if stepFailure}<p><code>{stepFailure.step}</code> · {stepFailure.why}</p>
           {:else if missing.length}<ul>{#each missing as item}<li>{item}</li>{/each}</ul>
           {:else if prepared?.waited}<p>Waited for <code>{req?.prep?.waitFor}</code>.</p>
@@ -1293,7 +1294,7 @@
           {#if tab}
             <div role="group" aria-label="Page actions" class="ml-0.5 flex items-center border-l border-edge pl-1">
               <Button icon size="sm" aria-label="Reload" aria-keyshortcuts="Meta+r" title="Reload page · ⌘R" onclick={reloadPage}><Icon name="refresh-cw" size={15} /></Button>
-              <Button icon size="sm" aria-label="Open in external browser" title="Open in external browser" onclick={() => store.openURL(tab!.currentURL)}><Icon name="external-link" size={15} /></Button>
+              <Button icon size="sm" aria-label="Open in external browser" disabled={daemonDown()} title={daemonDown() ? DAEMON_DOWN : "Open in external browser"} onclick={() => store.openURL(tab!.currentURL)}><Icon name="external-link" size={15} /></Button>
             </div>
           {/if}
           {@render reviewAction?.()}
@@ -1301,7 +1302,7 @@
         {#if (drafts.length || picked) && canComment}
           <div class="batch-actions">
           <Button size="sm" variant="bare" disabled={feedback.isSending(req.sessionId)} title="Clear this session’s preview feedback" onclick={confirmClear}>Clear all</Button>
-          <Button size="md" variant="bare" class="preview-send" disabled={!canSendAnnotations} loading={feedback.isSending(req.sessionId)}
+          <Button size="md" variant="bare" class="preview-send" disabled={!canSendAnnotations || daemonDown()} loading={feedback.isSending(req.sessionId)}
             title="Send all preview annotations for this session · ⌘⇧Enter" aria-keyshortcuts="Meta+Shift+Enter" onclick={sendAnnotations}>
             <Icon name="send" size={14}/>{batchCount ? `Send feedback (${batchCount})` : "Send feedback"}
           </Button>

@@ -6,8 +6,8 @@
   import type { UsageInfo } from "@bindings/internal/protocol";
   import { usageHeadline, usageRows } from "$lib/usage";
 
-  let { usage }: { usage: UsageInfo } = $props();
-  const rows = $derived(usageRows(usage));
+  let { usage, agent = true }: { usage: UsageInfo; /** False where the agent is already named above. */ agent?: boolean } = $props();
+  const rows = $derived(usageRows(usage).filter((r) => agent || r.label !== "Agent"));
 </script>
 
 <div class="num mb-1.5 text-base font-medium text-ink">{usageHeadline(usage)}</div>

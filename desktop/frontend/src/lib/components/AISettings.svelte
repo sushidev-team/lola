@@ -12,6 +12,7 @@
   import SettingsGroup from './SettingsGroup.svelte';
   import { modelsFor } from '$lib/settingPresets';
   let { value = $bindable(), defaultProvider = 'claude' }: {value?:AISettingsValue;defaultProvider?:string} = $props();
+  const EFFORT_LABEL: Record<string, string> = {minimal:'Minimal',low:'Low',medium:'Medium',high:'High',xhigh:'Extra high',max:'Max'};
   let provider = $state(untrack(() => defaultProvider || 'claude'));
   const providers = [{value:'claude',label:'Claude Code'},{value:'codex',label:'Codex'},{value:'opencode',label:'OpenCode'}];
   const profiles = [{id:'fast',label:'Fast',description:'Short, routine tasks'},{id:'balanced',label:'Balanced',description:'Everyday analysis'},{id:'thorough',label:'Thorough',description:'Complex coding and reasoning'}];
@@ -26,7 +27,7 @@
       actions:Object.fromEntries(actions.map(a=>[a.id,saved?.actions?.[a.id] ?? d.actions[a.id]]))};
   });
   const providerName = $derived(providers.find(p=>p.value===provider)?.label ?? provider);
-  const efforts = $derived(['',...(provider==='claude'?['low','medium','high','max']:provider==='codex'?['minimal','low','medium','high','xhigh']:['low','medium','high','max'])].map(v=>({value:v,label:v || 'Model default'})));
+  const efforts = $derived(['',...(provider==='claude'?['low','medium','high','max']:provider==='codex'?['minimal','low','medium','high','xhigh']:['low','medium','high','max'])].map(v=>({value:v,label:v ? EFFORT_LABEL[v] ?? v : 'Model default'})));
   function update(next:Partial<AIProvider>) { value={...value,[provider]:{...current,...next}}; }
   function model(id:string,key:keyof AIModel,next:string) { update({profiles:{...current.profiles,[id]:{...current.profiles[id],[key]:next}}}); }
 </script>
@@ -57,14 +58,14 @@
 </SettingsGroup>
 
 <style>
-  .provider-context { display:grid; grid-template-columns:100px minmax(0,1fr); align-items:center; gap:8px 16px; margin-bottom:24px; }
-  .provider-context p { grid-column:2; color:var(--color-ink-2); font-size:13px; }
+  .provider-context { display:grid; grid-template-columns:100px minmax(0,1fr); align-items:center; gap:8px 16px; margin:24px 0; }
+  .provider-context p { grid-column:2; color:var(--color-faint); font-size:12px; }
   .enable-profiles { display:flex; align-items:center; gap:8px; cursor:pointer; }
-  .profile-hint,.profile-row p { color:var(--color-ink-2); font-size:13px; line-height:1.5; }
+  .profile-hint,.profile-row p { color:var(--color-faint); font-size:12px; line-height:1.5; }
   .profile-list { display:grid; gap:18px; }
   .profile-row { display:grid; grid-template-columns:minmax(100px,.7fr) minmax(140px,1.3fr) minmax(110px,.8fr); align-items:start; gap:16px; }
   .profile-row strong { font-weight:500; }
-  .field-label { display:block; color:var(--color-ink-2); font-size:13px; margin-bottom:6px; }
+  .field-label { display:block; color:var(--color-ink); font-size:13px; margin-bottom:6px; }
   .action-profile { display:grid; grid-template-columns:minmax(0,1fr) minmax(120px,180px); align-items:center; gap:16px; }
   @media(max-width:700px) { .profile-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } .profile-row > div:first-child { grid-column:1/-1; } }
 </style>

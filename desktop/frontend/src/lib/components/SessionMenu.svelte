@@ -12,11 +12,13 @@
   import { appChooser } from "$lib/appchooser.svelte";
   import { missingMembers } from "$lib/stackapps";
   import MenuItem from "./MenuItem.svelte";
+  import SidebarMenu from "./SidebarMenu.svelte";
 
   const req = $derived(sessionMenu.request);
   const session = $derived(req ? store.sessionById(req.id) : undefined);
   const canRevive = $derived(!!session && (session.status === "dead" || session.status === "session_ended"));
   const AGENT_KINDS = ["claude", "codex", "opencode"] as const;
+  const AGENT_LABELS = { claude: "Claude", codex: "Codex", opencode: "OpenCode" };
   const otherAgents = $derived(session?.location ? [] : AGENT_KINDS.filter((k) => k !== (session?.agent || "claude")));
 
   // The projects whose settings this session runs on. A plain session has one;
@@ -36,7 +38,7 @@
   // The name arrives as an argument, read BEFORE the close: closing empties
   // the derived list, so a lazy read inside the action would find nothing.
   function openProject(name: string) {
-    sessionMenu.close();
+    sessionMenu.dismiss();
     nav.openOverlay("project", name);
   }
   let projectsOpen = $state(false);
@@ -66,25 +68,12 @@
   const sshConn = $derived(urgentConn(session?.ssh?.connections));
   const sshLive = $derived(!!sshConn && !isEnded(sshConn));
 
-  let el = $state<HTMLDivElement | null>(null);
-
-  // Clamp into the viewport once the menu has a measurable size, so a click near
-  // the bottom/right edge doesn't push items off-screen.
-  $effect(() => {
-    const r = req;
-    const node = el;
-    if (!r || !node) return;
-    const { width, height } = node.getBoundingClientRect();
-    node.style.left = `${Math.max(4, Math.min(r.x, window.innerWidth - width - 4))}px`;
-    node.style.top = `${Math.max(4, Math.min(r.y, window.innerHeight - height - 4))}px`;
-  });
-
   // Close FIRST, then run: the action may open a dialog (kill) or navigate.
   // The session is resolved BEFORE closing — the `session` derived nulls the
   // moment the request clears, so an action reading it lazily would see nothing.
   function run(action: (s: SessionInfo) => void) {
     const s = session;
-    sessionMenu.close();
+    sessionMenu.dismiss();
     if (s) action(s);
   }
 
@@ -96,21 +85,14 @@
   <div
     class="fixed inset-0 z-40"
     role="presentation"
-    onclick={() => sessionMenu.close()}
+    onclick={() => sessionMenu.dismiss()}
     oncontextmenu={(e) => {
       e.preventDefault();
-      sessionMenu.close();
+      sessionMenu.dismiss();
     }}
   ></div>
 
-  <!-- p-1, not py-1: the items are rounded chips inside the popover, so they need
-       a gutter on all four sides or the hover fill runs into the border. -->
-  <div
-    bind:this={el}
-    class="fixed z-50 max-h-[calc(100vh-8px)] min-w-[12rem] overflow-y-auto rounded-lg border border-edge bg-panel p-1 shadow-xl"
-    style="left:{req.x}px;top:{req.y}px"
-    role="menu"
-  >
+  <SidebarMenu point={{ x: req.x, y: req.y }} label="Session actions" onclose={() => sessionMenu.dismiss()}>
     <div class="label truncate px-2 pt-1 pb-1.5 text-faint">
       {session.issue || session.id.slice(0, 8)}
     </div>
@@ -167,12 +149,12 @@
       <div class="my-1 h-px bg-edge/60"></div>
       {#each otherAgents as kind (kind)}
         <MenuItem icon="⇄" onclick={() => run((s) => store.askSwitchAgent(s.id, kind))}>
-          Switch to {kind}
+          Switch to {AGENT_LABELS[kind]}
         </MenuItem>
       {/each}
     {/if}
     <div class="my-1 h-px bg-edge/60"></div>
     <!-- Routes through the shared confirm dialog, same as the 'x' shortcut. -->
-    <MenuItem variant="danger" icon="■" onclick={() => run((s) => store.askKill(s.id))}>Kill…</MenuItem>
-  </div>
+    <MenuItem variant="danger" icon="■" onclick={() => run((s) => store.askKill(s.id))}>Kill session…</MenuItem>
+  </SidebarMenu>
 {/if}

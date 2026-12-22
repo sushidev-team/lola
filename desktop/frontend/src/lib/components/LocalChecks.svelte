@@ -1,38 +1,73 @@
+<script lang="ts" module>
+  /** A test command lola saw run in this session: its latest outcome, and how often it ran. */
+  export type CheckRun = { id: string; command: string; status: string; runs: number; claim?: BoardCheck };
+</script>
+
 <script lang="ts">
+  // One row design for both sources. Which one a row comes from is said by the caption its caller
+  // puts above it and in the tooltip, never by a different look.
   import type { BoardCheck } from "@bindings/internal/protocol";
-  import { checkKind, CHECK_WORD, EVIDENCE_TAG } from "$lib/board";
+  import { checkKind, EVIDENCE_TAG } from "$lib/board";
+  import { activityStatus } from "$lib/sessionactivity";
   import { tooltip } from "$lib/tooltip";
   import BoardMarker from "./BoardMarker.svelte";
   import Icon from "./Icon.svelte";
-  let { checks, live = false }: { checks: BoardCheck[]; live?: boolean } = $props();
+  let { checks = [], runs = [], live = false, onJump }: { checks?: BoardCheck[]; runs?: CheckRun[]; live?: boolean; onJump?: (id: string) => void } = $props();
+
+  const CLAIM_WORD = { pass: "Passed", fail: "Failed", running: "Running" } as const;
+  const runKind = (status: string) => (status === "ok" ? "pass" : status === "error" ? "fail" : status === "running" ? "running" : "unknown");
+  /** A claim the run beside it contradicts. Both stay on the row: neither may hide the other. */
+  const disagrees = (r: CheckRun) => !!r.claim && ((r.claim.state === "pass" && r.status === "error") || (r.claim.state === "fail" && r.status === "ok"));
 </script>
 
+{#snippet warn(text: string, word: string)}
+  <span class="shrink-0 text-warn" use:tooltip={{ text }}><Icon name="triangle-alert" size={13} /><span class="sr-only">{word}</span></span>
+{/snippet}
+
+{#snippet word(kind: string, text: string)}
+  <span class={kind === "pass" ? "sr-only" : "check-word"}>{text}</span>
+{/snippet}
+
 <ul class="local-checks">
+  {#each runs as r (r.id)}
+    {@const kind = runKind(r.status)}
+    <li>
+      <button type="button" class="check-row check-run" onclick={() => onJump?.(r.id)}
+        use:tooltip={{ text: r.command, heading: "Ran in this session", meta: [activityStatus(r.status), r.runs > 1 ? `${r.runs} runs, latest shown` : ""].filter(Boolean).join(" · "), tone: "tests" }}>
+        <BoardMarker {kind} live={kind === "running"} />
+        <span class="check-content">
+          <span class="check-command">{r.command}</span>
+          {#if r.claim?.summary}<span class="check-detail">{r.claim.summary}</span>{/if}
+          {#if r.claim && disagrees(r)}{@render warn(`The agent reported ${CLAIM_WORD[checkKind(r.claim.state)].toLowerCase()}`, `The agent reported ${CLAIM_WORD[checkKind(r.claim.state)].toLowerCase()}`)}{/if}
+        </span>
+        {@render word(kind, activityStatus(r.status))}
+      </button>
+    </li>
+  {/each}
   {#each checks as c (c.name)}
     {@const kind = checkKind(c.state)}
-    {@const warning = c.evidence === 'unverified' || c.evidence === 'contradicted'}
-    <li class="local-check-row">
-      <span class="local-check-mark"><BoardMarker {kind} {live} /></span>
-      <span class="local-check-content" class:has-detail={!!c.summary}>
-        <span class="local-check-name font-medium text-ink" title={c.name}>{c.name}</span>
-        {#if c.summary}<span class="local-check-detail selectable text-ink-2" title={c.summary}>{c.summary}</span>{/if}
-        {#if warning}<span class="shrink-0 text-warn" use:tooltip={{ text: c.evidenceNote || EVIDENCE_TAG[c.evidence!].word }}><Icon name="triangle-alert" size={12} /><span class="sr-only">{EVIDENCE_TAG[c.evidence!].word}</span></span>{/if}
+    <li class="check-row" use:tooltip={{ text: c.evidenceNote || (c.evidence ? EVIDENCE_TAG[c.evidence]?.word : "") || "Agent-reported result" }}>
+      <BoardMarker {kind} {live} />
+      <span class="check-content">
+        <span class="check-name" title={c.name}>{c.name}</span>
+        {#if c.summary}<span class="check-detail selectable" title={c.summary}>{c.summary}</span>{/if}
+        {#if c.evidence === "unverified" || c.evidence === "contradicted"}{@render warn(c.evidenceNote || EVIDENCE_TAG[c.evidence].word, EVIDENCE_TAG[c.evidence].word)}{/if}
       </span>
-      <span class="local-check-result {kind === 'pass' ? 'text-good' : kind === 'fail' ? 'text-bad' : 'text-info'}"
-        use:tooltip={{ text: c.evidenceNote || (c.evidence ? EVIDENCE_TAG[c.evidence]?.word : '') || 'Agent-reported result' }}>{CHECK_WORD[kind]}</span>
+      {@render word(kind, CLAIM_WORD[kind])}
     </li>
   {/each}
 </ul>
 
 <style>
-  .local-checks { display: grid; }
-  .local-check-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 9px; align-items: center; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--color-edge) 55%, transparent); }
-  .local-check-row:last-child { border-bottom: 0; }
-  .local-check-mark { display: flex; align-items: center; }
-  .local-check-result { font-size: 11px; line-height: 18px; white-space: nowrap; }
-  .local-check-content { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .local-check-name, .local-check-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .local-check-name { min-width: 0; }
-  .has-detail .local-check-name { flex-shrink: 0; max-width: 45%; }
-  .local-check-detail { min-width: 0; font-size: 12px; line-height: 18px; }
+  .local-checks { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .check-row { display: grid; width: 100%; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 4px 0; text-align: left; font-size: 12px; line-height: 20px; }
+  .check-row > :global(svg) { margin-top: 2px; }
+  .check-run { margin-inline: -6px; padding-inline: 6px; width: calc(100% + 12px); border-radius: 4px; cursor: pointer; transition: background-color 120ms ease-out; }
+  .check-run:hover { background: color-mix(in srgb, var(--color-sel) 45%, transparent); }
+  .check-run:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+  .check-content { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+  .check-name, .check-command { min-width: 0; overflow-wrap: anywhere; color: var(--color-ink); }
+  .check-command { font-family: var(--font-mono); }
+  .check-detail { min-width: 0; overflow-wrap: anywhere; color: var(--color-faint); }
+  .check-word { color: var(--color-ink-2); white-space: nowrap; }
 </style>

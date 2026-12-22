@@ -69,7 +69,7 @@
     <div class="flex min-w-0 items-center gap-2 text-sm">
       <Icon name="folder" size={14} class="text-faint" />
       <span class="shrink-0 font-medium text-ink">{label}</span>
-      <span class="truncate font-mono text-xs text-faint" title={path}>{path}</span>
+      <span class="truncate font-mono text-sm text-faint" title={path}>{path}</span>
     </div>
     {#if loading}
       <p role="status" class="flex items-center gap-2 py-3 text-sm text-ink-2">
@@ -95,10 +95,10 @@
                   </label>
                   <div class="change-value">
                     {#if row.before}
-                      <div class="mb-1 break-all text-xs text-faint">Current <code class="whitespace-pre-wrap">{row.before}</code></div>
+                      <div class="mb-1 break-all text-sm text-faint">Current <code class="whitespace-pre-wrap">{row.before}</code></div>
                     {/if}
                     {#if row.kind === "ports"}
-                      <div class="flex flex-wrap items-center gap-2 text-xs text-faint">
+                      <div class="flex flex-wrap items-center gap-2 text-sm text-faint">
                         <input class="port-input w-16!" type="number" min="1" max="20" step="1" aria-label="Proposed ports per session"
                           value={row.after} oninput={(e) => row.after = e.currentTarget.value} disabled={!row.selected || applying} />
                         <span>{range && range !== "auto" ? range : "Automatic"}</span>
@@ -112,7 +112,7 @@
               {/each}
             </div>
             {#if group === "files"}
-              <p class="mt-2 text-xs text-faint">Commit these edits to your base branch for new worktrees.</p>
+              <p class="mt-2 text-sm text-faint">Commit these edits to your base branch for new worktrees.</p>
             {/if}
           </section>
         {/if}

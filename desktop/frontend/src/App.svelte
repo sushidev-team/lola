@@ -92,7 +92,10 @@
     void updates.init();
     // The macOS status-bar menu cannot open an overlay itself — it is nav state
     // that lives here — so it asks. See newStatusBarMenu in main.go.
-    Events.On("app:open-settings", () => nav.openOverlay("settings"));
+    Events.On("app:open-settings", () => {
+      // First-run setup renders no overlay, so one opened there would sit unseen.
+      if (store.hasConfig) nav.openOverlay("settings");
+    });
     Events.On("app:open-update", () => nav.openOverlay("update"));
     // The Session menu's items + their ⌘ accelerators (see installAppMenu). They
     // name an action; the target is the selection, which only the frontend knows.
@@ -346,6 +349,13 @@
   // owns Esc before this runs, and Ctrl-Q is its way out. An unfocused terminal steps
   // back a view. The conversation steps back to Overview once nothing in it holds focus: the
   // composer and the timeline each give up focus first, on their own press.
+  let cockpitEl = $state<HTMLElement>();
+  // WebKit may leave the caret in a subtree that just became inert.
+  $effect(() => {
+    const active = document.activeElement;
+    if (nav.view !== "cockpit" && active instanceof HTMLElement && cockpitEl?.contains(active)) active.blur();
+  });
+
   function escapeLadder(s: SessionInfo | undefined): boolean {
     if (!s) {
       nav.focusSessions();
@@ -449,6 +459,11 @@
       e.preventDefault();
       return;
     }
+    if (e.key === "T") {
+      nav.goTeam();
+      e.preventDefault();
+      return;
+    }
 
     // Session navigation belongs to the sidebar; the conversation keeps its own row keys.
     const inSidebar = !!(e.target as HTMLElement)?.closest?.('[data-sidebar-sessions]');
@@ -488,9 +503,6 @@
 
     // View-independent globals.
     switch (e.key) {
-      case "T":
-        nav.goTeam();
-        return;
       // Escape unwinds ONE layer per press, outermost first: leave a view, then
       // drop the triage filter, then leave the project scope. Collapsing them
       // into one press would throw away two decisions on a reflex key.
@@ -549,17 +561,20 @@
          toggle (see SessionsColumn / CockpitLayout). Once frozen, later nav.view
          changes stop re-rendering, which is why the projects "back" did nothing. So
          the other views render as an opaque overlay ON TOP of the cockpit instead of
-         replacing it; nav.view changes now always re-render. -->
+         replacing it; nav.view changes now always re-render. They stay below z-40, the layer of
+         dialogs and click-away backdrops: the sidebar opens its own, and it comes earlier in the page. -->
     <main class="relative min-h-0 overflow-hidden">
-      <Cockpit />
+      <!-- Covered, not gone: without inert the hidden session keeps the keyboard, and typing or a digit
+           there reaches its agent. Only the attribute changes, so nothing remounts. -->
+      <div bind:this={cockpitEl} class="grid h-full min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]" inert={nav.view !== "cockpit"}><Cockpit /></div>
       {#if mountedDetail}
         <!-- The Git workspace stays mounted once opened (invisible but still laid out, so showing it is
              only a paint; its timers are paused), so switching back to
              Code and again to Git is instant instead of a fresh mount. -->
-        <div class="absolute inset-0 z-40 overflow-hidden bg-canvas" class:invisible={nav.view !== "detail"} class:pointer-events-none={nav.view !== "detail"} inert={nav.view !== "detail"}><ProjectDetail active={nav.view === "detail"} /></div>
+        <div class="absolute inset-0 z-30 overflow-hidden bg-canvas" class:invisible={nav.view !== "detail"} class:pointer-events-none={nav.view !== "detail"} inert={nav.view !== "detail"}><ProjectDetail active={nav.view === "detail"} /></div>
       {/if}
       {#if nav.view !== "cockpit" && nav.view !== "detail"}
-        <div class="absolute inset-0 z-40 overflow-hidden bg-canvas">
+        <div class="absolute inset-0 z-30 overflow-hidden bg-canvas">
           {#if nav.view === "home"}
             <Home />
           {:else if nav.view === "prpicker"}
@@ -574,10 +589,6 @@
     </main>
   </div>
 </div>
-
-<!-- Action results. Outside the grid on purpose: it is `fixed`, and a transient
-     message must cost the layout nothing. -->
-<Toast />
 
 {#if nav.overlay === "pr-review"}
   <ReviewWorkspace sessionId={reviewWorkspace.session} tab={reviewWorkspace.tab} initialTurn={reviewWorkspace.turn} />
@@ -596,11 +607,11 @@
 {:else if nav.overlay === "activity"}
   <Modal title="Activity" onClose={() => nav.closeOverlay()} width="680px"><ActivityFeed limit={200} /></Modal>
 {:else if nav.overlay === "goals"}
-  <Modal title={store.displayNameFor(nav.overlayProject)} onClose={() => nav.closeOverlay()} width="900px">
+  <Modal title={`Goals in ${store.displayNameFor(nav.overlayProject)}`} onClose={() => nav.closeOverlay()} width="900px">
     <ProjectGoals project={nav.overlayProject} goalId={nav.overlayTab} expanded />
   </Modal>
 {:else if nav.overlay === "knowledge"}
-  <Modal title={store.displayNameFor(nav.overlayProject)} onClose={() => nav.closeOverlay()} width="900px">
+  <Modal title={`Lessons in ${store.displayNameFor(nav.overlayProject)}`} onClose={() => nav.closeOverlay()} width="900px">
     <ProjectKnowledge project={nav.overlayProject} expanded />
   </Modal>
 {:else if nav.overlay === "broadcast"}
@@ -629,3 +640,7 @@
 <StackAppsDialog />
 <SessionMenu />
 {/if}
+
+<!-- Action results, in first-run setup too. A transient message is `fixed`: it
+     must cost the layout nothing. -->
+<Toast />

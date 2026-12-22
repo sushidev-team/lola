@@ -4,8 +4,8 @@
   // anything else that can't be undone. Escape/Enter are handled in App.svelte's
   // key handler; this component owns the buttons and copy.
   //
-  // The confirming button is NOT autofocused: Modal focuses the first focusable
-  // (the header ✕), so a stray Enter dismisses rather than destroys.
+  // The confirming button is NOT autofocused: Modal focuses the
+  // dialog box, so a stray Enter does nothing.
   import { confirm } from "$lib/confirm.svelte";
   import Modal from "./Modal.svelte";
   import Button from "./Button.svelte";
@@ -18,6 +18,8 @@
   // One sentence per row; the irreversible one is set apart so it is the last thing read.
   const notes = $derived((req?.detail ? req.detail.split(/(?<=[.!?])\s+/) : []).map(text => text.trim()).filter(Boolean));
   const irreversible = (text: string) => /cannot be undone|permanent/i.test(text);
+  // Paths and refs keep the code face; a session or project name is prose.
+  const code = (text: string) => /^(?:~?\/|\S*[/_]\S*$)/.test(text);
   function pathParts(path: string) {
     const slash = path.lastIndexOf("/");
     const directory = path.slice(0, slash + 1);
@@ -53,8 +55,14 @@
           </ul>
         </section>
       {/each}
-      {#if req.subject}<p class="selectable confirmation-subject">{req.subject}</p>{/if}
+      {#if req.subject}<p class="selectable confirmation-subject" class:code={code(req.subject)}>{req.subject}</p>{/if}
       {#if req.body}<p class="copy confirmation-body">{req.body}</p>{/if}
+      {#if req.lost || req.kept}
+        <dl class="confirmation-outcome">
+          {#if req.lost}<div><dt>Lost</dt><dd>{req.lost}</dd></div>{/if}
+          {#if req.kept}<div><dt>Kept</dt><dd>{req.kept}</dd></div>{/if}
+        </dl>
+      {/if}
       {#if notes.length}
         <ul class="confirmation-notes">
           {#each notes as note}
@@ -98,7 +106,12 @@
   .confirmation-stat .del { color:var(--color-bad); }
   .confirmation-tag { flex:none; font-size:11px; color:var(--color-faint); }
   .confirmation-lead { font-size:13px; line-height:1.5; color:var(--color-ink); }
-  .confirmation-subject { padding:9px 12px; border:1px solid var(--color-edge); border-radius:8px; background:color-mix(in srgb,var(--color-ink) 5%,var(--color-canvas)); font-family:var(--font-mono); font-size:13px; line-height:1.5; color:var(--color-ink); white-space:pre-wrap; }
+  .confirmation-subject { font-size:14px; line-height:1.5; font-weight:500; color:var(--color-ink); white-space:pre-wrap; }
+  .confirmation-subject.code { font-family:var(--font-mono); font-size:13px; font-weight:400; }
+  .confirmation-outcome { display:grid; gap:8px; margin:0; font-size:13px; line-height:1.5; }
+  .confirmation-outcome > div { display:grid; grid-template-columns:40px minmax(0,1fr); gap:12px; }
+  .confirmation-outcome dt { color:var(--color-faint); }
+  .confirmation-outcome dd { margin:0; color:var(--color-ink); }
   .confirmation-files { display:grid; gap:2px; margin:0; padding:0; list-style:none; max-height:176px; overflow:auto; }
   .confirmation-file { display:flex; align-items:center; gap:8px; padding:2px 0; min-width:0; color:var(--color-faint); }
   .confirmation-file :global(svg) { flex:none; }
@@ -110,7 +123,7 @@
   .name-end > span { flex:none; }
   .confirmation-body { font-size:14px; line-height:1.5; color:var(--color-ink); }
   .confirmation-notes { display:grid; gap:2px; margin:0; padding:0; list-style:none; }
-  .confirmation-note { display:flex; align-items:center; gap:8px; font-size:13px; line-height:1.5; color:var(--color-ink-2); }
+  .confirmation-note { display:flex; align-items:baseline; gap:8px; font-size:13px; line-height:1.5; color:var(--color-ink-2); }
   .confirmation-note.warn { align-items:center; margin-top:8px; font-weight:400; color:var(--color-bad); }
   .confirmation-note.warn :global(svg) { flex:none; }
 </style>

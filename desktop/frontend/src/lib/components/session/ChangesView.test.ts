@@ -88,7 +88,7 @@ describe("ChangesView", () => {
     render(ChangesView, { sessionId: SID, initialTurn });
     await waitFor(() => expect(document.querySelector("[data-restore-note]")).toHaveTextContent("Files only. The conversation and git history do not move."));
     await fireEvent.click(screen.getByRole("button", { name: "Restore…" }));
-    expect(confirm.request?.title).toBe("Restore checkpoint #2?");
+    expect(confirm.request?.title).toBe("Restore Turn 1?");
     expect(confirm.request?.body).toContain("Files only. The conversation and git history do not move.");
     expect(svc.RestoreCheckpoint).not.toHaveBeenCalled();
     confirm.accept();
@@ -100,9 +100,9 @@ describe("ChangesView", () => {
     const list = await screen.findByRole("list", { name: "Turns" });
     await waitFor(() => expect(list.querySelectorAll("button")).toHaveLength(3));
     const rows = [...list.querySelectorAll("button")].map((b) => b.textContent ?? "");
-    expect(rows[0]).toContain("before restore");
-    expect(rows[1]).toContain("#2 · Fix the redirect");
-    expect(rows[2]).toContain("start");
+    expect(rows[0]).toContain("Before restore");
+    expect(rows[1]).toContain("Turn 1 · Fix the redirect");
+    expect(rows[2]).toContain("Baseline");
     await waitFor(() => expect(svc.Diff).toHaveBeenCalledWith(SID));
     expect(svc.CheckpointDiff).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Restore…" })).toBeNull();
@@ -111,7 +111,7 @@ describe("ChangesView", () => {
 
   it("a turn row shows that turn's diff, and All vs base comes back", async () => {
     render(ChangesView, { sessionId: SID });
-    const row = await screen.findByRole("button", { name: /#2/ });
+    const row = await screen.findByRole("button", { name: /Turn 1/ });
     await fireEvent.click(row);
     await waitFor(() => expect(svc.CheckpointDiff).toHaveBeenCalledWith(SID, 2));
     await screen.findByRole("button", { name: "turn.go, Modified" });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { composerState, DAEMON_DOWN_LINE, footerFor, isFrameLine, isPlainChoice, isPrimaryChoice, queuedItems, runTarget, trayAnnouncement, trayCards, type FooterInput } from "./composer";
+import { composerState, DAEMON_DOWN_LINE, footerFor, isFrameLine, isPlainChoice, isPrimaryChoice, placeholderFor, queuedItems, runTarget, trayAnnouncement, trayCards, type FooterInput } from "./composer";
 
 const base: FooterInput = { state: "resting", agent: "Claude", hasText: false, canStop: true, running: false };
 const f = (o: Partial<FooterInput>) => footerFor({ ...base, ...o });
@@ -272,5 +272,12 @@ describe("choices and the queue", () => {
   it("lists what has not gone and was not recalled", () => {
     const h = (id: string, o = {}) => ({ id, human: { text: id, delivered: false, ...o } }) as never;
     expect(queuedItems([h("a"), h("b", { delivered: true }), h("c", { recalled: true })]).map((i) => i.id)).toEqual(["a"]);
+  });
+});
+
+describe("the empty line of an agent that exited", () => {
+  it("offers a message for later, not a talk now", () => {
+    expect(placeholderFor("gone", "Claude", false)).toBe("Write a message for when Claude is back…");
+    expect(placeholderFor("working", "Claude", false)).toBe("Talk to Claude…");
   });
 });

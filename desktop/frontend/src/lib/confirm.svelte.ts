@@ -21,7 +21,11 @@ export type ConfirmRequest = {
   body: string;
   /** Optional second line spelling out the consequence. */
   detail?: string;
-  /** Label for the confirming button, e.g. "Kill". */
+  /** What is gone afterwards, one or two sentences. Drawn beside the word "Lost". */
+  lost?: string;
+  /** What survives. Drawn beside the word "Kept". */
+  kept?: string;
+  /** The verb and its object, e.g. "Kill session". */
   confirmLabel: string;
   /** Destructive by default; use primary for non-destructive confirmations. */
   confirmVariant?: 'primary' | 'danger-solid';

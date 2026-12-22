@@ -103,6 +103,7 @@ describe("SidebarProjects", () => {
     SetProjectLayout.mockResolvedValue(undefined);
     CreateStack.mockResolvedValue("nori");
     SetProjectStack.mockResolvedValue(undefined);
+    store.alive = true;
     store.projects = [fakeProject(), fakeProject({ name: "okane", group: "clients" })];
     store.groups = [{ name: "clients", label: "Clients", position: 1 }];
     store.status = null;
@@ -156,10 +157,10 @@ describe("SidebarProjects", () => {
     await fireEvent.contextMenu(screen.getByRole("button", { name: "lola" }));
     const rows = screen.getAllByRole("menuitem");
     expect(rows.slice(0, 4).map(row => row.textContent?.trim())).toEqual([
-      "New session…", "Open a PR…", "Start a ticket…", "Project shell",
+      "New session…", "Pull requests…", "Start a ticket…", "Project shell",
     ]);
-    expect(screen.queryByRole("menuitem", { name: /Goals|Broadcast|Workspace learning|Remove project/ })).toBeNull();
-    await fireEvent.click(screen.getByRole("menuitem", { name: "Open a PR…" }));
+    expect(screen.queryByRole("menuitem", { name: /Goals|Broadcast|Lessons|Remove project/ })).toBeNull();
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Pull requests…" }));
     expect([nav.view, nav.project]).toEqual(["prpicker", "lola"]);
     expect(screen.queryByRole("menu")).toBeNull();
   });
@@ -174,7 +175,7 @@ describe("SidebarProjects", () => {
     nav.closeOverlay();
     await fireEvent.contextMenu(screen.getByRole("button", { name: "nori" }));
     expect(screen.queryByRole("menuitem", { name: "Start dev and preview…" })).toBeNull();
-    await fireEvent.click(screen.getByRole("menuitem", { name: "Open a PR…" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Pull requests…" }));
     expect([nav.view, nav.project]).toEqual(["prpicker", "web"]);
   });
 
@@ -198,7 +199,7 @@ describe("SidebarProjects", () => {
   it("keeps workspace tools reachable for the clicked project", async () => {
     render(SidebarProjects);
     await moreActions(screen.getByRole("button", { name: "lola" }));
-    await fireEvent.click(screen.getByRole("menuitem", { name: "Workspace learning" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Lessons" }));
     expect([nav.overlay, nav.overlayProject]).toEqual(["knowledge", "lola"]);
   });
 
@@ -257,6 +258,28 @@ describe("SidebarProjects", () => {
     await fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Search projects")).toHaveFocus();
+  });
+
+  it("Escape clears the project search, then closes it and returns to its button", async () => {
+    render(SidebarProjects);
+    const button = screen.getByRole("button", { name: "Filter projects" });
+    await fireEvent.click(button);
+    const field = screen.getByLabelText("Search projects");
+    await fireEvent.input(field, { target: { value: "zzz" } });
+    expect(screen.getByText("No matching projects")).toBeInTheDocument();
+    await fireEvent.keyDown(field, { key: "Escape" });
+    expect(field).toHaveValue("");
+    expect(screen.getByRole("button", { name: "lola" })).toBeInTheDocument();
+    await fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByLabelText("Search projects")).toBeNull();
+    await waitFor(() => expect(button).toHaveFocus());
+  });
+
+  it("offers no setup while the daemon is down, because the projects are unknown", () => {
+    Object.assign(store, { projects: [], groups: [], connected: true, alive: false });
+    render(SidebarProjects);
+    expect(screen.getByText("Projects show here once the daemon runs.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add project" })).toBeNull();
   });
 
   it("creates a group from the menu's dialog", async () => {
@@ -604,13 +627,12 @@ describe("SidebarProjects", () => {
     expect(screen.queryByRole("region", { name: "Get started" })).not.toBeInTheDocument();
   });
 
-  // The empty workspace points at the checklist, not only at "add one".
-  it("shows the setup checklist and an Add project button when empty", async () => {
+  // The checklist needs more room than this column has: SessionsEmpty shows it.
+  it("offers only Add project when empty", async () => {
     store.projects = [];
     store.groups = [];
     render(SidebarProjects);
-    expect(await screen.findByRole("list", { name: "Setup checklist" })).toBeInTheDocument();
-    expect(screen.getByText("gh is installed but not signed in.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Setup checklist" })).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Add project" }));
     expect(nav.overlay).toBe("project");
     expect(nav.overlayProject).toBe("");
@@ -828,20 +850,20 @@ describe("SidebarProjects", () => {
     store.status = polls(true);
     render(SidebarProjects);
     const row = screen.getByRole('button', {name:'web'}).parentElement!;
-    expect(row).toHaveAttribute('title', 'Part of nori · stack polling enabled');
-    expect(row.querySelector('.text-good svg')).toHaveClass('lucide-circle-dot');
+    expect(row).toHaveAttribute('title', 'Part of nori · Polling is on');
+    expect(row.querySelector('.text-bad')).toBeNull();
     store.status = polls(false);
     await tick();
-    expect(row).toHaveAttribute('title', 'Part of nori · stack polling paused');
-    expect(row.querySelector('.text-good')).toBeNull();
+    expect(row).toHaveAttribute('title', 'Part of nori · Polling is paused');
+    expect(row.querySelector('.text-bad')).toBeNull();
     store.status = polls(true, 'Cannot reach Linear');
     await tick();
-    expect(row).toHaveAttribute('title', 'Part of nori · poll error: Cannot reach Linear');
+    expect(row).toHaveAttribute('title', 'Part of nori · Polling fails: Cannot reach Linear');
     expect(row.querySelector('.text-bad svg')).toHaveClass('lucide-circle-dot');
     store.status = null;
     await tick();
-    expect(row).toHaveAttribute('title', 'Part of nori · polling status unavailable');
-    expect(row.querySelector('.text-good')).toBeNull();
+    expect(row).toHaveAttribute('title', 'Part of nori · Polling status unavailable');
+    expect(row.querySelector('.text-bad')).toBeNull();
   });
 
   it("asks before adding a project to the stack its row is dropped on", async () => {

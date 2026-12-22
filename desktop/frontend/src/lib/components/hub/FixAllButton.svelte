@@ -58,8 +58,8 @@
 <svelte:window onpointerdown={(e) => { if (open && root && !root.contains(e.target as Node)) close(); }} />
 
 <div class="relative flex items-stretch" bind:this={root}>
-  <Button variant="primary" size="sm" class="rounded-r-none!" {disabled} {loading} {title} onclick={onFix}>{label}</Button>
-  <Button variant="primary" size="sm" icon class="rounded-l-none! border-l! border-canvas/60!" {disabled}
+  <Button variant="secondary" size="sm" class="rounded-r-none!" {disabled} {loading} {title} onclick={onFix}>{label}</Button>
+  <Button variant="secondary" size="sm" icon class="-ml-px rounded-l-none!" {disabled}
     aria-label="More ways to fix" aria-haspopup="menu" aria-expanded={open} aria-controls={`${id}-menu`} onclick={toggle}>
     <Icon name="chevron-down" size={14} />
   </Button>

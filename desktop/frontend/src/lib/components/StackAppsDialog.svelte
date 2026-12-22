@@ -22,10 +22,10 @@
   <Modal title={req.title} onClose={() => appChooser.finish(null)} width="480px">
     <div class="grid gap-3">
       <p class="text-ink">{req.intro}</p>
-      <ul class="grid gap-1" aria-label="Repositories">
+      <ul class="-mx-2 grid" aria-label="Repositories">
         {#each req.choices as c (c.name)}
           <li>
-            <label class="flex items-center gap-2 rounded px-1 py-1 {c.included ? '' : 'cursor-pointer hover:bg-sel/50'}">
+            <label class="flex items-center min-h-8 gap-2.5 rounded-md px-2 {c.included ? '' : 'cursor-pointer hover:bg-sel/50'}">
               <Checkbox
                 checked={c.included || !!ticked[c.name]}
                 disabled={c.included}

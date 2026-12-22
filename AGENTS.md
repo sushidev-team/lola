@@ -912,7 +912,7 @@ every send path. Re-verify against a live pane.
   maps only; `enabled:hover:`; recolour with Tailwind's trailing `!`; in-flight
   state lives in the store. Labels are Sentence case. Test by role
   (`getByRole("menuitem", { name })`).
-- `text-xs` is the uppercase micro-label tier; use `text-sm` for small text.
+- `text-xs` is the micro-label tier (Sentence case, only through `label`); use `text-sm` for small text.
 - No OS-drawn form controls: `Checkbox.svelte`/`Select.svelte`; glyphs are sibling
   `<svg>`s, never pseudo-elements. `Controls.test.ts` enforces it.
 - Destructive = shifted key + confirm (`x` stop / `X` remove; `D` dev toggle).

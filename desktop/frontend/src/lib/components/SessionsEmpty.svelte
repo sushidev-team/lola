@@ -1,37 +1,57 @@
 <script lang="ts">
+  import { nav } from "$lib/nav.svelte";
   import { store } from "$lib/store.svelte";
-  import type { Snippet } from "svelte";
+  import { newSessionHere } from "$lib/projectActions";
   import Button from "./Button.svelte";
+  import SetupChecklist from "./SetupChecklist.svelte";
 
-  // The sessions panel is blank in three very different situations: the first
-  // push hasn't landed (startup), the daemon is down, or it is simply idle.
-  // Collapsing them into one "no sessions" line (the old behaviour) hid a dead
-  // daemon behind what looked like an empty queue — and unlike the TUI the
-  // desktop never auto-spawns it, so the recovery affordance has to be here.
+  // The workspace with no session in it, over the pane it would fill. It can be blank for four
+  // reasons, and each one says what is true and offers the one step that changes it. Unlike the
+  // TUI the app never starts the daemon itself, so a dead one must be recoverable from here.
   //
-  // Reads the store directly (leaf component) — a view container can't thread
-  // live connectivity flags in the production WKWebView. See WKWEBVIEW_REACTIVITY
-  // in Cockpit.svelte. `idle` renders only in the genuinely-idle case.
-  let { idle }: { idle?: Snippet } = $props();
+  // Reads the store directly (leaf component): a view container can't thread live connectivity
+  // flags in the production WKWebView. See WKWEBVIEW_REACTIVITY in Cockpit.svelte.
+  type Empty = { title: string; text: string; label?: string; key?: string; setup?: boolean; run?: () => unknown };
+  const empty = $derived.by<Empty | null>(() => {
+    if (nav.focusedTerm || nav.selectedId) return null;
+    // No push yet: stay neutral so a cold start never flashes "not running".
+    if (!store.connected) return { title: "Connecting…", text: "" };
+    if (!store.alive) return {
+      title: "Lola's daemon isn't running",
+      text: "It watches Linear and runs your agents. Until it starts, nothing is picked up and no session can open.",
+      label: "Start daemon", run: () => store.startDaemon(),
+    };
+    if (store.starting.length) return { title: "Starting a session…", text: "It opens here when its agent is ready." };
+    if (!store.projects.length) return {
+      title: "Add your first project",
+      text: "Choose a folder with a Git repository. Lola gives each session its own copy to work in.",
+      label: "Add project", setup: true, run: () => nav.openOverlay("project", ""),
+    };
+    if (!store.sessions.length) return {
+      title: "No sessions yet",
+      text: "Start one yourself, or let a project pick up its issues from Linear.",
+      label: "New session", key: "C", run: newSessionHere,
+    };
+    return { title: "No session open", text: "Choose one in the sidebar." };
+  });
+
+  let starting = $state(false);
+  async function act(run: () => unknown) {
+    starting = true;
+    try { await run(); } finally { starting = false; }
+  }
 </script>
 
-{#if !store.connected}
-  <!-- No push yet: stay neutral so a cold start never flashes "offline". -->
-  <div class="flex h-full items-center justify-center px-4 py-8 text-center text-faint">
-    connecting…
+{#if empty}
+  <div class="absolute inset-0 z-10 grid place-items-center overflow-y-auto bg-canvas px-6 py-6" data-sessions-empty>
+    <div class="grid w-full grid-cols-[minmax(0,360px)] justify-center justify-items-center text-center">
+      <h2 class="text-lg text-ink">{empty.title}</h2>
+      {#if empty.text}<p class="copy mt-1.5 text-faint">{empty.text}</p>{/if}
+      {#if empty.run}
+        <Button variant="primary" size="md" class="mt-4" loading={starting} onclick={() => act(empty.run!)}>{empty.label}{#if empty.key}<span class="text-sm font-normal opacity-70" aria-hidden="true">{empty.key}</span>{/if}</Button>
+      {/if}
+      <!-- First run: what is still missing on this Mac, under the step it gets in the way of. -->
+      {#if empty.setup}<div class="mt-8 w-full text-left"><SetupChecklist compact dismissKey="sidebar" /></div>{/if}
+    </div>
   </div>
-{:else if !store.alive}
-  <!-- Daemon is down. Say what happened and give the one recovery action. -->
-  <div class="flex h-full flex-col items-center justify-center gap-2 px-6 py-8 text-center">
-    <!-- text-xl is the ceiling and carries its own 600 — a hero empty state is
-         the one place the app goes above 15px. -->
-    <span class="text-xl text-bad">The lola daemon isn't running</span>
-    <span class="copy text-sm text-faint">
-      Nothing can be observed or spawned until it starts. It watches Linear and runs your coding
-      agents.
-    </span>
-    <Button variant="primary" size="md" class="mt-1" onclick={() => store.startDaemon()}>Start the daemon</Button>
-  </div>
-{:else if idle}
-  {@render idle()}
 {/if}

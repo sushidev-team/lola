@@ -377,7 +377,7 @@ describe("HubSettings — no policy", () => {
   it("shows an empty state that adds the first key", async () => {
     Status.mockResolvedValue({ ...joinedStatus, policy: null });
     const sink = mount();
-    const empty = await screen.findByText("No team policy");
+    const empty = await screen.findByText("No team policy.");
     expect(screen.getByText("Add your admin’s key to verify one.")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: "Apply the team policy" })).toBeNull();
     await fireEvent.click(within(empty.closest("[data-policy-empty]") as HTMLElement).getByRole("button", { name: "Add key" }));

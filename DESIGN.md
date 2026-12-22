@@ -118,7 +118,15 @@ For this installation, the user explicitly selected Midnight in place of the sav
 
 **The Theme Choice Rule.** Add palettes through the shared theme mapping; keep the compiled stylesheet, native window, config and TUI defaults aligned with Midnight, and preserve explicit saved preferences.
 
+### Colour budget
+
+Colour identifies; it never decorates. States: orange waits on a person, red is broken, green is finished or healthy, cyan is working or the primary action, purple is merged, blue is ready for review or a link. Kinds of work: orange edits and modified files, green added files and tests, blue reads, cyan commands, purple agent text. The activity strip, the activity counts, tool headings and the Git views use the same hues. Staging is green, unstaging and discarding are red.
+
+The Code/Git switch is a filled accent thumb. Segmented controls, selected toggles and active filters use the accent fill with accent ink. A project is a circle and a stack is the layers mark, coloured by its poll: green on, hollow off, red failing. Session rows carry a coloured state glyph; their second line stays neutral unless the session waits on a person or is broken.
+
 ## Typography
+
+Micro-labels (`label`) are Sentence case at 12px/500 without tracking.
 
 Use the system sans stack for the desktop interface, the configured monospace stack for code, and bundled Hack for terminals. The token ramp separates metadata, ordinary controls, reading text, section titles and view titles. Conversation reading text uses the reading role. Compact overview headings retain their local 13px/20px treatment; they are not a new global heading level.
 
@@ -126,13 +134,13 @@ Use the system sans stack for the desktop interface, the configured monospace st
 
 The desktop uses one full-height session workspace with persistent sidebar navigation. List, Kanban and terminal-grid lenses are removed from the desktop. Sidebar collapse changes the layout track without unmounting it; switching auxiliary views preserves the mounted session workspace beneath the view. Sessions and Projects tabs retain their own mounted content.
 
-The sidebar preference defaults to 320px and is stored locally in the webview, bounded to 240–480px. Available window width further limits the rendered sidebar to preserve 560px for the workspace, so a narrow window can render below the preferred minimum. Drag the separator to resize; arrow keys change width by 10px, Shift increases the step to 40px, Home/End select bounds, and double-click restores the default. Hover, drag and keyboard focus expose the cyan resize edge. At a sidebar container width of 275px or less, controls reduce horizontal padding and rows reduce column gaps.
+The sidebar preference defaults to 480px (184px of it for projects) and is stored locally in the webview, bounded to 280–760px. Below 440px the two columns become Projects and Sessions tabs. Available window width further limits the rendered sidebar to preserve 560px for the workspace, so a narrow window can render below the preferred minimum. Drag the separator to resize; arrow keys change width by 10px, Shift increases the step to 40px, Home/End select bounds, and double-click restores the default. Hover, drag and keyboard focus expose the cyan resize edge. At a sidebar container width of 275px or less, controls reduce horizontal padding and rows reduce column gaps.
 
-Conversation and session overview remain separate working areas. Overview sections use compact stacked cards with 12px gaps. A zero-minimum-width grid column (`minmax(0, 1fr)`) and constrained descendants keep long labels within the overview width. Nested tool rows retain compact, borderless rows with a 28px minimum height and their own columns. The activity strip is navigation within the conversation, with no independent header, filter or playback controls. Its narrower container treatment reduces horizontal padding at 520px.
+Conversation and session overview remain separate working areas. Overview is one column of sections separated by space and a hairline, never cards: the brief, blockers and failed checks, review and PR, checks, progress, then tasks. A zero-minimum-width grid column (`minmax(0, 1fr)`) and constrained descendants keep long labels within the overview width. Nested tool rows retain compact, borderless rows with a 28px minimum height and their own columns. The activity strip is navigation within the conversation, with no independent header, filter or playback controls. Its narrower container treatment reduces horizontal padding at 520px.
 
 ### Project repository workspace
 
-History has no separate heading bar: working changes is its first aligned row, with on-demand ⌘F search. Column controls at the upper right of history persist visibility and drag/keyboard widths. Commit details use the shared styled tooltip after a 500ms delay, anchored near the pointer and clamped to the viewport; keyboard focus anchors it to the row. The active local branch has a lane-colored fill and checkout icon; there is no checkout header above Local. Native disclosures and branch folders use the shared reduced-motion-aware transitions. File rows are 28px tall with an optional folder tree. Unstaged and staged lists scroll independently above the subject/body composer. Shift ranges and modifier toggles select files without staging them; green per-file actions overlay the row on hover/focus, and Stage all is green. The signing shield sits to the right of Amend and uses a styled tooltip. Amendment reuses the existing message for an empty draft and requires confirmation of the specific HEAD.
+History has no separate heading bar: working changes is its first aligned row, with on-demand ⌘F search. Metadata columns drop whole as width shrinks (SHA, then author, then age). Column controls in the history footer persist visibility and drag/keyboard widths. Commit details use the shared styled tooltip after a 500ms delay, anchored near the pointer and clamped to the viewport; keyboard focus anchors it to the row. The active local branch has a lane-colored fill and checkout icon; there is no checkout header above Local. Native disclosures and branch folders use the shared reduced-motion-aware transitions. File rows are 28px tall with an optional folder tree. Unstaged and staged lists scroll independently above the subject/body composer. Shift ranges and modifier toggles select files without staging them; neutral per-file actions overlay the row on hover/focus. Stage all and Unstage all are neutral; only discard turns red, on hover or focus. The signing shield sits to the right of Amend and uses a styled tooltip. Amendment reuses the existing message for an empty draft and requires confirmation of the specific HEAD.
 
 The last-used Overview or Git tab is a webview-local preference shared across projects and restored on launch. Projects without Git support display Overview without replacing that preference. Repository navigation separates Local, Remote, Worktrees and Stashes with edge-to-edge sticky, icon-led section headers, semibold labels and count badges; navigation rows are square-edged. There is no instructional footer in the rail. Nested folders stay quieter and indented, with their own leading disclosure arrows. There is no All branches navigation row; the history's Clear branch filter action restores the full history.
 
@@ -146,13 +154,13 @@ Git uses 13px commit and navigation text, 12px metadata and 34px commit rows. Wo
 
 ## Elevation & Depth
 
-Tonal surface changes and thin borders carry most depth. Overview cards add a faint inset highlight. Activity hover and focus brighten the segment, while keyboard focus adds a cyan outline. Reduced-motion preferences disable the strip's color and shadow transitions.
+Tonal surface changes and thin borders carry most depth. Activity hover and focus brighten the segment, while keyboard focus adds a cyan outline. Reduced-motion preferences disable the strip's color and shadow transitions.
 
 Windowed dialogs use a subdued semantic edge and two soft offset shadows, recorded in the sidecar. Their brief entrance is disabled under reduced motion.
 
 ## Shapes
 
-Panels use gently rounded corners; overview cards use their own compact radius. Buttons retain the shared component's small rounded shape and 24/28/32px height ladder. These are desktop density choices, not a mobile touch-target specification.
+Panels use gently rounded corners. Buttons retain the shared component's small rounded shape and 24/28/32px height ladder. These are desktop density choices, not a mobile touch-target specification.
 
 ## Components
 
@@ -162,29 +170,35 @@ Use the official `@lucide/svelte` library through `Icon.svelte` in desktop and m
 
 ### Buttons
 
-Reuse `Button.svelte`: ghost, accent, secondary, primary, danger, danger-solid and bare variants share density and disabled behavior. Primary actions use a tinted accent background and readable accent text. Selected controls reuse the same tint; disabled controls do not acquire hover treatment.
+Reuse `Button.svelte`: ghost, accent, secondary, primary, danger, danger-solid and bare variants share density and disabled behavior. Primary actions use a tinted accent background and readable accent text. Selected and toggled controls use the accent fill with accent ink. Buttons press to 97% for 100ms. Disabled controls do not acquire hover treatment.
 
 ### Dialogs
 
-`Modal.svelte` gives every windowed dialog the same continuous panel surface, dialog radius and title role, with no header or footer dividers. The horizontal inset and header top inset are 24px, becoming 20px at viewport widths of 480px or less. Default bodies have 16px top and 24px bottom padding (14px top when narrow); explicit custom body layouts retain their padding with 16px separation below the header. Footers share the panel surface and bottom inset. The shell retains a 16px viewport margin; fullscreen treatment is unchanged.
+`Modal.svelte` gives every windowed dialog the same continuous panel surface, dialog radius and title role, with no header divider and one hairline above the footer. The horizontal inset and header top inset are 24px, becoming 20px at viewport widths of 480px or less. Default bodies have 16px top and 24px bottom padding (14px top when narrow); explicit custom body layouts retain their padding with 16px separation below the header. Footers share the panel surface and bottom inset. The shell retains a 16px viewport margin; fullscreen treatment is unchanged.
 
-Shared `dialog-actions` rows place quiet Cancel left and the relevant primary, secondary or destructive actions right. Actions wrap, use a 36px minimum height, and become full-width stacked controls with a 40px minimum height at the narrow breakpoint. Standard footer buttons share the desktop sizing. Confirmations retain their width and copy roles, optional secondary alternative, solid destructive action and safe initial Close focus. Rename uses the same 480px width, a themed field with an accessible hint, and footer Cancel / Save name actions linked to the native form. New-session and SSH forms use the same action rows. Long labels wrap; focus trapping, restoration, guarded dismissal, native submission and error retention remain intact.
+Shared `dialog-actions` rows place quiet Cancel left and the relevant primary, secondary or destructive actions right. Actions wrap, use a 32px minimum height, and become full-width stacked controls with a 40px minimum height at the narrow breakpoint. Standard footer buttons share the desktop sizing. Confirmations retain their width and copy roles, optional secondary alternative, solid destructive action and safe initial focus on the dialog itself. They name the subject in prose, list what is lost and what is kept, and put the verb and its object on the button (“Kill session”). Rename uses the same 480px width, a themed field with an accessible hint, and footer Cancel / Save name actions linked to the native form. New-session and SSH forms use the same action rows. Long labels wrap; focus trapping, restoration, guarded dismissal, native submission and error retention remain intact.
 
 The scoped dialog review covered confirmation, rename, new-session and form-dialog captures, including narrow and light-theme examples, in `.impeccable/review/dialogs/`; that evidence applies to these shared components only.
+
+On open, focus goes to the element marked `data-initial-focus` (the text field a dialog starts with), otherwise to the dialog box, which shows no focus ring. Escape closes a windowed dialog from inside it, innermost first; open lists and menus take the key before it. Scrolling bodies fade at the cut edge (`scrollfade`) as the only scroll cue. A dialog with tabs passes a fixed `height` so it does not jump between them. A disabled primary action states its reason in the same dialog. Toasts sit centred over the main pane, 12px below its header, tabs and turn rail, so they never cover the session name, a pending card or the composer; over a windowed dialog and in first run they sit at the top of the window.
+
+### Command palette, menus and shortcuts
+
+The palette opens without motion and with its first row selected. Rows are grouped under sentence-case sections, sessions carry their state mark, matched letters are highlighted, and shortcuts align right. `Keycaps.svelte` draws one cap per key and is the only way to show a chord. Lists and menus enter in 120ms from their trigger and not at all under reduced motion; the selected row uses the selected surface with normal ink and an aligned check. Destructive menu rows stay quiet until hover or focus.
 
 ### Sidebar session navigation
 
 Search and the All / Needs you / Ended tabs sit above the grouped roster; an active project scope can be cleared separately. Live-session search matches all entered words across title, issue, branch, session identifier, project label and PR number. Groups retain configured project order and stable session ordering rather than reordering on status changes. Project headings toggle their session rows with a chevron and count, without closing the active workspace. Each search change reopens groups to reveal results. The + beside search offers new session, SSH session, and temporary shell creation with keyboard menu navigation. Empty SSH and Temporary sections are omitted; existing sessions in those groups remain listed. The lower waiting/running summary is removed.
 
-Live rows use up to three lines: title, delivery metadata, and current activity, with a 70px minimum height. Routine statuses use a compact 54px two-line layout, with exit/age information inline beside the issue and generic waiting notifications available in the tooltip. Review badges already convey the routine waiting state, so it is not repeated below them. Meaningful updates, blockers, and questions retain their activity line. Rows without distinct metadata also use two lines; an issue identifier already used as the title and a status already present in the activity line are not repeated. Sidebar status marks use a consistent circular Lucide badge at 14px with a 2-unit stroke: cyan quarter-filled working ring, filled amber attention badge, quiet resting outline, cyan completed-turn check, muted exited minus-circle, dashed orphaned question mark, and terminal. The fixed working segment signals activity rather than a measured completion percentage. Resting sessions awaiting review use a violet three-quarter-filled circle and omit the repeated review text; working and needs-you marks retain priority over PR state. Exited and orphaned rows use quieter title weight. Titles use a semibold 13px role above 11px delivery metadata and 12px activity text. Project headings use sentence case and 18px separation between groups. Selected rows use the selected-surface fill with a fine cyan-tinted inset outline; hover uses a quieter tint and keyboard focus adds a cyan outline. A compact, borderless 18px PR link with a 12px icon opens the pull request directly when its URL is known; a separate ellipsis exposes the existing session menu on hover or keyboard focus. Both actions are siblings of the session-selection button, so neither changes the active workspace. Dev-active sessions show a 6px green indicator inset 6px from the upper-right corner; the menu leaves that corner clear. Truncated text remains available through the shared delayed tooltip. The session context menu is limited to management: rename, reveal folder, switch agent, end/revive, and relevant recovery or live SSH connection actions. Workspace navigation, dev URLs, review/report controls, and opening preferences stay in their dedicated surfaces. The CodeRabbit-specific poll is available through command search.
+Live rows are two lines at a fixed 48px, so nothing moves when a status changes. The title takes the whole first line; a waiting row adds how long it has waited. The second line is the issue, one status phrase (the most urgent fact wins) and the PR number. The phrase is coloured only while the session waits on a person. Broken work an agent is already on (failing CI, a merge conflict) keeps neutral words behind a 12px red x; the Projects page marks failing checks the same way. The header counts the sessions waiting on you and jumps through them, the same queue as ⌘J, the project badges and the Projects page. The state mark is one vocabulary, drawn the same in the row and before the open session's title: a check only for approved work, a merge glyph once merged, a ring at rest. A finish you have not seen is a 6px accent dot at the end of the title, never a different mark, so opening a session clears the dot and changes nothing else. With no session open, the main area says what is true (daemon not running, no project, no session) and offers the one next action.
 
-Ended sessions have a dedicated tab with a scoped count, search, and the same row keyboard navigation; returning to All leaves the open conversation intact. Selecting a row opens its session without toggling it closed. Arrow keys or j/k move through the visible roster; Home/End or g/G reach its ends. Escape follows the existing overlay and editor dismissal order, then returns focus to the sidebar rather than closing the workspace. In sidebar search, Escape clears the query.
+Ended sessions have a dedicated tab with a scoped count, search, and the same row keyboard navigation; returning to All leaves the open conversation intact. Selecting a row opens its session without toggling it closed. Arrow keys move through the visible roster; Home/End reach its ends. Escape follows the existing overlay and editor dismissal order, then returns focus to the sidebar rather than closing the workspace. In sidebar search, Escape clears the query.
 
 ### Activity navigation
 
-The strip is one chronological row. Recorded execution duration weights each entry's width; running entries use elapsed time. Pauses become small separators, capped at 5px each and constrained by the entry count, rather than consuming proportional time-axis space. Concurrent calls remain consecutive, individually navigable entries. Segments fill a 28px track vertically inside a 3px inset.
+The strip is one chronological row. Recorded execution duration weights each entry's width; running entries use elapsed time. Pauses become small separators, capped at 5px each and constrained by the entry count, rather than consuming proportional time-axis space. Concurrent calls remain consecutive, individually navigable entries. Segments are thin bars, at least 6px wide, on an unframed track.
 
-Clicking or dragging across the strip navigates the full conversation filter without opening disclosures. A hidden entry lands on its nearest visible activity group, command group, turn, or earlier-session summary. Search and evidence links retain their reveal behavior. Pointer capture supports scrubbing beyond the strip edges, deduplicates moves within one entry, and ends on release or cancellation; tooltips stay hidden during a drag. Accessible names include the action and timestamp, plus recorded duration when available. Durationless entries retain a visible minimum width without pretending they have measured duration. Arrow keys, Home and End move between entries; selection and focus have visible states. Failed entries add a red bottom border (2px).
+Clicking or dragging across the strip navigates the full conversation filter without opening disclosures. A hidden entry lands on its nearest visible activity group, command group, turn, or earlier-session summary. Search and evidence links retain their reveal behavior. Pointer capture supports scrubbing beyond the strip edges, deduplicates moves within one entry, and ends on release or cancellation; tooltips stay hidden during a drag. Accessible names include the action and timestamp, plus recorded duration when available. Durationless entries retain a visible minimum width without pretending they have measured duration. Arrow keys, Home and End move between entries; selection and focus have visible states. Entries are neutral; a failed one is red and a running one cyan.
 
 Activity-map tooltips explicitly opt into immediate display on hover or focus and show the action category, status, duration and preceding pause when known. Other shared tooltips retain their 300ms delay. Only one tooltip is visible at a time across both modes. A short leave tolerance lets the pointer enter and scroll the card; Escape dismisses it.
 
@@ -213,7 +227,7 @@ When the only task repeats the session issue title or identifier, its requiremen
 
 Shared tasks persist with the daemon session and survive replacement or clearing of the agent's reported plan. Confirming an item saves its done state silently, without starting an agent turn or releasing a held conversation queue. The next ordinary message already asks the agent to read the task list. User additions, edits and reopening enter the conversation immediately through its existing delivery/queue path. Failed messages leave the saved card visible with a retry action. Agents can read, add and update tasks using `lola report task`; they cannot rewrite or remove user-authored requirements. Task completion can be reported by the agent or confirmed by the user; it never signals permission to resume work or merge.
 
-The Overview no longer repeats session identity and token totals. Token usage lives in the header, with start time in the title's facts hover card. Completed agent plans fold to a single expandable row; blockers remain expanded. The entire Changes summary is one focusable navigation target.
+The Overview no longer repeats session identity and token totals. Token usage sits beside the session menu, apart from the account limits at the far end of the bar. In a main column under 1100px it moves into the title's facts hover card and only limits at warn or worse stay, so the title gets the room. Start time is in the same card. Completed agent plans fold to a single expandable row; blockers remain expanded. The entire Changes summary is one focusable navigation target.
 
 The task hierarchy is a durable agreement, separate from the agent's replaceable plan. Agent-created requirements must name a task or explicitly use --global for a session-wide constraint. The agent reads current scope, reuses existing IDs, groups criteria under the outcome responsible for verifying them, and marks each criterion complete before completing its task. New or reopened criteria reopen a completed parent. Agents cannot rewrite user scope or remove a parent while leaving children unassigned. Launch instructions, user-item messages and `lola report task help` share one operating contract in `internal/taskboard/briefing.go`.
 
@@ -269,22 +283,30 @@ and a quiet divider, while fields within a group use 16px gaps. Labels use norma
 ink and supporting text uses the smaller faint role directly below its control.
 Numeric inputs are compact; paths and other text fields use the available column.
 Fields stack when the content column is narrower than 440px, independently of the
-window width. Navigation group names use compact uppercase semibold labels with
-slight tracking. Entries are indented beneath them and use brighter text; the
-selected entry retains its accent and background. Groups stay expanded so all
-settings destinations remain visible.
+window width. Navigation group names use sentence-case labels. The selected entry
+uses the selected surface with accent text. Groups stay expanded
+so all settings destinations remain visible. The project form uses the same field
+captions. Both footers say whether anything is unsaved; Settings enables Save only
+when something changed. Large numbers are grouped (20,000,000).
 
 General leads with agent sessions, followed by shells and polling. Project defaults
 follow worktree setup, issue pickup and PR follow-up. Automation separates enablement,
-model selection, triggers, limits and evidence. Phone access separates connection,
-network sharing and pairing; security explanations stay beside their controls.
+model selection, triggers, limits and evidence. Phones run in the order a person
+meets them: Access, Paired phones, Away from home, On your network; security
+explanations stay beside their controls.
 
-Review settings lead with providers and their core model, trigger and notification
-choices. Adding a provider and configuring specialists are explicit disclosures;
-the specialist summary shows its configured count. Publishing targets and commit
-status gates share a disclosure whose summary names active destinations and gates.
-Specialist IDs, rubric versions, evidence overrides and execution limits sit under
+Reviewers are flat divided rows: a checkbox, the name, and one line that says when
+it reviews and whom it tells, or what it still lacks. A row unfolds to its model,
+trigger, targets and commit status gate; enabling one unfolds it. Adding a reviewer
+is an explicit disclosure, and specialists have their own group. Specialist IDs, rubric versions, evidence overrides and execution limits sit under
 Advanced settings. These disclosures preserve every configured value while closed.
+
+Team hub fields sit directly in their groups, without cards. A write-only secret
+(`HubSecret.svelte`) shows whether one is set; a stored one folds its field away
+behind Replace. Setup checks and Doctor share `adviceFor`: every open row is one
+sentence with a next step, and a command to run is a `CommandCopy` line. SSH host
+rows end with the tier tag in sentence case (Production, Staging, Dev), so the tags
+align and stay visible whatever the host is called.
 
 Local path fields pair editable text with a folder-icon Browse button that opens
 the native file or folder chooser. File selection shows hidden files for SSH keys.

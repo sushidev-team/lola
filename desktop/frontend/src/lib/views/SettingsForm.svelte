@@ -27,10 +27,12 @@
   import HubSettings, { CLAIMS_LABEL, POLL_LABEL, hubClaimsError, hubPollError } from "$lib/components/hub/HubSettings.svelte";
   import TeamLock from "$lib/components/TeamLock.svelte";
   import PhonesPanel from "$lib/components/phones/PhonesPanel.svelte";
-    import { store } from "$lib/store.svelte";
+  import { store } from "$lib/store.svelte";
   import { nav } from "$lib/nav.svelte";
   import { confirm } from "$lib/confirm.svelte";
   import { overlayClose } from "$lib/overlayClose";
+  import { scrollfade } from "$lib/scrollfade";
+  import { agentName } from "$lib/ssh";
   import { deepEqual } from "$lib/deepEqual";
   import { ConfigService, LinearService } from "@bindings/desktop";
   import type { ReviewKindDTO } from "@bindings/desktop";
@@ -101,7 +103,7 @@
   ];
   // "Summaries" and "Status interpretation" were two tabs; old deep links land
   // on the one tab that holds both.
-  const TAB_ALIASES: Record<string, string> = { brain: "assistants", interpreter: "assistants" };
+  const TAB_ALIASES: Record<string, string> = { brain: "assistants", interpreter: "assistants", phones: "remote" };
 
   // Every tab body is an explicit `{:else if tab === …}` branch with no catch-all,
   // so an unknown deep-link id would render a blank pane. Clamp it to a real tab.
@@ -175,11 +177,12 @@
   // over to the text input.
   const BIND_LITERAL = "__literal";
 
-  const BIND_HELP: Record<string, string> = {
-    off: "No listener",
+  const BIND_LABEL: Record<string, string> = {
+    // The listener stays closed; the hub relay does not need it.
+    off: "No network, team hub only",
     localhost: "This Mac only",
-    lan: "Private network",
-    all: "All interfaces",
+    lan: "Local network",
+    all: "Every network this Mac is on",
   };
 
   // True when the persisted value is a literal the picker cannot show. Guarded
@@ -233,8 +236,14 @@
 
   // The flavor that is actually in config.toml. `appearance.id` is the LIVE one,
   // which the preview moves around; this is the baseline it snaps back to.
-  let savedAppearance = appearance.snapshot();
+  let savedAppearance = $state.raw(appearance.snapshot());
+  // The same baseline outside reactivity: state read while a component is torn down answers with its
+  // value from before the last change, which painted the old theme back after a save.
+  let baseline = appearance.snapshot();
+  let settled = false;
   let themePreference = $state<AppearancePreference>(appearance.snapshot());
+  // What the footer calls unsaved: the theme preview counts here, though a close never asks about it.
+  const changed = $derived(dirty || !deepEqual($state.snapshot(themePreference), $state.snapshot(savedAppearance)));
   const themeId = $derived(themePreference.theme);
 
   // Which ids to offer. MEMBERSHIP is the Go side's call — config.Validate
@@ -282,7 +291,8 @@
 
   /** Undo an uncommitted preview. A no-op once save has moved the baseline. */
   function revertTheme() {
-    appearance.preview(savedAppearance);
+    settled = true;
+    appearance.preview(baseline);
   }
 
   function cancel() {
@@ -298,6 +308,8 @@
    * an uncommitted theme preview. Save closes directly and never reaches here.
    */
   function requestClose() {
+    // The save closes the form itself, or keeps it open with its error.
+    if (saving) return;
     if (!dirty) {
       cancel();
       return;
@@ -319,7 +331,7 @@
   // Hung off the lifecycle, not just the cancel button: Escape, the backdrop and
   // the ✕ all close the overlay too, and so does the overlay being swapped out
   // from under us. A preview must never outlive the form that started it.
-  onDestroy(revertTheme);
+  onDestroy(() => { if (!settled) queueMicrotask(revertTheme); });
 
   // Per-tab lazy loads, shared by the tab strip and the deep-link on mount so
   // the two can't drift.
@@ -395,6 +407,9 @@
   let limitsMsg = $state("");
   let limitsErr = $state("");
   const budgetValue = $derived(budgetDraft ?? limits?.budgetDaily ?? 0);
+  let budgetFocused = $state(false);
+  // Grouped at rest, plain digits while typing.
+  const budgetText = $derived(Number.isNaN(budgetValue) ? undefined : budgetFocused ? String(budgetValue) : budgetValue.toLocaleString("en-US"));
   const budgetError = $derived(!Number.isInteger(budgetValue) || budgetValue < 0 ? "Enter a whole number of 0 or more." : "");
 
   async function loadTeamLimits() {
@@ -510,13 +525,14 @@
       // first frame is written there. Calling the binding straight left the
       // cache on the OLD flavor, so the very next launch — the one right after
       // the user changed the theme — flashed the previous colours.
-      if (!deepEqual(themePreference, savedAppearance)) {
+      if (!deepEqual($state.snapshot(themePreference), $state.snapshot(savedAppearance))) {
         const onlyFixedTheme = !themePreference.followSystem && !savedAppearance.followSystem &&
           themePreference.lightTheme === savedAppearance.lightTheme && themePreference.darkTheme === savedAppearance.darkTheme;
         await appearance.commit(onlyFixedTheme ? themeId : $state.snapshot(themePreference));
-        savedAppearance = { ...themePreference };
+        baseline = savedAppearance = { ...themePreference };
       }
-      store.setFlash("settings saved", "good");
+      store.setFlash("Settings saved", "good");
+      settled = true;
       nav.closeOverlay();
     } catch (err) {
       const failure = settingsSaveError(err);
@@ -625,6 +641,19 @@
         fallback: [],
       },
     ];
+  }
+
+  // Which reviewers are unfolded, by kind. A list of switches first; the fields on request.
+  let reviewOpen = $state<Record<string, boolean>>({});
+  const reviewLacks = (p: any) =>
+    needsCommand(p.provider) && !p.command?.trim() ? "Needs a command" : needsAuthor(p.provider) && !p.author?.trim() ? "Needs an author" : "";
+  /** What a folded row says: when it runs and where its findings go. */
+  function reviewSummary(p: any): string {
+    if (!p.enabled) return "Off";
+    const when = isWatch(p.provider) ? `Follows ${p.author?.trim() || "coderabbitai"}` : p.onPrOpen ? "Reviews when a pull request opens" : "Reviews when you ask";
+    const to = [p.sendToAgent && "the agent", p.notify && "you", (p.transports ?? []).includes("github") && "GitHub", (p.transports ?? []).includes("linear") && "Linear"].filter(Boolean) as string[];
+    if (!to.length) return when;
+    return `${when}, tells ${to.length > 1 ? `${to.slice(0, -1).join(", ")} and ${to.at(-1)}` : to[0]}`;
   }
 
   function removeProvider(kind: string) {
@@ -769,12 +798,18 @@
       // The migrate already wrote config, so the reloaded DTO is the new baseline
       // — not an unsaved edit the discard prompt should fire on.
       markPristine();
-      store.setFlash("migrated to review providers", "good");
+      store.setFlash("Migrated to review providers", "good");
     } catch (err) {
       store.setFlash(String(err), "bad");
     }
   }
 </script>
+
+{#snippet secretLine(ok: boolean, yes: string, no: string, optional = false)}
+  <span class="flex items-center gap-2 {ok ? 'text-ink' : optional ? 'text-faint' : 'text-ink'}">
+    <Icon name={ok ? "check" : optional ? "circle" : "triangle-alert"} size={14} class="shrink-0 {ok ? 'text-good' : optional ? 'text-faint' : 'text-warn'}" />{ok ? yes : no}
+  </span>
+{/snippet}
 
 {#snippet head(label: string)}
   <h3 class="settings-heading">{label}</h3>
@@ -853,21 +888,21 @@
   {/if}
 {/snippet}
 
-<Modal title="Settings" onClose={requestClose} width="880px" bodyClass="grid h-[65vh] grid-rows-[minmax(0,1fr)] overflow-hidden">
+<Modal title="Settings" onClose={requestClose} width="880px" height="min(84vh, 760px)" bodyClass="grid grid-rows-[minmax(0,1fr)] overflow-hidden">
   {#if loading}
-    <div class="py-10 text-center text-faint">loading settings…</div>
+    <div class="py-10 text-center text-faint">Loading settings…</div>
   {:else if loadError}
     <div class="py-10 text-center text-bad">{loadError}</div>
   {:else if dto}
     {@const d = dto}
     <div class="settings-layout grid min-h-0 grid-cols-[11.5rem_minmax(0,1fr)] overflow-hidden">
-    <nav aria-label="Settings sections" class="settings-nav min-h-0 overflow-y-auto overscroll-contain border-r border-edge p-4">
+    <nav aria-label="Settings sections" use:scrollfade class="settings-nav min-h-0 overflow-y-auto overscroll-contain px-3 pt-1 pb-4">
       <Tabs tabs={TABS} active={tab} onSelect={selectTab} vertical />
     </nav>
 
     <!-- No size class: every field caption, control and option inherits the
          13px base. Only the faint explanations and micro-labels step down. -->
-    <div role="region" aria-label="Settings content" class="settings-content min-h-0 min-w-0 overflow-y-auto overscroll-contain p-6">
+    <div role="region" aria-label="Settings content" use:scrollfade class="settings-content min-h-0 min-w-0 overflow-y-auto overscroll-contain px-6 pt-1 pb-8">
       {#if tab === "defaults"}
         <section>
           {@render head("General")}
@@ -875,7 +910,7 @@
             <AgentModelFields provider={d.agent || "claude"} providerLabel="Default agent" rowClass={rowCls}
               onProviderChange={(value) => { d.agent = value; }} />
             <label class={rowCls}>
-              <span class="text-faint">Total running agents</span>
+              <span class="text-ink">Total running agents</span>
               <span>
                 <TeamLock lock={capCeiling} version={teamPolicy?.version ?? 0}>
                   <input id={`${formId}-global-cap`} aria-label="Total running agents" class={inputCls} type="number" min="1" step="1" bind:value={d.globalCap}
@@ -885,7 +920,7 @@
               </span>
             </label>
             <label class={rowCls}>
-              <span class="text-faint">Agents per project</span>
+              <span class="text-ink">Agents per project</span>
               <span>
                 <input id={`${formId}-project-cap`} aria-label="Agents per project" class={inputCls} type="number" min="0" step="1" bind:value={d.concurrencyCap}
                   aria-invalid={!!projectCapError} aria-describedby={`${formId}-project-cap-help`} />
@@ -904,17 +939,19 @@
                 <label for={`${formId}-budget`} class="text-faint">Daily token budget</label>
                 <span>
                   <TeamLock lock={budgetCeiling} version={teamPolicy?.version ?? 0}>
-                    <input id={`${formId}-budget`} aria-label="Daily token budget" class={inputCls} type="number" min="0" step="1000" value={budgetValue}
+                    <input id={`${formId}-budget`} aria-label="Daily token budget" class="{inputCls} num max-w-40" type="text" inputmode="numeric" autocomplete="off" value={budgetText}
                       aria-invalid={!!budgetError}
-                      oninput={(e) => (budgetDraft = e.currentTarget.valueAsNumber)}
+                      onfocus={() => (budgetFocused = true)}
+                      onblur={() => (budgetFocused = false)}
+                      oninput={(e) => { const digits = e.currentTarget.value.replace(/[,\s_]/g, ""); budgetDraft = digits ? Number(digits) : NaN; }}
                       onchange={commitBudget}
                       onkeydown={(e) => { if (e.key === "Enter") commitBudget(); }} />
                   </TeamLock>
-                  <span class={hintCls}>{budgetError || "Weighted tokens per day across all projects. 0 is no limit."}</span>
+                  <span class={hintCls}>{budgetError || (budgetValue === 0 ? "No limit. Counts weighted tokens across all projects." : "Weighted tokens per day across all projects. Enter 0 for no limit.")}</span>
                 </span>
               </div>
               <div class={rowCls}>
-                <span class="text-faint">Merge queue</span>
+                <span class="text-ink">Merge queue</span>
                 <TeamLock lock={mergeQueueLock} version={teamPolicy?.version ?? 0}>
                   <label class="flex cursor-pointer items-center gap-2">
                     <Checkbox checked={limits.mergeQueue} disabled={limitsBusy} onchange={() => void saveTeamLimits({ mergeQueue: !limits?.mergeQueue })} />
@@ -938,7 +975,7 @@
               </Button>
               <div id={`${formId}-polling-frequency`} class="mt-3" hidden={!pollingOpen}>
                 <div class={rowCls}>
-                  <span class="text-faint">Poll interval</span>
+                  <span class="text-ink">Poll interval</span>
                   <PresetInput label="Poll interval" value={d.pollInterval} options={POLL_INTERVALS} onChange={(v) => { d.pollInterval = v; }} />
                 </div>
               </div>
@@ -955,7 +992,7 @@
                 <span class="text-good"><Icon name="check" size={14} /> Key configured</span>
               {:else if keyStatus.configured}
                 <span class="text-bad"><Icon name="x" size={14} /> Key configured but unreadable</span>
-                <span class="mt-1 block text-sm text-faint">{keyStatus.source} — {keyStatus.detail}</span>
+                <span class="mt-1 block text-sm text-faint">{keyStatus.source}: {keyStatus.detail}</span>
               {:else}
                 <span class="text-warn"><Icon name="triangle-alert" size={14} /> No key configured</span>
                 <span class="mt-1 block text-sm text-faint">Every poll will fail until one is set.</span>
@@ -1013,47 +1050,47 @@
       {:else if tab === "linearAgent"}
         <section>
           {@render head("Linear agent")}
-          <div class="copy mb-3 text-sm text-faint"><HelpText label="Linear agent" summary="Delegate issues to lola in Linear." detail="Installed as a Linear agent, lola can be assigned, delegated to or @mentioned. Each delegation starts a session — no labels needed — and its progress, PR and questions show up in the issue. The issue's team picks the project." /></div>
+          <div class="copy mb-3 text-sm text-faint"><HelpText label="Linear agent" summary="Delegate issues to Lola in Linear." detail="Installed as a Linear agent, Lola can be assigned, delegated to or @mentioned. Each delegation starts a session, no labels needed, and its progress, PR and questions show up in the issue. The issue's team picks the project." /></div>
           <div class="space-y-2">
             <label class="flex cursor-pointer items-center gap-2">
               <Checkbox checked={!!d.linearAgentEnabled} onchange={() => { d.linearAgentEnabled = !d.linearAgentEnabled; }} />
               <span>Enabled</span>
             </label>
             <label class={rowCls}>
-              <span class="text-faint">Client ID</span>
+              <span class="text-ink">Client ID</span>
               <input class="{inputCls} font-mono" type="text" autocomplete="off" spellcheck="false"
-                placeholder="OAuth application client id" bind:value={d.linearAgentClientId} />
+                placeholder="OAuth application client ID" bind:value={d.linearAgentClientId} />
             </label>
             {#if d.linearAgentEnabled && !(d.linearAgentClientId ?? "").trim()}
               <div class={rowCls}><span></span><span role="alert" class="text-sm text-warn">A client ID is required while the agent is enabled.</span></div>
             {/if}
             <label class={rowCls}>
-              <span class="text-faint">Poll interval</span>
+              <span class="text-ink">Poll interval</span>
               <input class="{inputCls} font-mono" type="text" placeholder="15s" bind:value={d.linearAgentPollInterval} />
             </label>
             <label class={rowCls}>
-              <span class="text-faint">Callback port</span>
+              <span class="text-ink">Callback port</span>
               <span>
                 <input class="{inputCls} num" type="number" min="0" max="65535" placeholder="8790" bind:value={d.linearAgentRedirectPort} />
                 <span class={hintCls}>Register http://localhost:{d.linearAgentRedirectPort || 8790}/callback on the OAuth app.</span>
               </span>
             </label>
             <label class={rowCls}>
-              <span class="text-faint">Webhook listen</span>
+              <span class="text-ink">Webhook listen</span>
               <span>
                 <input class="{inputCls} font-mono" type="text" placeholder="127.0.0.1:8789 (optional)" bind:value={d.linearAgentWebhookListen} />
-                <span class={hintCls}>Optional. A signed delivery only makes lola poll now. Restart the daemon after changing it.</span>
+                <span class={hintCls}>Optional. A signed delivery only makes Lola poll now. Restart the daemon after changing it.</span>
               </span>
             </label>
 
             <h4 class="border-t border-edge pt-4 text-ink">Credentials</h4>
-            <div class="rounded-lg border border-edge bg-canvas px-3 py-2.5 text-sm">
+            <div class="grid gap-1.5">
               {#if !agentSecrets}
                 <span class="text-faint">Checking…</span>
               {:else}
-                <span class="block {agentSecrets.token ? 'text-good' : 'text-warn'}">{agentSecrets.token ? "✓ Installed in Linear (token stored)" : "▲ Not installed — run lola linear-agent login"}</span>
-                <span class="block {agentSecrets.clientSecret ? 'text-good' : 'text-warn'}">{agentSecrets.clientSecret ? "✓ Client secret stored" : "▲ No client secret"}</span>
-                <span class="block {agentSecrets.webhookSecret ? 'text-good' : 'text-faint'}">{agentSecrets.webhookSecret ? "✓ Webhook secret stored" : "· No webhook secret (only needed with a webhook)"}</span>
+                {@render secretLine(agentSecrets.token, "Installed in Linear (token stored)", "Not installed. Run lola linear-agent login")}
+                {@render secretLine(agentSecrets.clientSecret, "Client secret stored", "No client secret")}
+                {@render secretLine(agentSecrets.webhookSecret, "Webhook secret stored", "No webhook secret (only needed with a webhook)", true)}
               {/if}
             </div>
             {#each [["client", "Client secret"], ["webhook", "Webhook secret"]] as [kind, caption] (kind)}
@@ -1062,7 +1099,7 @@
                 <span class="text-faint">{caption}</span>
                 <span class="flex items-center gap-2">
                   <input class="{inputCls} font-mono" type="password" autocomplete="off" aria-label={caption}
-                    placeholder="paste to replace" bind:value={agentSecretInput[k]} oninput={() => (agentSecretMsg = "")} />
+                    placeholder="Paste a new value to replace it" bind:value={agentSecretInput[k]} oninput={() => (agentSecretMsg = "")} />
                   <Button variant="secondary" disabled={!agentSecretInput[k].trim() || agentSecretBusy !== ""}
                     loading={agentSecretBusy === k} onclick={() => saveAgentSecret(k)}>Save</Button>
                 </span>
@@ -1071,7 +1108,7 @@
             {#if agentSecretMsg}
               <p class="text-sm {agentSecretKind === 'good' ? 'text-good' : 'text-bad'}">{agentSecretMsg}</p>
             {/if}
-            <HelpText label="installing the Linear agent" summary="Install from the terminal." detail="Create an OAuth application in Linear (Settings → API), enable it for agents, store its client secret here, then run `lola linear-agent login` — a workspace admin approves the install in the browser. Secrets save immediately; the main Save button saves the other settings." />
+            <HelpText label="installing the Linear agent" summary="Install from the terminal." detail="Create an OAuth application in Linear (Settings → API), enable it for agents, store its client secret here, then run `lola linear-agent login`. A workspace admin approves the install in the browser. Secrets save immediately; the main Save button saves the other settings." />
           </div>
         </section>
       {:else if tab === "project"}
@@ -1080,7 +1117,7 @@
           <p class="mb-6 text-sm text-faint">Shared defaults. Override them in individual projects.</p>
           <SettingsGroup title="Worktree setup">
             <div class={rowCls}>
-              <span class="text-faint">Branch prefix</span>
+              <span class="text-ink">Branch prefix</span>
               <PresetInput label="Branch prefix" value={d.branchPrefix} options={BRANCH_PREFIXES} onChange={(v) => { d.branchPrefix = v; }} />
             </div>
             {@render areaRow("Symlinks", d.symlinks, (v) => { d.symlinks = v; }, ".env\nnode_modules", "one path per line")}
@@ -1090,7 +1127,7 @@
           </SettingsGroup>
           <SettingsGroup title="Plan approval">
             <div class={rowCls}>
-              <span class="text-faint">Require plan</span>
+              <span class="text-ink">Require plan</span>
               <span>
                 <label class="flex cursor-pointer items-center gap-2">
                   <Checkbox checked={!!d.requirePlan} onchange={() => { d.requirePlan = !d.requirePlan; }} aria-label="Require plan" />
@@ -1110,14 +1147,14 @@
               </div>
             {:else if wsLabels && wsLabels.length === 0}
               <p class="rounded border border-edge bg-canvas px-3 py-2 text-sm text-faint">
-                This workspace has no organisation-level labels. A shared default is inherited by projects on any team, so it should be one —
-                create it in Linear, or paste a UUID below.
+                This workspace has no organisation-level labels. A shared default is inherited by projects on any team, so it should be one.
+                Create it in Linear, or paste a UUID below.
               </p>
             {/if}
 
             {#if wsReady}
               <div class={rowTopCls}>
-                <span class="text-faint">Match labels</span>
+                <span class="text-ink">Match labels</span>
                 <span>
                   <CheckboxOptions label="Match labels" options={wsLabels ?? []} selected={(d.matchLabels ?? []).filter(isKnownLabel)}
                     onChange={(value) => { d.matchLabels = [...value, ...matchLabelNames]; }} />
@@ -1185,7 +1222,7 @@
                 d.prioritySort,
                 (v) => { d.prioritySort = v; },
                 "priority\ncreatedAt",
-                "one key per line — empty means priority, createdAt",
+                "one key per line. Empty means priority, then createdAt",
               )}
             {/if}
           </SettingsGroup>
@@ -1194,7 +1231,7 @@
               <Checkbox checked={!!d.autoPRComments} onchange={() => { d.autoPRComments = !d.autoPRComments; }} />
               Automatically address and resolve PR comments
             </label>
-            <p class="text-sm text-faint">When idle, the agent verifies new review comments, pushes fixes and resolves only addressed threads. Projects can override this default. Existing review-provider handoffs are configured separately.</p>
+            <p class="text-sm text-faint">When idle, the agent checks new review comments, pushes fixes and resolves only the threads it addressed. Projects can override this. What review providers send to the agent is set under Review.</p>
           </SettingsGroup>
         </section>
       {:else if tab === "notify"}
@@ -1208,7 +1245,7 @@
           </SettingsGroup>
           <SettingsGroup title="Slack">
             <label class={rowTopCls}>
-              <span class="text-faint">Slack webhook env</span>
+              <span class="text-ink">Slack webhook env</span>
               <div>
                 <input class={inputCls} type="text" placeholder="LOLA_SLACK_WEBHOOK" bind:value={d.slackWebhookEnv} />
                 <span class={hintCls}>Variable name, not URL.</span>
@@ -1252,7 +1289,7 @@
             {:else}<AgentModelFields provider="claude" model={d.brainModel} rowClass={rowCls}
               onModelChange={(value) => { d.brainModel = value; }} />{/if}
             <label class={rowCls}>
-              <span class="text-faint">Timeout (s)</span>
+              <span class="text-ink">Timeout (seconds)</span>
               <input class={inputCls} type="number" min="0" bind:value={d.brainTimeout} />
             </label>
           </SettingsGroup>
@@ -1274,16 +1311,16 @@
               onModelChange={(value) => { d.statusAgentModel = value; }} />
             <Disclosure label="Executable override">
               <div class="mt-3 {rowCls}">
-                <span class="text-faint">Binary</span>
+                <span class="text-ink">Binary</span>
                 <PresetInput label="Binary" value={d.statusAgentBin} pathKind="file"
-                  options={[{ value: "", label: `Default (${d.statusAgentAgent || "claude"} on PATH)` }, { value: d.statusAgentAgent || "claude", label: d.statusAgentAgent || "claude" }]}
+                  options={[{ value: "", label: `Default (${agentName(d.statusAgentAgent || "claude")} from PATH)` }, { value: d.statusAgentAgent || "claude", label: agentName(d.statusAgentAgent || "claude") }]}
                   onChange={(v) => { d.statusAgentBin = v; }} placeholder={`/path/to/${d.statusAgentAgent || "claude"}`} />
               </div>
             </Disclosure>
           </SettingsGroup>
           <SettingsGroup title="Frequency and limits">
             <label class={rowCls}>
-              <span class="text-faint">Timeout (s)</span>
+              <span class="text-ink">Timeout (seconds)</span>
               <input class={inputCls} type="number" min="0" bind:value={d.statusAgentTimeout} />
             </label>
             <label class={rowCls}>
@@ -1291,13 +1328,13 @@
               <input class={inputCls} type="number" min="0" bind:value={d.statusAgentMinInterval} />
             </label>
             <label class={rowCls}>
-              <span class="text-faint">Max per cycle</span>
+              <span class="text-ink">Max per cycle</span>
               <input class={inputCls} type="number" min="0" bind:value={d.statusAgentMaxPerCycle} />
             </label>
           </SettingsGroup>
           <SettingsGroup title="Evidence">
             <label class={rowCls}>
-              <span class="text-faint">Min confidence</span>
+              <span class="text-ink">Min confidence</span>
               <input class={inputCls} type="number" min="0" max="1" step="0.05" bind:value={d.statusAgentMinConfidence} />
             </label>
             <label class="flex cursor-pointer items-center gap-2">
@@ -1319,45 +1356,43 @@
       {:else if tab === "remote"}
         <section>
           {@render head("Phones")}
-          <SettingsGroup title="Connection" description="Let the Lola mobile app access sessions on this Mac.">
+          <SettingsGroup title="Access" description="The Lola app on a paired phone shows this Mac’s sessions and can answer them.">
             <label class="flex cursor-pointer items-center gap-2">
               <Checkbox bind:checked={d.remoteEnabled} />
-              <span>Enabled</span>
+              <span>Allow phones to connect</span>
             </label>
             <div class={rowCls}>
-              <span class="text-faint">Bind</span>
+              <span class="text-ink">Reachable from</span>
               <span class="grid gap-1">
                 <Select
-                  aria-label="Bind"
+                  aria-label="Reachable from"
                   value={bindShowsLiteral ? BIND_LITERAL : d.remoteBind}
                   onchange={(e) => onBindChange(e.currentTarget.value)}>
-                  {#each remoteBinds as b (b)}<option value={b}>{b}</option>{/each}
-                  <option value={BIND_LITERAL}>IP literal…</option>
+                  {#each remoteBinds as b (b)}<option value={b}>{BIND_LABEL[b] ?? b}</option>{/each}
+                  <option value={BIND_LITERAL}>IP address…</option>
                 </Select>
-                {#if !bindShowsLiteral && BIND_HELP[d.remoteBind]}
-                  <span class="text-sm text-faint">{BIND_HELP[d.remoteBind]}</span>
-                {/if}
               </span>
             </div>
             {#if bindShowsLiteral}
               <label class={rowCls}>
-                <span class="text-faint">Address</span>
+                <span class="text-ink">Address</span>
                 <input
                   class="{inputCls} font-mono"
                   type="text"
                   placeholder="192.168.1.20"
                   bind:value={d.remoteBind} />
               </label>
-              <div class="copy text-sm text-faint"><HelpText label="bind address" summary="IP address, not hostname." detail="An IP literal, not a hostname — a name cannot be resolved at config-load time without turning a config read into a
+              <div class="copy text-sm text-faint"><HelpText label="bind address" summary="IP address, not hostname." detail="An IP address, not a hostname. A name cannot be resolved at config-load time without turning a config read into a
                 network call, so the daemon rejects one." /></div>
             {/if}
             <label class={rowCls}>
-              <span class="text-faint">Port</span>
+              <span class="text-ink">Port</span>
               <input class={inputCls} type="number" min="0" max="65535" bind:value={d.remotePort} />
             </label>
 
           </SettingsGroup>
-          <SettingsGroup title="Network sharing">
+          <PhonesPanel bind:relay={d.remoteRelay} onJoinHub={() => (tab = "hub")} />
+          <SettingsGroup title="On your network">
             <!-- A DISCLOSURE rather than a convenience, which is why it is off
                  by default and why the copy leads with what it announces. What
                  it buys is RECONNECTION, not pairing: the key and the pin
@@ -1384,7 +1419,6 @@
               <div class="ml-6"><HelpText label="Publish dev servers of the active session" summary="Dev servers accessible on your network." detail="Shares the active session’s local dev servers on one private interface and a temporary port. Anyone on that network can reach them while the session is active." /></div>
             </div>
           </SettingsGroup>
-          <PhonesPanel bind:relay={d.remoteRelay} onJoinHub={() => (tab = "hub")} />
         </section>
       {:else if tab === "appearance"}
         <section>
@@ -1393,9 +1427,9 @@
                in localStorage, and config.toml and the daemon never read it. A session you picked
                a view for keeps it. -->
           <SettingsGroup title="Session view">
-          <div class="grid gap-2" data-open-sessions-in>
-            <span class="text-sm text-faint">Open sessions in</span>
-            <div class="flex w-fit gap-0.5 rounded-md border border-edge/60 bg-canvas p-0.5" role="group" aria-label="Open sessions in">
+          <div class="flex items-center justify-between gap-4" data-open-sessions-in>
+            <span class="text-ink">Open sessions in</span>
+            <div class="seg" role="group" aria-label="Open sessions in">
               <Button size="xs" selected={terms.globalView === "conversation"} onclick={() => terms.setGlobalView("conversation")}>Conversation</Button>
               <Button size="xs" selected={terms.globalView === "terminal"} onclick={() => terms.setGlobalView("terminal")}>Terminal</Button>
             </div>
@@ -1405,7 +1439,7 @@
           <div>
             <SystemThemePicker value={themePreference} {themeIds} onchange={previewAppearance} />
           </div>
-          <p class="text-sm text-faint">Save to keep the preview, or cancel to restore your theme.</p>
+          <p class="text-sm text-faint">Choosing a theme previews it at once. Save keeps it.</p>
           <!-- Grid, not flex: WKWebView does not stretch a flex child inside a
                flex column, so a flex layout that fills correctly in Chrome
                collapses to content width in the packaged .app. -->
@@ -1420,12 +1454,11 @@
         </section>
       {:else if tab === "review"}
         {@render head("Review")}
-        <div class="space-y-5">
-          <h4 class="text-lg text-ink">Review providers</h4>
+        <SettingsGroup title="Reviewers" description="Each one reads a pull request and reports what it finds. A review never changes code.">
           {#if d.reviewLegacy}
-            <div class="rounded border border-warn/40 bg-warn/10 px-3 py-2 text-ink">
-              <p>Migrate the legacy review config to edit providers.</p>
-              <Button variant="secondary" size="md" class="mt-2" onclick={migrateReview}>Migrate to providers</Button>
+            <div class="grid justify-items-start gap-2">
+              <p class="flex items-center gap-1.5 text-ink"><Icon name="circle-alert" size={14} class="text-warn" />Migrate the legacy review config to edit reviewers.</p>
+              <Button variant="secondary" size="md" onclick={migrateReview}>Migrate to providers</Button>
             </div>
           {/if}
 
@@ -1433,63 +1466,69 @@
             <!-- Not "no providers": the config may well have some. Without the
                  backend's kind descriptors this form cannot draw them with the
                  right fields, so it says so instead of drawing them wrong. -->
-            <p class="text-faint">
+            <p class="text-ink-2" role="status">
               {#if reviewKindsError}
-                Could not read the review provider catalog: {reviewKindsError}
+                Could not read the list of reviewers: {reviewKindsError}
               {:else}
-                Loading the review provider catalog…
+                Loading reviewers…
               {/if}
             </p>
           {/if}
 
           <TeamLock lock={reviewLock} version={teamPolicy?.version ?? 0} disable={false}>
-          <div class="space-y-5">
-          {#each reviewKinds.length ? providers() : [] as p (p.provider)}
-            <section aria-label={`${providerName(p.provider)} review`} class="overflow-hidden rounded-lg border border-edge" class:opacity-60={d.reviewLegacy}>
-              <header class="flex items-center gap-3 bg-canvas/40 px-4 py-3">
-                <div class="min-w-0 flex-1">
-                  <h5 class="text-base font-medium text-ink">{providerName(p.provider)}</h5>
-                </div>
-                <label class="flex cursor-pointer items-center gap-2">
-                  <Checkbox disabled={d.reviewLegacy || !!reviewLock} bind:checked={p.enabled} />
-                  <span>{p.enabled ? "Enabled" : "Disabled"}</span>
-                </label>
-                {#if !d.reviewLegacy}
-                  <Button variant="danger" size="xs" onclick={() => removeProvider(p.provider)}>Remove</Button>
-                {/if}
-              </header>
+          <div class="grid gap-3">
+          {#if reviewKinds.length && providers().length}
+          <div class="divide-y divide-edge/60 border-y border-edge/60">
+          {#each providers() as p (p.provider)}
+            {@const name = providerName(p.provider)}
+            {@const open = !!reviewOpen[p.provider]}
+            {@const lacks = reviewLacks(p)}
+            <section aria-label={`${name} review`} class:opacity-60={d.reviewLegacy}>
+              <div class="grid min-h-12 grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
+                <Checkbox aria-label={`Use ${name}`} title={p.enabled ? "On" : "Off"} disabled={d.reviewLegacy || !!reviewLock} checked={p.enabled}
+                  onchange={(e) => { p.enabled = e.currentTarget.checked; reviewOpen[p.provider] = p.enabled; }} />
+                <button type="button" aria-label={`${name} settings`} aria-expanded={open} aria-controls={`${formId}-review-${p.provider}`}
+                  class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md py-2 text-left" onclick={() => (reviewOpen[p.provider] = !open)}>
+                  <span class="grid min-w-0 gap-0.5">
+                    <span class="font-medium {p.enabled ? 'text-ink' : 'text-ink-2'}">{name}</span>
+                    <span class="truncate text-sm {lacks && p.enabled ? 'text-warn' : 'text-faint'}">{lacks && p.enabled ? lacks : reviewSummary(p)}</span>
+                  </span>
+                  <Chevron {open} class="mr-1 text-faint" />
+                </button>
+              </div>
 
-              {#if p.enabled || d.reviewLegacy || reviewLock}
-                <div class="space-y-4 p-4">
-                  <div class="space-y-3">
-                    {#if isCLI(p.provider)}
-                      <label class="grid gap-1.5">
-                        <span class="text-faint">Command{needsCommand(p.provider) ? " *" : ""}</span>
-                        <input class={inputCls} type="text" disabled={d.reviewLegacy} bind:value={p.command}
-                          placeholder={needsCommand(p.provider) ? "greptile review --plain" : "coderabbit review"} />
-                      </label>
-                    {/if}
-                    {#if agentOf(p.provider)}
-                      <AgentModelFields provider={agentOf(p.provider)} model={p.model} disabled={d.reviewLegacy}
-                        onModelChange={(value) => { p.model = value; }} />
-                    {/if}
-                    {#if isWatch(p.provider)}
-                      <label class="grid gap-1.5">
-                        <span class="text-faint">Author{needsAuthor(p.provider) ? " *" : ""}</span>
-                        <input class={inputCls} type="text" disabled={d.reviewLegacy} bind:value={p.author}
-                          placeholder={needsAuthor(p.provider) ? "GitHub bot username" : "coderabbitai"} />
-                      </label>
-                    {:else}
+              <div id={`${formId}-review-${p.provider}`} hidden={!open}>
+              {#if open}
+                <div class="grid gap-4 pt-1 pb-5 pl-7">
+                  {#if isCLI(p.provider)}
+                    <label class={rowCls}>
+                      <span>Command{needsCommand(p.provider) ? " *" : ""}</span>
+                      <input class="{inputCls} font-mono" type="text" disabled={d.reviewLegacy} bind:value={p.command}
+                        placeholder={needsCommand(p.provider) ? "greptile review --plain" : "coderabbit review"} />
+                    </label>
+                  {/if}
+                  {#if agentOf(p.provider)}
+                    <AgentModelFields provider={agentOf(p.provider)} model={p.model} disabled={d.reviewLegacy} rowClass={rowCls}
+                      onModelChange={(value) => { p.model = value; }} />
+                  {/if}
+                  {#if isWatch(p.provider)}
+                    <label class={rowCls}>
+                      <span>Author{needsAuthor(p.provider) ? " *" : ""}</span>
+                      <input class={inputCls} type="text" disabled={d.reviewLegacy} bind:value={p.author}
+                        placeholder={needsAuthor(p.provider) ? "GitHub bot username" : "coderabbitai"} />
+                    </label>
+                  {:else}
+                    <div class={rowTopCls}>
+                      <span>Starts</span>
                       <label class="flex cursor-pointer items-center gap-2">
                         <Checkbox disabled={d.reviewLegacy} bind:checked={p.onPrOpen} />
-                        <span>On PR open</span>
+                        <span>Review when a pull request opens</span>
                       </label>
-                    {/if}
-                  </div>
-
-                  <div class="space-y-3 border-t border-edge pt-3">
-                    <h6 class="font-medium text-ink">After review</h6>
-                    <div class="grid grid-cols-2 gap-x-4 gap-y-2">
+                    </div>
+                  {/if}
+                  <div class={rowTopCls} role="group" aria-label="After review">
+                    <span>After a review</span>
+                    <span class="grid gap-2">
                       <label class="flex cursor-pointer items-center gap-2">
                         <Checkbox disabled={d.reviewLegacy} bind:checked={p.sendToAgent} />
                         <span>Send to agent</span>
@@ -1498,105 +1537,98 @@
                         <Checkbox disabled={d.reviewLegacy} bind:checked={p.notify} />
                         <span>Notify me</span>
                       </label>
-                    </div>
-                    <Disclosure label="Publishing" hint={[
-                      ...(p.transports ?? []).filter((t: string) => t !== "lola").map((t: string) => t === "github" ? "GitHub" : "Linear"),
-                      ...(!isWatch(p.provider) && p.githubStatus ? ["Status gate"] : []),
-                    ].join(" · ")}>
-                      <div class="mt-3 space-y-3">
-                        <div class="grid grid-cols-2 gap-x-4 gap-y-2">
-                          {#each transportsFor(p.provider).filter((t) => t !== "lola") as t}
-                            <label class="flex cursor-pointer items-center gap-2">
-                              <Checkbox disabled={d.reviewLegacy} checked={(p.transports ?? []).includes(t)}
-                                onchange={(e) => toggleTransport(p, t, (e.currentTarget as HTMLInputElement).checked)} />
-                              <span>{t === "github" ? "GitHub" : "Linear"}</span>
-                            </label>
-                          {/each}
-                        </div>
-                        {#if !isWatch(p.provider) && (p.transports ?? []).includes("github")}
-                          <label class="ml-6 flex cursor-pointer items-center gap-2 text-sm text-faint">
+                      {#each transportsFor(p.provider).filter((t) => t !== "lola") as t}
+                        <label class="flex cursor-pointer items-center gap-2">
+                          <Checkbox disabled={d.reviewLegacy} checked={(p.transports ?? []).includes(t)}
+                            onchange={(e) => toggleTransport(p, t, (e.currentTarget as HTMLInputElement).checked)} />
+                          <span>{t === "github" ? "Post on GitHub" : "Post on Linear"}</span>
+                        </label>
+                        {#if t === "github" && !isWatch(p.provider) && (p.transports ?? []).includes("github")}
+                          <label class="ml-6 flex cursor-pointer items-center gap-2">
                             <Checkbox disabled={d.reviewLegacy} bind:checked={p.githubInline} />
                             <span>Inline PR threads</span>
                           </label>
                         {/if}
-                        {#if !isWatch(p.provider)}
-                          <label class="flex cursor-pointer items-center gap-2 text-sm"
-                            title={`Posts lola/review/${p.provider} on the PR head and re-reviews each new head; require it in a ruleset to block merges on blocking findings.`}>
+                      {/each}
+                      {#if !isWatch(p.provider)}
+                        <span class="flex items-center gap-1">
+                          <label class="flex cursor-pointer items-center gap-2">
                             <Checkbox disabled={d.reviewLegacy} checked={p.githubStatus ?? false}
                               onchange={(e) => (p.githubStatus = (e.currentTarget as HTMLInputElement).checked)} />
                             <span>Commit status gate</span>
                           </label>
-                        {/if}
-                      </div>
-                    </Disclosure>
+                          <HelpText label={`Commit status gate for ${name}`} detail={`Posts lola/review/${p.provider} on the PR head and re-reviews each new head; require it in a ruleset to block merges on blocking findings.`} />
+                        </span>
+                      {/if}
+                    </span>
                   </div>
 
                   {#if !isWatch(p.provider)}
-                    <Disclosure label="Advanced settings">
-                      <div class="mt-3 space-y-3">
-                        <label class="grid grid-cols-[1fr_8rem] items-center gap-3">
-                          <span class="text-faint">Timeout (s)</span>
+                    <Disclosure label="Advanced settings" class="-ml-2.5">
+                      <div class="grid gap-4 pt-3 pl-2.5">
+                        <label class={rowCls}>
+                          <span>Timeout (seconds)</span>
                           <input class={inputCls} type="number" min="0" disabled={d.reviewLegacy} bind:value={p.timeoutSeconds} />
                         </label>
-                        <label class="flex cursor-pointer items-center gap-2">
-                          <Checkbox disabled={d.reviewLegacy} bind:checked={p.visible} />
-                          <span>Watch it run</span>
-                        </label>
                         {#if isCLI(p.provider)}
-                          <div class="grid gap-1.5">
-                            <span class="text-faint">Base flag</span>
+                          <div class={rowTopCls}>
+                            <span>Base flag</span>
                             <PresetInput label="Base flag" value={p.baseFlag} options={BASE_FLAGS} disabled={d.reviewLegacy} onChange={(v) => { p.baseFlag = v; }} />
                           </div>
                         {/if}
-                        <div class="space-y-2">
-                          <HelpText label="fallback reviewers" summary="Fallback reviewers" detail="If this reviewer cannot complete a pass, try the selected reviewers in numbered order. Click to remove and re-add a reviewer to change its order." />
-                          <div class="grid grid-cols-2 gap-x-4 gap-y-2">
+                        <div class={rowTopCls}>
+                          <span>While it runs</span>
+                          <label class="flex cursor-pointer items-center gap-2">
+                            <Checkbox disabled={d.reviewLegacy} bind:checked={p.visible} />
+                            <span>Watch it run</span>
+                          </label>
+                        </div>
+                        <div class={rowTopCls} role="group" aria-label="Fallback reviewers">
+                          <span class="flex items-center gap-1">If it fails, try<HelpText label="fallback reviewers" detail="If this reviewer cannot complete a pass, try the selected reviewers in numbered order. Click to remove and re-add a reviewer to change its order." /></span>
+                          <span class="grid gap-2">
                             {#each fallbackFor(p.provider) as k}
                               <label class="flex cursor-pointer items-center gap-2">
                                 <Checkbox disabled={d.reviewLegacy} checked={(p.fallback ?? []).includes(k)}
                                   onchange={(e) => toggleFallback(p, k, (e.currentTarget as HTMLInputElement).checked)} />
                                 <span>{providerName(k)}</span>
-                                {#if (p.fallback ?? []).includes(k)}
-                                  <span class="num text-sm text-faint">{p.fallback.indexOf(k) + 1}</span>
-                                {/if}
+                                {#if (p.fallback ?? []).includes(k)}<span class="num text-sm text-faint">{p.fallback.indexOf(k) + 1}</span>{/if}
                               </label>
                             {/each}
-                          </div>
+                          </span>
                         </div>
                       </div>
                     </Disclosure>
                   {/if}
+                  {#if !d.reviewLegacy}
+                    <div class="-ml-2.5"><Button variant="danger" aria-label={`Remove ${name}`} onclick={() => removeProvider(p.provider)}>Remove reviewer</Button></div>
+                  {/if}
                 </div>
               {/if}
+              </div>
             </section>
           {/each}
+          </div>
+          {/if}
 
-          <!-- Empty state. Without it a fresh config showed the Review tab as three
-               bare buttons with raw kind ids and no clue what a "provider" is. -->
           {#if !d.reviewLegacy && providers().length === 0}
-            <div class="rounded border border-edge/60 px-3 py-3">
-              <p class="text-ink">No review pass configured.</p>
-
-            </div>
+            <p class="text-ink-2">No reviewer yet. Add one, and it reads each pull request as it opens.</p>
           {/if}
 
           {#if !d.reviewLegacy && missingKinds().length}
-            <Disclosure label="Add provider">
-              <div class="mt-3 flex flex-wrap items-center gap-2">
+            <Disclosure label="Add reviewer" class="-ml-2.5">
+              <div class="flex flex-wrap items-center gap-2 pt-3 pl-2.5">
                 {#each missingKinds() as k}
-                  <Button variant="secondary" class="whitespace-normal! text-left" title={kindLabel(k)} onclick={() => addProvider(k)}>{providerName(k)}</Button>
+                  <Button variant="secondary" class="whitespace-normal! text-left" title={kindLabel(k)} onclick={() => { addProvider(k); reviewOpen[k] = true; }}>{providerName(k)}</Button>
                 {/each}
               </div>
             </Disclosure>
           {/if}
           </div>
           </TeamLock>
-          <Disclosure label="Specialist reviewers" hint={d.reviewProfiles?.length ? `${d.reviewProfiles.length} configured` : "Optional"}>
-            <div class="mt-3">
-              <ReviewProfiles bind:profiles={d.reviewProfiles} specialties={d.reviewSpecialties ?? []} providers={d.reviewProviders ?? []} kinds={reviewKinds} />
-            </div>
-          </Disclosure>
-        </div>
+        </SettingsGroup>
+        <SettingsGroup title="Specialists" description="Extra passes with a narrow brief, such as security or accessibility. Each one runs on a reviewer above.">
+          <ReviewProfiles bind:profiles={d.reviewProfiles} specialties={d.reviewSpecialties ?? []} providers={d.reviewProviders ?? []} kinds={reviewKinds} />
+        </SettingsGroup>
       {/if}
       {#if sshVisited}
         <section hidden={tab !== "sshhosts"}>
@@ -1629,13 +1661,18 @@
   {#if saveErr}
     <div role="alert" class="mb-3 flex max-h-32 items-start gap-2 overflow-auto rounded border border-bad/40 bg-bad/10 px-3 py-2 text-sm text-bad">
       <span class="min-w-0 flex-1 font-mono break-words whitespace-pre-wrap select-text">{saveErr}</span>
-      <Button variant="danger" size="xs" icon aria-label="dismiss error" onclick={() => (saveErr = "")}><Icon name="x" size={14} /></Button>
+      <Button variant="danger" size="xs" icon aria-label="Dismiss error" onclick={() => (saveErr = "")}><Icon name="x" size={14} /></Button>
     </div>
   {/if}
 
     <div class="flex items-center justify-end gap-2">
-      <Button size="md" onclick={requestClose}>Cancel</Button>
-      <Button variant="primary" size="md" onclick={save} disabled={saving || loading || !dto}>
+      {#if dto && !saving}
+        <span role="status" class="mr-auto flex items-center gap-2 text-sm {changed ? 'text-ink' : 'text-faint'}">
+          {#if changed}<span class="size-1.5 rounded-full bg-accent" aria-hidden="true"></span>Unsaved changes{:else}No unsaved changes{/if}
+        </span>
+      {/if}
+      <Button size="md" onclick={requestClose}>{changed || !dto ? "Cancel" : "Close"}</Button>
+      <Button variant="primary" size="md" onclick={save} disabled={saving || loading || !dto || !changed}>
         {saving ? "Saving…" : "Save"}
       </Button>
     </div>
@@ -1645,7 +1682,7 @@
 <style>
   .settings-content { container-type: inline-size; }
   .settings-heading, .settings-content :global([data-ssh-settings] > h3) {
-    margin-bottom: 24px;
+    margin-bottom: 20px;
     font-size: 18px;
     line-height: 24px;
     font-weight: 600;
@@ -1654,24 +1691,11 @@
   .settings-content :global(.settings-field > :first-child) { color: var(--color-ink); }
   .settings-content :global(input[type="number"]) { width: 7.5rem; max-width: 100%; }
   .settings-content :global(.settings-field > span) { min-width: 0; }
-  .settings-nav :global([role="tablist"] > .label) {
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    padding-left: 8px;
-    padding-top: 24px;
-    padding-bottom: 4px;
-  }
-  .settings-nav :global([role="tablist"] > .label:first-child) { padding-top: 0; }
-  .settings-nav :global([role="tab"]) { padding-left: 20px; }
-  .settings-nav :global([role="tab"][aria-selected="false"]) { color: var(--color-ink-2); }
-  .settings-nav :global([role="tab"][aria-selected="false"]:hover) { color: var(--color-ink); }
   @container (max-width: 440px) {
     .settings-content :global(.settings-field) { grid-template-columns: minmax(0, 1fr); gap: 0.375rem; }
   }
   @media (max-width: 540px) {
     .settings-layout { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
-    .settings-nav { max-height: 10rem; border-right: 0; border-bottom: 1px solid var(--color-edge); }
+    .settings-nav { max-height: 10rem; border-bottom: 1px solid var(--color-edge); }
   }
 </style>

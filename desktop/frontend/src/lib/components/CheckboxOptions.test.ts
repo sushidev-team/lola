@@ -35,7 +35,7 @@ it("shows a selected id Linear no longer offers, and lets it be removed", async 
     selected: ["13ad06f0-dead", "new-ready"],
     onChange,
   });
-  const dead = screen.getByRole("checkbox", { name: /Unknown 13ad06f0… — no longer in Linear/ });
+  const dead = screen.getByRole("checkbox", { name: /Unknown \(13ad06f0…\)\. No longer in Linear/ });
   expect(dead).toBeChecked();
   await fireEvent.click(dead);
   expect(onChange).toHaveBeenCalledWith(["new-ready"]);

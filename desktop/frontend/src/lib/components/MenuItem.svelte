@@ -9,7 +9,7 @@
   const VARIANTS: Record<MenuItemVariant, string> = {
     default: "text-ink enabled:hover:bg-sel",
     accent: "text-info enabled:hover:bg-sel enabled:hover:text-accent-ink",
-    danger: "text-bad enabled:bg-bad/5 enabled:hover:bg-bad/15 enabled:focus-visible:bg-bad/15 disabled:text-faint",
+    danger: "text-ink enabled:hover:bg-bad/15 enabled:hover:text-bad enabled:focus-visible:bg-bad/15 enabled:focus-visible:text-bad disabled:text-faint",
   };
 </script>
 
@@ -46,7 +46,7 @@
     variant
   ]}"
 >
-  <span class="w-3.5 shrink-0 text-center text-sm" class:text-faint={variant !== "danger"} aria-hidden="true">
+  <span class="w-3.5 shrink-0 text-center text-sm" class:text-faint={variant !== "danger"} class:text-bad={variant === "danger" && !rest.disabled} aria-hidden="true">
     {#if iconName}<Icon name={iconName} size={14} />{:else}<GlyphIcon glyph={icon} />{/if}
   </span>
   <span class="min-w-0 flex-1 truncate">{@render children()}</span>

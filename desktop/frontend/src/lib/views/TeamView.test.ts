@@ -154,10 +154,12 @@ describe("TeamView", () => {
     // Not claimable: disabled, and the reason is visible text, not only a tooltip.
     expect(within(row("it_blocked")).getByRole("button", { name: "Claim" })).toBeDisabled();
     expect(row("it_blocked").querySelector("[data-claim-reason]")).toHaveTextContent("Can't claim here: The project is not sandboxed");
-    // Summary cards.
-    expect(document.querySelector('[data-team-card="open"]')).toHaveTextContent("3 open chores 1 critical 1 high 1 low");
-    expect(document.querySelector('[data-team-card="mine"]')).toHaveTextContent("This Mac 1 chore · 1 session");
-    expect(document.querySelector('[data-team-card="done"]')).toHaveTextContent("Done 1 · 1 escalated");
+    // Each section says its own total; the severity tally sits on Available.
+    const section = (name: RegExp) => screen.getByRole("heading", { name }).closest("section")!;
+    expect(section(/^Available 3$/).querySelector("header")).toHaveTextContent("1 critical · 1 high · 1 low");
+    expect(document.querySelector('[data-results="escalated"]')).toHaveTextContent(/^Escalated 1/);
+    // Nothing failed, so no empty "Failed 0".
+    expect(document.querySelector('[data-results="failed"]')).toBeNull();
     const mineGroup = document.querySelector("[data-work-group][data-mine]") as HTMLElement;
     expect(within(mineGroup).getByText("This Mac")).toBeInTheDocument();
     await fireEvent.click(within(mineGroup).getByRole("button", { name: "Open session" }));
@@ -309,7 +311,7 @@ describe("TeamView", () => {
     await expandGroups();
     await fireEvent.click(within(row("it_open")).getByRole("button", { name: "Claim" }));
     confirm.accept();
-    await waitFor(() => expect(sandboxLogin.request).toEqual({ project: "web", agent: "claude" }));
+    await waitFor(() => expect(sandboxLogin.request).toEqual({ project: "web", agent: "claude", dockerTab: false }));
     sandboxLogin.finish(false);
     expect(await within(row("it_open")).findByRole("alert")).toHaveTextContent("The sandboxed agent is not logged in yet.");
     expect(Claim).not.toHaveBeenCalled();

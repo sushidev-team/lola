@@ -47,6 +47,6 @@ describe("shared sessions", () => {
   it("says plainly when nothing is shared", async () => {
     ShareOffered.mockResolvedValue({ offers: [] });
     render(TeamShares);
-    expect(await screen.findByText("Nothing is shared with you yet.")).toBeInTheDocument();
+    expect(await screen.findByText(/^Nothing yet\. When a teammate shares a session/)).toBeInTheDocument();
   });
 });

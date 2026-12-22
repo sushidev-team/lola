@@ -72,7 +72,7 @@ describe("HubProjects", () => {
   it("draws an empty state without projects", async () => {
     HubProjects.mockResolvedValue([]);
     render(Projects);
-    expect(await screen.findByText("No projects yet")).toBeInTheDocument();
+    expect(await screen.findByText("No projects yet.")).toBeInTheDocument();
   });
 });
 

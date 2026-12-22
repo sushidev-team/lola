@@ -248,6 +248,37 @@ describe("in a session", () => {
     await press("?");
     expect(nav.overlay).toBe("help");
   });
+  it("T opens Team from a session", async () => {
+    await mount([plain(A)]);
+    nav.openSession(A);
+    flushSync();
+    await press("T");
+    expect(nav.view).toBe("team");
+  });
+  it("takes the keyboard away from a session another view covers", async () => {
+    await mount([plain(A)]);
+    nav.openSession(A);
+    flushSync();
+    const cockpit = document.querySelector("main")!.firstElementChild!;
+    expect(cockpit).not.toHaveAttribute("inert");
+    nav.view = "team";
+    flushSync();
+    expect((cockpit as HTMLElement).inert || cockpit.hasAttribute("inert")).toBe(true);
+    nav.openSession(A);
+    flushSync();
+    expect((cockpit as HTMLElement).inert).toBeFalsy();
+  });
+  it("keeps every covering view on a layer below dialogs", async () => {
+    // The sidebar's own dialogs come before <main> in the page: on an equal layer the view hides them.
+    await mount([plain(A)]);
+    nav.goGit("p");
+    flushSync();
+    nav.goTeam();
+    flushSync();
+    const covers = [...document.querySelectorAll("main > .absolute.inset-0")];
+    expect(covers).toHaveLength(2);
+    for (const cover of covers) expect(cover).toHaveClass("z-30");
+  });
   it("x does nothing in a session", async () => {
     await mount([plain(A)]);
     nav.openSession(A);
@@ -872,7 +903,7 @@ describe("in the sessions sidebar", () => {
       const sidebar = document.querySelector("[data-sidebar-sessions]")!;
       for (const name of ["web", "app"]) {
         await fireEvent.contextMenu(sidebar);
-        await fireEvent.click(screen.getByRole("menuitem", { name: /Open a PR/ }));
+        await fireEvent.click(screen.getByRole("menuitem", { name: /Pull requests/ }));
         await fireEvent.click(screen.getByRole("menuitem", { name }));
         expect(prs).toHaveBeenLastCalledWith(name, false);
       }

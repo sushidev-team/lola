@@ -18,6 +18,7 @@
   import Modal from "../Modal.svelte";
   import Button from "../Button.svelte";
   import Select from "../Select.svelte";
+  import Icon from "../Icon.svelte";
   import SSHTierTag from "./SSHTierTag.svelte";
 
   const field = "w-full rounded border border-edge bg-canvas px-2 py-1.5 text-ink outline-none placeholder:text-placeholder focus:border-accent focus-visible:outline-none!";
@@ -92,7 +93,27 @@
   }
 </script>
 
-<Modal title="New SSH session" onClose={close} width="640px">
+{#snippet actions()}
+  <div class="dialog-actions">
+    <Button class="cancel" size="md" onclick={close} disabled={busy}>Cancel</Button>
+    <span class="flex items-center gap-2">
+      {#if picked?.openIn}
+        <Button
+          variant="secondary"
+          size="md"
+          onclick={() => {
+            const id = picked?.openIn?.id ?? "";
+            nav.closeOverlay();
+            land(id);
+          }}>Go to that session</Button
+        >
+      {/if}
+      <Button variant="primary" size="md" type="submit" form="ssh-session-form" loading={busy} disabled={busy || !picked || picked.refused}>Connect to {picked?.name ?? "host"}</Button>
+    </span>
+  </div>
+{/snippet}
+
+<Modal title="New SSH session" onClose={close} width="640px" footer={predates || ssh.hostsError || (ssh.hostsLoaded && rows.length === 0) ? undefined : actions}>
   {#if predates}
     <div class="grid justify-items-start gap-2 py-2">
       <p class="copy text-ink">This daemon predates SSH sessions. Restart it to use them.</p>
@@ -106,9 +127,9 @@
       <Button variant="secondary" size="sm" onclick={() => nav.openOverlay("settings", "", "sshhosts")}>Open SSH host settings</Button>
     </div>
   {:else}
-    <form class="grid gap-4" onsubmit={(e) => { e.preventDefault(); void connect(); }}>
+    <form id="ssh-session-form" class="grid gap-4" onsubmit={(e) => { e.preventDefault(); void connect(); }}>
       <div class="grid gap-1.5">
-        <span class="text-sm text-faint" id="ssh-host-label">Host</span>
+        <span class="text-ink" id="ssh-host-label">Host</span>
         <!-- svelte-ignore a11y_interactive_supports_focus -->
         <div class="grid gap-0.5" role="radiogroup" aria-labelledby="ssh-host-label" onkeydown={hostKey}>
           {#each rows as r (r.host.name)}
@@ -120,34 +141,36 @@
               aria-checked={host === r.host.name}
               disabled={r.refused}
               tabindex={host === r.host.name ? 0 : -1}
-              class="grid grid-cols-[14px_auto_minmax(0,1fr)_auto] items-center gap-2 rounded-md border px-2 py-1.5 text-left transition-colors disabled:cursor-not-allowed {host === r.host.name
-                ? 'border-accent bg-sel/40'
+              class="grid grid-cols-[14px_minmax(0,1fr)_auto_auto] items-center gap-2 rounded-md border px-2 py-1.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-accent transition-colors disabled:cursor-not-allowed {host === r.host.name
+                ? 'border-transparent bg-sel'
                 : 'border-transparent enabled:hover:bg-sel/40'} {r.refused ? 'opacity-60' : ''}"
               onclick={() => (host = r.host.name)}
             >
               <span class="grid h-3 w-3 place-items-center rounded-full border {host === r.host.name ? 'border-accent' : 'border-edge'}" aria-hidden="true">
                 {#if host === r.host.name}<span class="h-1.5 w-1.5 rounded-full bg-accent"></span>{/if}
               </span>
-              <SSHTierTag tier={r.host.tier} />
               <span class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-2">
                 <span class="truncate text-ink">{r.name}</span>
                 <span class="truncate font-mono text-sm text-faint">{r.who}</span>
               </span>
-              <span class="text-sm whitespace-nowrap {r.noteCls}">{r.note}</span>
+              <!-- The line under the form says it in full for the picked host. -->
+              <span class="text-sm whitespace-nowrap {r.noteCls}">{unsandboxed && host === r.host.name && !r.openIn ? "" : r.note}</span>
+              <SSHTierTag tier={r.host.tier} />
             </button>
-            {#if r.refused}<p class="ml-6 text-sm text-faint">{r.host.directRefused}</p>{/if}
+            {#if r.refused}<p class="mb-2 ml-8 text-sm text-ink-2">{r.reason}</p>{/if}
           {/each}
         </div>
       </div>
 
       <label class="grid gap-1.5">
-        <span class="text-sm text-faint">What should {agentLabel} look at?</span>
+        <span class="text-ink">What should {agentLabel} look at?</span>
         <textarea
           bind:this={briefEl}
+          data-initial-focus
           bind:value={brief}
           rows="3"
           class="{field} resize-none"
-          placeholder="API restarts every 40 minutes since this morning's deploy…"
+          placeholder="API restarts every 40 minutes since this morning’s deploy"
           disabled={busy}
           onkeydown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -161,7 +184,7 @@
 
       <div class="grid gap-3 sm:grid-cols-2">
         <label class="grid gap-1.5">
-          <span class="text-sm text-faint">Agent</span>
+          <span class="text-ink">Agent</span>
           <Select bind:value={agentKind} disabled={busy}>
             <option value="">{agentName(picked?.host.directAgent)} (host default)</option>
             <option value="claude">Claude</option>
@@ -170,32 +193,14 @@
           </Select>
         </label>
         <label class="grid gap-1.5">
-          <span class="text-sm text-faint">Name</span>
-          <input class={field} bind:value={name} maxlength="100" placeholder="optional" disabled={busy} />
+          <span class="text-ink">Name</span>
+          <input class={field} bind:value={name} maxlength="100" placeholder="Optional" disabled={busy} />
         </label>
       </div>
 
-      {#if unsandboxed}<p class="text-sm text-warn" title={SSH_UNSANDBOXED_NOTE} data-unsandboxed>{agentLabel} runs unsandboxed on this Mac.</p>{/if}
+      {#if unsandboxed}<p class="flex items-center gap-1.5 text-sm text-warn" title={SSH_UNSANDBOXED_NOTE} data-unsandboxed><Icon name="triangle-alert" size={14} /><span>{agentLabel} runs unsandboxed on this Mac.</span></p>{/if}
 
       {#if error}<p class="text-sm text-bad" role="alert">{error}</p>{/if}
-
-      <div class="dialog-actions">
-        <Button class="cancel" size="md" onclick={close} disabled={busy}>Cancel</Button>
-        <span class="flex items-center gap-2">
-          {#if picked?.openIn}
-            <Button
-              variant="secondary"
-              size="md"
-              onclick={() => {
-                const id = picked?.openIn?.id ?? "";
-                nav.closeOverlay();
-                land(id);
-              }}>Go to that session</Button
-            >
-          {/if}
-          <Button variant="primary" size="md" type="submit" loading={busy} disabled={busy || !picked || picked.refused}>Connect to {picked?.name ?? "host"}</Button>
-        </span>
-      </div>
     </form>
   {/if}
 </Modal>

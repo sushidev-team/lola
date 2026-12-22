@@ -68,8 +68,8 @@
       {#if !planComplete || planExpanded}
       {@render heading(plan.title || "Plan", steps.length ? `${done}/${steps.length}` : "")}
       {#if steps.length}
-        <div class="mb-3 h-1.5 overflow-hidden rounded-full bg-edge/60" role="progressbar" aria-label="Reported plan" aria-valuemin="0" aria-valuemax={steps.length} aria-valuenow={done}>
-          <div class="h-full rounded-full bg-accent transition-[width] duration-500" style="width:{(done / steps.length) * 100}%"></div>
+        <div class="mb-3 h-1 overflow-hidden rounded-full bg-edge/60" role="progressbar" aria-label="Reported plan" aria-valuemin="0" aria-valuemax={steps.length} aria-valuenow={done}>
+          <div class="h-full rounded-full bg-accent transition-[width] duration-200" style="width:{(done / steps.length) * 100}%"></div>
         </div>
       {/if}
       <ol class="grid gap-1.5">
@@ -91,7 +91,7 @@
     <section aria-label="Session review" data-side-review>
       <div class="flex items-center justify-between gap-2">
         <h3 class="cv-overview-heading">Review</h3>
-        <Button size="xs" variant="secondary" onclick={() => reviewWorkspace.open(sessionId)}>Open review <Icon name="arrow-up-right" size={13} /></Button>
+        <Button size="xs" variant="secondary" onclick={() => reviewWorkspace.open(sessionId)}>Open review</Button>
       </div>
       {#if diffable}
         <button type="button" class="changes-link" aria-label="View changes in Review" onclick={() => session && ssh.openChanges(session)}>
@@ -113,9 +113,9 @@
     ...(board?.blocked ? [progress] : []),
     ...(session?.tasks?.some(t => t.state === 'checking') ? [tasks] : []),
     ...(failedCheck ? [checks] : []),
-    ...(hasPR || (diff?.files && session?.agentState === 'idle') ? [review] : []),
-    ...(session?.agentState === 'working' && (plan || hasProgressReport) ? [progress] : []),
-    review, tasks, progress, checks,
+    review, checks,
+    ...(plan || hasProgressReport ? [progress] : []),
+    tasks,
   ])] as section (section)}
     {@render section()}
   {/each}
@@ -195,17 +195,21 @@
 <style>
   .changes-link {
     display: flex;
-    width: 100%;
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-    margin-top: 8px;
-    padding: 5px 0;
+    margin: 4px -6px 0;
+    width: calc(100% + 12px);
+    padding: 4px 6px;
+    border-radius: 4px;
     text-align: left;
-    color: var(--color-accent-ink);
+    color: var(--color-ink);
+    font-size: 12px;
+    line-height: 20px;
+    transition: background-color 120ms ease-out;
   }
-  .changes-link:hover > span:first-child { text-decoration: underline; }
-  .changes-link:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+  .changes-link:hover { background: color-mix(in srgb, var(--color-sel) 45%, transparent); }
+  .changes-link:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
   .changes-count { margin-left: auto; color: var(--color-faint); font-variant-numeric: tabular-nums; }
-  .pr-details { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--color-edge); }
+  .pr-details { margin-top: 12px; }
 </style>

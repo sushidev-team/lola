@@ -1,6 +1,7 @@
 // A session's turn checkpoints (SUSHI-624), shared by Changes' turn rail and its
 // diff, and by a receipt's Restore and Fork. One copy per session, so selecting a
 // row is what the diff reads, and a restore from anywhere reloads both.
+import { turnName } from "./turnname";
 import { SvelteMap } from "svelte/reactivity";
 import { DaemonService } from "@bindings/desktop";
 import type { CheckpointInfo } from "@bindings/internal/protocol";
@@ -58,8 +59,8 @@ class Checkpoints {
 
   askRestore(id: string, c: Pick<CheckpointInfo, "seq" | "label">) {
     confirm.ask({
-      title: `Restore checkpoint #${c.seq}?`,
-      body: `Files only. The conversation and git history do not move. This puts ${id}'s files back to checkpoint #${c.seq} (${c.label}).`,
+      title: `Restore ${turnName(c)}?`,
+      body: `Files only. The conversation and git history do not move. This puts ${id}'s files back to ${turnName(c)}.`,
       detail:
         "Every change since is undone in the worktree, including later commits, which stay in history and show up as uncommitted edits. The current state is saved as a new checkpoint first, so you can restore it again. Tell the agent afterwards: it still remembers the discarded changes.",
       confirmLabel: "Restore",
@@ -75,8 +76,8 @@ class Checkpoints {
   /** Asks, then forks; `onForked` gets the new session's id. */
   askFork(id: string, c: Pick<CheckpointInfo, "seq" | "label">, onForked: (sessionId: string) => void) {
     confirm.ask({
-      title: `Fork from checkpoint #${c.seq}?`,
-      body: `Start a new agent session from ${id} as it was at checkpoint #${c.seq} (${c.label}).`,
+      title: `Fork from ${turnName(c)}?`,
+      body: `Start a new agent session from ${id} as it was at ${turnName(c)}.`,
       detail:
         "The fork gets its own worktree and branch, holding the checkpoint's files, and shares this session's context folder. This session keeps running untouched.",
       confirmLabel: "Fork",

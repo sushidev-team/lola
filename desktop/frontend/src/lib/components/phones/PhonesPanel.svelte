@@ -28,13 +28,8 @@
   const summary = $derived(summarizeRelay(hub.status));
 </script>
 
-<SettingsGroup title="Pair a phone">
-  <div>
-    <Button variant="primary" size="md" onclick={() => (pairing = true)}>Pair a phone</Button>
-  </div>
-</SettingsGroup>
-
 <SettingsGroup title="Paired phones">
+  {#snippet aside()}<Button variant="secondary" onclick={() => (pairing = true)}>Pair a phone</Button>{/snippet}
   {#if phones.problem}
     <p class="text-bad">{phones.problem}</p>
   {/if}
@@ -48,13 +43,13 @@
       {/each}
     </ul>
   {:else if phones.loaded && !phones.problem}
-    <p class="text-faint">No phones paired.</p>
+    <p class="text-ink-2">No phone is paired yet. Pair one with the Lola app open on it.</p>
   {/if}
 </SettingsGroup>
 
 <SettingsGroup
   title="Away from home"
-  description="Phones off your network reach this Mac through your team hub. It needs a joined team hub; the hub only passes encrypted traffic along.">
+  description="Off your network, a phone reaches this Mac through your team hub, which only passes encrypted traffic along.">
   <label class="flex cursor-pointer items-center gap-2">
     <Checkbox bind:checked={relay} />
     <span>Reach this Mac away from home</span>

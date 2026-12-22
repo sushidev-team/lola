@@ -7,6 +7,7 @@
   // Restore and Fork sit on a selected turn, in DiffView's toolbar, and only there.
   import { checkpoints } from "$lib/checkpoints.svelte";
   import { store } from "$lib/store.svelte";
+  import { daemonDown, DAEMON_DOWN } from "$lib/daemondown";
   import { nav } from "$lib/nav.svelte";
   import { untrack } from "svelte";
   import DiffView from "../DiffView.svelte";
@@ -48,8 +49,8 @@
     {#snippet turnBar()}
       {#if current}
         <span class="min-w-0 truncate text-faint" class:sr-only={compact} data-restore-note>Files only. The conversation and git history do not move.</span>
-        <Button size="xs" disabled={!st.restorable || st.busy} title={st.restorable ? "Put the worktree's files back to this turn. Undoable." : "The agent is mid-turn. Wait for it to finish before restoring."} onclick={() => checkpoints.askRestore(sessionId, current)}>Restore…</Button>
-        <Button size="xs" disabled={st.busy} title="Start a new agent session from this turn, on its own branch" onclick={() => checkpoints.askFork(sessionId, current, (id) => { nav.closeOverlay(); nav.openSession(id); })}>Fork…</Button>
+        <Button size="xs" disabled={daemonDown() || !st.restorable || st.busy} title={daemonDown() ? DAEMON_DOWN : st.restorable ? "Put the worktree's files back to this turn. Undoable." : "The agent is mid-turn. Wait for it to finish before restoring."} onclick={() => checkpoints.askRestore(sessionId, current)}>Restore…</Button>
+        <Button size="xs" disabled={daemonDown() || st.busy} title={daemonDown() ? DAEMON_DOWN : "Start a new agent session from this turn, on its own branch"} onclick={() => checkpoints.askFork(sessionId, current, (id) => { nav.closeOverlay(); nav.openSession(id); })}>Fork…</Button>
       {/if}
     {/snippet}
   </DiffView>

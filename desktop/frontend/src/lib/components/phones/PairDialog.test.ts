@@ -82,7 +82,7 @@ describe("PairDialog", () => {
     await phones.refresh();
     script(confirming({ replaces: "old" }));
     await open();
-    await waitFor(() => expect(screen.getByText("Replaces Old Pixel")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Replaces Old Pixel.")).toBeInTheDocument());
     expect(screen.getByText("New device")).toBeInTheDocument();
   });
 

@@ -4,11 +4,15 @@
   import Icon from "$lib/components/Icon.svelte";
   import type { IconName } from "$lib/icons";
   import { store } from "$lib/store.svelte";
+  import { nav } from "$lib/nav.svelte";
+  import { confirm } from "$lib/confirm.svelte";
+  import { measureToast, type ToastAnchor } from "$lib/toastanchor";
+  import { tick } from "svelte";
   import { overlapsNativePreview, trackPreviewOverlay, updateOverlayGeometry } from "$lib/previewoverlays";
 
   // The transient action result ("Killed eng-123", "Config reloaded", an error).
   // It used to live in the footer, where a message appearing and vanishing made
-  // a permanent row twitch and pushed the hint text around. As a corner toast it
+  // a permanent row twitch and pushed the hint text around. As a toast it
   // costs no layout at all.
   //
   // No timer here: store.setFlash clears itself (4s, 8s for an error), hovering
@@ -16,6 +20,21 @@
   //
   // z-45 sits above the z-40 modal backdrop — an action fired from inside a
   // guarded config form still reports — but below SessionMenu's z-50 popup.
+
+  let anchor = $state<ToastAnchor | null>(null);
+  async function place() {
+    // What changed the view may still be rendering in this same flush.
+    await tick();
+    if (!store.flash) return;
+    anchor = measureToast(document, nav.view === "cockpit");
+    await tick();
+    updateOverlayGeometry();
+  }
+  $effect(() => {
+    if (!store.flash) return;
+    void [nav.view, nav.overlay, nav.focusedTerm, nav.sidebarOpen, confirm.request];
+    void place();
+  });
 
   const ICON: Record<"good" | "warn" | "bad", IconName> = {
     good: "circle-check",
@@ -26,11 +45,6 @@
     good: "text-good",
     warn: "text-warn",
     bad: "text-bad",
-  } as const;
-  const ACCENT = {
-    good: "bg-good",
-    warn: "bg-warn",
-    bad: "bg-bad",
   } as const;
 
   // No motion for reduced-motion users, and none where the Web Animations API
@@ -50,7 +64,7 @@
       duration: reduced || overlapsNativePreview(node) ? 0 : 220,
       easing: cubicOut,
       css: (t: number, u: number) =>
-        `opacity:${t}; transform: translateY(${u * 14}px) scale(${0.96 + 0.04 * t});`,
+        `opacity:${t}; transform: translateY(${u * -10}px) scale(${0.97 + 0.03 * t});`,
     };
   }
   function leave(node: Element) {
@@ -58,17 +72,22 @@
       duration: reduced || overlapsNativePreview(node) ? 0 : 160,
       easing: cubicIn,
       css: (t: number, u: number) =>
-        `opacity:${t}; transform: translateY(${u * 8}px) scale(${0.98 + 0.02 * t});`,
+        `opacity:${t}; transform: translateY(${u * -6}px) scale(${0.98 + 0.02 * t});`,
     };
   }
 </script>
+
+<svelte:window onresize={() => void place()} />
 
 <!-- The live region is ALWAYS in the DOM and only its contents change. A
      role="status" created together with its text is commonly missed by screen
      readers — the region has to exist before the announcement is written into
      it. The wrapper is inert and invisible when there is no flash. -->
 <div
-  class="pointer-events-none fixed right-4 bottom-4 z-[45] w-[min(24rem,calc(100vw-2rem))] empty:hidden"
+  class="pointer-events-none no-drag fixed top-3 left-1/2 z-[45] w-[min(24rem,calc(100vw-2rem))] -translate-x-1/2 empty:hidden"
+  style:left={anchor ? `${anchor.left}px` : undefined}
+  style:top={anchor ? `${anchor.top}px` : undefined}
+  style:width={anchor ? `${anchor.width}px` : undefined}
   role="status"
   aria-live="polite"
 >
@@ -78,7 +97,7 @@
       <div
         use:trackPreviewOverlay
         onintroend={updateOverlayGeometry}
-        class="toast pointer-events-auto relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2.5 overflow-hidden rounded-lg border border-edge bg-panel py-2.5 pr-2 pl-4 text-sm text-ink"
+        class="toast pointer-events-auto relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2.5 overflow-hidden rounded-lg border border-edge bg-panel py-2.5 pr-2 pl-3 text-sm text-ink"
         role="presentation"
         onmouseenter={() => store.holdFlash(true)}
         onmouseleave={() => store.holdFlash(false)}
@@ -87,7 +106,6 @@
         in:enter|global
         out:leave|global
       >
-        <span class="absolute inset-y-0 left-0 w-1 {ACCENT[flash.kind]}" aria-hidden="true"></span>
         <span class="mt-px {TONE[flash.kind]}"><Icon name={ICON[flash.kind]} size={16} /></span>
         <div class="selectable min-w-0 py-px break-words">
           <span class:font-medium={!!flash.description}>{flash.text}</span>

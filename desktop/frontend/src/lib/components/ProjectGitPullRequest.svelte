@@ -5,6 +5,7 @@
   import type { GitRef } from '$lib/projectgit';
   import { pullRequestWebURL, type PROptions, type PRPreview, type PRSelection } from '$lib/gitpullrequest';
   import { store } from '$lib/store.svelte';
+  import { daemonDown, DAEMON_DOWN } from '$lib/daemondown';
   import Modal from './Modal.svelte';
   import Button from './Button.svelte';
   import Select from './Select.svelte';
@@ -107,7 +108,7 @@
    {#if git.prLoading}<Skeleton height="16px" width="65%"/>{/if}
    {#if preview?.needsPush}<label class="pr-push"><Checkbox bind:checked={push} disabled={busy}/><span>Push <strong>{preview.head}</strong> to {preview.sourceRepo} before creating</span></label>{/if}
    {#if preview&&preview.commits===0}<p class="pr-warning">No commits to propose. Choose a different source or base branch.</p>{/if}
-   <div class="pr-title-heading"><label for={`${uid}-title`}>Title</label><Button size="xs" variant="accent" loading={git.prDrafting} disabled={busy||!preview||git.prPreviewLoading||!preview.commits} onclick={()=>void generate()} title="Draft a title and description using Claude Haiku"><Icon name="sparkles" size={13}/>AI draft</Button></div>
+   <div class="pr-title-heading"><label for={`${uid}-title`}>Title</label><Button size="xs" loading={git.prDrafting} disabled={busy||!preview||git.prPreviewLoading||!preview.commits} onclick={()=>void generate()} title="Draft a title and description using Claude Haiku"><Icon name="sparkles" size={13}/>AI draft</Button></div>
    <input id={`${uid}-title`} bind:value={title} disabled={busy} maxlength="256" required placeholder="What does this change?"/>
    <label for={`${uid}-body`}>Description</label><textarea id={`${uid}-body`} bind:value={body} disabled={busy} maxlength="65000" rows="6" placeholder="Describe the change, its purpose, and how to verify it…"></textarea>
    {#if draftError}<p class="pr-error" role="alert">{draftError}</p>{/if}
@@ -115,14 +116,14 @@
    <label class="pr-draft"><Checkbox bind:checked={draft} disabled={busy}/><span>Create as draft</span>{#if draft}<small>Request reviewers when ready.</small>{/if}</label>
    {#if options?.notices.length}<details class="pr-notices"><summary><Icon name="chevron-right" size={12}/>Some metadata is unavailable</summary>{#each options.notices as notice}<p>{notice}</p>{/each}</details>{/if}
    {#if error}<div class="pr-error" role="alert"><span>{error}</span>{#if !busy}<Button size="xs" onclick={()=>void loadOptions()}>Retry</Button>{/if}</div>{/if}
-   <div class="dialog-actions"><Button class="cancel" disabled={busy} onclick={close}>Cancel</Button><Button variant="secondary" disabled={!canContinue} onclick={continueOnWeb} title={preview?.needsPush?'Push the branch first: GitHub can only open a pull request form for a branch it has.':'Open GitHub\'s pull request form with this title, description, assignees and labels. Reviewers and draft are chosen there.'}><Icon name="external-link" size={15}/>Continue on GitHub</Button><Button type="submit" variant="primary" loading={git.busy==='create-pr'} disabled={!ready}><Icon name="git-pull-request" size={15}/>{preview?.needsPush?'Push & create PR':draft?'Create draft PR':'Create PR'}</Button></div>
+   <div class="dialog-actions"><Button class="cancel" disabled={busy} onclick={close}>Cancel</Button><Button variant="secondary" disabled={!canContinue||daemonDown()} onclick={continueOnWeb} title={daemonDown()?DAEMON_DOWN:preview?.needsPush?'Push the branch first: GitHub can only open a pull request form for a branch it has.':'Open GitHub\'s pull request form with this title, description, assignees and labels. Reviewers and draft are chosen there.'}><Icon name="external-link" size={15}/>Continue on GitHub</Button><Button type="submit" variant="primary" loading={git.busy==='create-pr'} disabled={!ready}><Icon name="git-pull-request" size={15}/>{preview?.needsPush?'Push & create PR':draft?'Create draft PR':'Create PR'}</Button></div>
   </form>
 </Modal>
 
 <style>
  .pr-form { display:grid; gap:8px; min-width:0; }
  .pr-provider { display:flex; align-items:center; gap:7px; color:var(--color-ink-2); font-size:13px; margin-bottom:3px; }
- .pr-summary { margin-left:auto; color:var(--color-faint); font-size:12px; }
+ .pr-summary { margin-left:auto; color:var(--color-ink-2); font-size:12px; }
  .pr-directions { display:grid; grid-template-columns:minmax(0,1fr) 17px minmax(0,1fr); gap:10px; align-items:center; margin-bottom:8px; }
  .pr-side { display:grid; gap:7px; min-width:0; }
  .pr-directions :global(.pr-direction) { color:var(--color-faint); margin-top:20px; }
@@ -135,8 +136,8 @@
  .pr-draft,.pr-push { display:flex; align-items:center; gap:8px; cursor:pointer; }
  .pr-draft { margin-top:5px; }
  .pr-draft small { margin-left:auto; color:var(--color-faint); font-size:12px; }
- .pr-push { padding:8px 10px; border-radius:6px; background:var(--color-accent-fill); color:var(--color-accent-ink); overflow-wrap:anywhere; }
- .pr-push strong { font-weight:500; }
+ .pr-push { overflow-wrap:anywhere; }
+ .pr-push strong { font-weight:500; color:var(--color-ink); }
  .pr-error { display:flex; gap:8px; align-items:flex-start; color:var(--color-bad); font-size:13px; overflow-wrap:anywhere; }
  .pr-error span { flex:1; }
  .pr-warning { color:var(--color-warn); font-size:13px; margin-block:8px; overflow-wrap:anywhere; }

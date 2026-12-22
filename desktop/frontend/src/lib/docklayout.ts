@@ -52,7 +52,8 @@ export const MIN_GROUP: Size = { w: 180, h: 140 };
 /** Panels fill their split edge to edge; only the tab strip takes space from the content. */
 export const PANEL_PAD = 0;
 export const PANEL_BORDER = 0;
-export const TAB_STRIP_H = 32;
+/** Shared with the session's own tab strip, so two strips side by side draw one line. */
+export const TAB_STRIP_H = 36;
 /** Levels of nested split. A tree deeper than this is a layout nobody can read. */
 export const MAX_DEPTH = 4;
 /** How much of a leaf, from each side, counts as that side when dropping. */

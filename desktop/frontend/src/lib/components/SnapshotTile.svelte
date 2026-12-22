@@ -93,6 +93,6 @@
         style="font-family:var(--font-term);font-size:{fontPx}px">{@html html}</pre>
     </div>
   {:else}
-    <div class="flex h-full items-center justify-center text-sm text-faint">no pane output</div>
+    <div class="flex h-full items-center justify-center text-sm text-faint">No output yet</div>
   {/if}
 </div>

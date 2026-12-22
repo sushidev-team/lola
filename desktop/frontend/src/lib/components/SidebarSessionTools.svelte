@@ -14,7 +14,9 @@
   import Button from './Button.svelte';
   import SidebarStartMenu from './SidebarStartMenu.svelte';
   import MenuItem from './MenuItem.svelte';
-  let { contextTarget }: { contextTarget?: HTMLElement } = $props();
+  import SidebarWaiting from './SidebarWaiting.svelte';
+  // `titled` is false under the Sessions tab, which already names this list.
+  let { contextTarget, titled = true }: { contextTarget?: HTMLElement; titled?: boolean } = $props();
   const scope = $derived(makeScope(nav.scopeNames, store.projects) ?? (() => true));
   const rows = $derived(store.rosterSessions.filter(s => scope(s)));
   const needs = $derived(waitingQueue(rows).length);
@@ -100,15 +102,15 @@
 <svelte:window onpointerdown={e => { if (createOpen && !createRoot?.contains(e.target as Node)) closeCreate(); }} />
 
 <div class="sidebar-session-tools">
-  <!-- The header carries nothing but the title; the filter and the + appear on hover (or focus),
-       and the filter stays lit while it is doing something. -->
-  <div class="flex h-6 min-w-0 items-center px-1">
+  <!-- The title, who waits on you, and the two controls, always in sight: + is how a session begins. -->
+  <div class="flex h-6 min-w-0 items-center gap-1">
     {#if nav.recents}
       <Button icon size="xs" aria-label="Show all sessions" title="Show all sessions" onclick={() => nav.scopeTo("")}><Icon name="chevron-left" size={14} /></Button>
     {/if}
-    <h2 class="label text-[11px]! text-faint">{nav.recents ? "Recent sessions" : "Sessions"}</h2>
-    {#if filtering}<button type="button" class="ml-2 inline-flex h-5 items-center gap-1 rounded-full bg-accent-fill px-2 text-xs text-accent-ink hover:brightness-110" onclick={clearFilters} aria-label="Clear session filters" title="Clear filters">Filtered<Icon name="x" size={11} /></button>{/if}
-    <div class="relative ml-auto flex shrink-0 items-center transition-opacity {filtering || filterAt || createOpen ? '' : 'opacity-0 group-hover/side:opacity-100 focus-within:opacity-100'}" bind:this={createRoot}>
+    <h2 class="label min-w-0 truncate text-faint {titled || nav.recents ? '' : 'sr-only'}">{nav.recents ? "Recent sessions" : "Sessions"}</h2>
+    {#if filtering}<button type="button" class="ml-1 inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-accent-fill px-2 text-sm text-accent-ink hover:brightness-110" onclick={clearFilters} aria-label="Clear session filters" title="Clear filters">Filtered<Icon name="x" size={11} /></button>{/if}
+    <span class="flex shrink-0 {titled ? 'ml-auto' : 'mr-auto -ml-1.5'}"><SidebarWaiting /></span>
+    <div class="relative flex shrink-0 items-center" bind:this={createRoot}>
       <Button icon size="xs" aria-label="Filter sessions" title="Filter sessions" aria-haspopup="dialog" aria-expanded={filterAt !== null} aria-pressed={filtering} onclick={toggleFilter}><Icon name="list-filter" size={14} /></Button>
       <Button icon size="xs" aria-label="New session" title="New session" aria-haspopup="menu" aria-expanded={createOpen} onclick={toggleCreate}><Icon name="plus" size={14} /></Button>
       {#if createOpen}
@@ -123,8 +125,8 @@
     <!-- Any of these projects: a session counts when it is part of at least one. -->
     <div class="mt-1.5 flex min-w-0 flex-wrap gap-1" role="group" aria-label="Project filter">
       {#each nav.scopeNames as name (name)}
-        <button type="button" class="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-full bg-accent-fill py-0 pr-1.5 pl-2 text-sm text-accent-ink hover:brightness-110" onclick={() => nav.toggleScope(name)} aria-label="Remove {store.displayNameFor(name)} from the filter" title="Remove from the filter">
-          <Icon name="folder" size={12} /><span class="min-w-0 truncate">{store.displayNameFor(name)}</span><span class="shrink-0 opacity-70" aria-hidden="true"><Icon name="x" size={12} /></span>
+        <button type="button" class="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 cursor-pointer rounded-full bg-accent-fill py-0 pr-1.5 pl-2 text-sm text-accent-ink hover:brightness-110" onclick={() => nav.toggleScope(name)} aria-label="Remove {store.displayNameFor(name)} from the filter" title="Remove from the filter">
+          <Icon name={store.projectByName(name)?.kind === "stack" ? "layers" : "circle"} size={12} /><span class="min-w-0 truncate">{store.displayNameFor(name)}</span><span class="shrink-0 opacity-70" aria-hidden="true"><Icon name="x" size={12} /></span>
         </button>
       {/each}
       {#if nav.scopeNames.length > 1}
@@ -151,7 +153,7 @@
         <button type="button" role="radio" aria-checked={nav.triage === o.id} class="flex min-h-8 w-full items-center gap-2.5 rounded-md px-2 py-1 text-left hover:bg-sel/60 {nav.triage === o.id ? 'bg-sel' : ''} {n === 0 && o.id !== '' && nav.triage !== o.id ? 'opacity-55' : ''}" onclick={() => nav.setTriage(o.id)} title={o.hint}>
           <span class="flex size-3.5 shrink-0 items-center justify-center {o.key ? kanbanDotText(o.key) : 'text-faint'}" aria-hidden="true">{#if o.id === ''}<Icon name="list" size={13} />{:else}<Icon name="circle" size={9} />{/if}</span>
           <span class="min-w-0 flex-1"><span class="block truncate text-sm {nav.triage === o.id ? 'font-medium text-ink' : 'text-ink'}">{o.label}</span>{#if o.hint}<span class="block truncate text-xs text-faint">{o.hint}</span>{/if}</span>
-          <span class="num shrink-0 rounded-full px-1.5 text-xs {o.key === 'needs' && n > 0 ? 'bg-orange/20 font-medium text-orange' : 'text-faint'}">{n}</span>
+          <span class="num shrink-0 rounded-full px-1.5 text-xs {o.key === 'needs' && n > 0 ? 'font-medium text-orange' : 'text-faint'}">{n}</span>
         </button>
       {/each}
     </div>

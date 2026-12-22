@@ -41,6 +41,17 @@ export function waitingQueue(sessions: SessionInfo[]): WaitItem[] {
     .sort((a, b) => rank(a.kind) - rank(b.kind) || a.since - b.since || a.id.localeCompare(b.id));
 }
 
+/** The same queue counted per project, so every count on screen adds up to it. */
+export function waitingByProject(sessions: SessionInfo[]): Map<string, number> {
+  const project = new Map(sessions.map((s) => [s.id, s.project ?? ""]));
+  const by = new Map<string, number>();
+  for (const item of waitingQueue(sessions)) {
+    const name = project.get(item.id) ?? "";
+    by.set(name, (by.get(name) ?? 0) + 1);
+  }
+  return by;
+}
+
 /** The item after the current one, wrapping. From a session not in the queue, the first. */
 export function nextWaiting(sessions: SessionInfo[], current: string, dir: 1 | -1 = 1): WaitItem | undefined {
   const q = waitingQueue(sessions);

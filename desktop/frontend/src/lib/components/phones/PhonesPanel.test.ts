@@ -64,7 +64,7 @@ describe("PhonesPanel", () => {
   it("says so when no phone is paired", async () => {
     Devices.mockResolvedValue({ devices: [] });
     render(PhonesPanel);
-    expect(await screen.findByText("No phones paired.")).toBeInTheDocument();
+    expect(await screen.findByText(/No phone is paired yet/)).toBeInTheDocument();
   });
 
   it("shows a broken registry", async () => {
@@ -91,7 +91,7 @@ describe("PhonesPanel", () => {
     const row = await screen.findByRole("listitem", { name: "Martin's iPhone" });
     await fireEvent.click(within(row).getByRole("button", { name: "Revoke" }));
     expect(Revoke).not.toHaveBeenCalled();
-    expect(confirm.request).toMatchObject({ title: "Revoke phone?", body: "It loses access now.", confirmLabel: "Revoke" });
+    expect(confirm.request).toMatchObject({ title: "Revoke phone?", body: "It loses access now. Pair it again to bring it back.", confirmLabel: "Revoke" });
     confirm.accept();
     await waitFor(() => expect(Revoke).toHaveBeenCalledWith("dev1"));
   });

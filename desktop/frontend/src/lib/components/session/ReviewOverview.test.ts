@@ -15,7 +15,8 @@ it('shows an evidence score, compact rows, and actionable screenshot previews',a
   expect(screen.getByRole('heading',{name:'Verify email'})).toBeInTheDocument();
   expect(screen.getByText('Confirm your email before entering.')).toBeInTheDocument();
   expect(screen.getByText('94',{exact:false,selector:'.score'})).toBeInTheDocument();
-  expect(screen.getByText('Add email verification step',{selector:'summary span'}).closest('details')).not.toHaveAttribute('open');
+  // Nothing to unfold, so no disclosure that opens onto an empty row.
+  expect(screen.getByText('Add email verification step').closest('details')).toBeNull();
   await fireEvent.click(screen.getByRole('button',{name:'Review screenshot: Phone'}));
   expect(onScreen).toHaveBeenCalledWith(1);
   expect(screen.queryByRole('heading',{name:'Verification'})).toBeNull();
@@ -51,6 +52,12 @@ it('expands sub-features and risk descriptions without showing raw implementatio
   await fireEvent.click(screen.getByText('New users cannot finish registration',{selector:'.risk-title'}).closest('summary')!);
   expect(screen.getByRole('heading',{name:'Next step'})).toBeInTheDocument();
   expect(screen.getByText('Check production email delivery.',{selector:'.risk-detail p'})).toBeInTheDocument();
+});
+
+it('unfolds a change that has supporting parts, closed at first',()=>{
+  const body='## Changes\n- **Update reminders**\n  New: Customers see the due date.\n  Includes:\n  - Dark mode';
+  render(ReviewOverview,{pkg:{...pkg as object,body} as never,facts,sessionId:'s',freshness:'current',onScreen:()=>{}});
+  expect(screen.getByText('Update reminders').closest('details')).not.toHaveAttribute('open');
 });
 
 it('keeps the breakdown behind the info button and supports keyboard and outside dismissal',async()=>{

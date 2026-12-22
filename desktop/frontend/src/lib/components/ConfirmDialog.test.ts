@@ -18,4 +18,12 @@ describe('ConfirmDialog detail', () => {
     render(ConfirmDialog);
     expect(screen.getAllByText('Same.')).toHaveLength(2);
   });
+
+  it('pairs what is lost and what is kept with their labels', () => {
+    confirm.ask({ title: 'Kill session?', subject: 'NOR-402 · Extract', body: '', lost: 'The worktree.', kept: 'Remote branches.', confirmLabel: 'Kill session', onConfirm: () => {} });
+    render(ConfirmDialog);
+    expect(screen.getByText('Lost').nextElementSibling).toHaveTextContent('The worktree.');
+    expect(screen.getByText('Kept').nextElementSibling).toHaveTextContent('Remote branches.');
+    expect(screen.getByText('NOR-402 · Extract')).not.toHaveClass('code');
+  });
 });

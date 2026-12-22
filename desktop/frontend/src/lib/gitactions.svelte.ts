@@ -2,6 +2,7 @@ import { tick } from 'svelte';
 import { ProjectGitService } from '@bindings/desktop';
 import { confirm } from './confirm.svelte';
 import { store } from './store.svelte';
+import { daemonDown, DAEMON_DOWN } from './daemondown';
 import { gitErrorInfo } from './giterror';
 import { projectGitState, type ProjectGitState } from './projectgit.svelte';
 import type { GitBranchAction, GitCommit, GitRef, GitRemote, GitStash, GitWorktree, GitFile } from './projectgit';
@@ -323,7 +324,7 @@ export class GitActions {
     const mergeOff = target.remote || this.mutationBlocked(target), rebaseOff = source.remote || this.mutationBlocked(source);
     this.menu(`${source.name} → ${target.name}`, [
       agent
-        ? { label: `Ask agent to merge ${source.name} into ${target.name}`, icon: 'git-merge', run: () => { if (this.agentFor(target)?.id === agent.id) void store.askMerge(agent.id, source.name); } }
+        ? { label: `Ask agent to merge ${source.name} into ${target.name}`, icon: 'git-merge', disabled: daemonDown(), hint: daemonDown() ? DAEMON_DOWN : '', run: () => { if (this.agentFor(target)?.id === agent.id) void store.askMerge(agent.id, source.name); } }
         : { label: `Merge ${source.name} into ${target.name}`, icon: 'git-merge', disabled: mergeOff, hint: mergeOff ? this.blockReason(target) : '', run: () => this.integrateBranch('merge', source, target) },
       { label: `Rebase ${source.name} onto ${target.name}`, icon: 'git-branch', disabled: rebaseOff, hint: rebaseOff ? this.blockReason(source) : '', run: () => this.integrateBranch('rebase', source, target) },
       ...(this.callbacks.createPullRequest ? [{label:'Create PR…',icon:'git-pull-request' as const,disabled:!this.canCreatePR(source),run:()=>this.callbacks.createPullRequest?.(source,target)}] : []),
@@ -409,7 +410,7 @@ export class GitActions {
     items.push(...this.sessionItems(tree));
     const start = this.callbacks.startSessionHere;
     if (start && store.canStartInWorktree(tree)) {
-      items.push({ label: 'Start session here…', icon: 'terminal', run: () => start(tree.path) });
+      items.push({ label: 'Start session here…', icon: 'terminal', disabled: daemonDown(), hint: daemonDown() ? DAEMON_DOWN : '', run: () => start(tree.path) });
     }
     if(branch&&this.callbacks.createPullRequest)items.push({label:'Create PR…',icon:'git-pull-request',disabled:disabled||!this.canCreatePR(branch),run:()=>this.callbacks.createPullRequest?.(branch)});
     if (branch) items.push(
@@ -481,13 +482,13 @@ export class GitActions {
   }
   stash() {
     this.close(); const context = this.context(), head = context.git.snapshot?.head ?? '';
-    confirm.ask({ title: 'Stash working changes?', subject: context.git.snapshot?.branch || 'this checkout', body: '', detail: 'Ignored files stay in place. Stashed files are removed from the working copy until you apply or pop the stash.', confirmLabel: 'Stash changes', onConfirm: () => { if (context.git === this.context().git) void context.git.stashAction('stash', '', head, context.ref, context.limit); } });
+    confirm.ask({ title: 'Stash working changes?', subject: context.git.snapshot?.branch || 'this checkout', body: '', detail: 'Ignored files stay in place. Stashed files are removed from the working copy until you apply or pop the stash.', confirmLabel: 'Stash changes', confirmVariant: 'primary', onConfirm: () => { if (context.git === this.context().git) void context.git.stashAction('stash', '', head, context.ref, context.limit); } });
   }
   pop() { const stash = this.context().git.stashes[0]; if (stash) this.confirmStash('pop', stash); }
   private confirmStash(action: 'apply' | 'pop' | 'drop', stash: GitStash) {
     this.close(); const context = this.context(), head = context.git.snapshot?.head ?? '';
     const label = { apply: 'Apply stash', pop: 'Pop stash', drop: 'Drop stash' }[action];
-    confirm.ask({ title: `${label}?`, subject: `${stash.selector} (${stash.sha.slice(0, 8)}): ${stash.subject}`, body: '', detail: action === 'drop' ? 'This removes the saved stash. It does not change files in your checkout.' : action === 'pop' ? 'Apply to this clean checkout, then remove the saved stash only if applying succeeds. Conflicts keep the stash.' : 'Apply to this clean checkout and keep the saved stash.', confirmLabel: label, onConfirm: () => { if (context.git === this.context().git) void context.git.stashAction(action, stash.sha, head, context.ref, context.limit); } });
+    confirm.ask({ title: `${label}?`, subject: `${stash.selector} (${stash.sha.slice(0, 8)}): ${stash.subject}`, body: '', detail: action === 'drop' ? 'This removes the saved stash. It does not change files in your checkout.' : action === 'pop' ? 'Apply to this clean checkout, then remove the saved stash only if applying succeeds. Conflicts keep the stash.' : 'Apply to this clean checkout and keep the saved stash.', confirmLabel: label, confirmVariant: action === 'drop' ? 'danger-solid' : 'primary', onConfirm: () => { if (context.git === this.context().git) void context.git.stashAction(action, stash.sha, head, context.ref, context.limit); } });
   }
   openStash(stash: GitStash, event: MouseEvent) {
     this.menu(stash.subject, [

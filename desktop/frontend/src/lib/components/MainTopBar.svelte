@@ -7,8 +7,9 @@
   import { nav } from "$lib/nav.svelte";
   import { triaged } from "$lib/filters";
   import Button from "./Button.svelte";
-  import { budgetLabel, headerLabel, headerLevel } from "$lib/usage";
-  import QuotaBars from "./QuotaBars.svelte";
+  import { budgetPercent, headerLabel, headerLevel } from "$lib/usage";
+  import QuotaBars, { BUDGET_WARN, pressing } from "./QuotaBars.svelte";
+  import { widthOf } from "./session/measure";
   import HoverCard from "./HoverCard.svelte";
   import SpendCard from "./SpendCard.svelte";
   import SessionBar from "./session/SessionBar.svelte";
@@ -29,9 +30,10 @@
 
   // A session fills <main>, and this bar becomes its bar.
   const inSession = $derived(!!nav.focusedTerm && nav.view === "cockpit");
-  // The sidebar carries the Waiting line. Hidden, it needs a way to say the same thing, or a
-  // session waiting on you is invisible from inside another one.
-  const waiting = $derived(nav.sidebarOpen ? 0 : waitingQueue(store.rosterSessions).length);
+  // The roster's header counts who waits on you. Where the roster is not on show (sidebar hidden,
+  // Git, or the Projects tab of a narrow sidebar) this bar says it instead.
+  const rosterShown = $derived(nav.sidebarOpen && !nav.gitMode && (nav.sidebarSplit || nav.sidebarTab === "sessions"));
+  const waiting = $derived(rosterShown ? 0 : waitingQueue(store.rosterSessions).length);
 
   const crumbs = $derived.by<Crumb[]>(() => {
     switch (nav.view) {
@@ -42,7 +44,7 @@
       case "detail":
         return [{ text: "Projects", onclick: () => nav.goHome() }, { text: projectName }];
       case "prpicker":
-        return [{ text: projectName, onclick: () => openProject(nav.project) }, { text: "Open a PR" }];
+        return [{ text: projectName, onclick: () => openProject(nav.project) }, { text: "Pull requests" }];
       case "ticketpicker":
         return [
           { text: projectName, onclick: () => openProject(nav.project) },
@@ -71,8 +73,8 @@
   );
   const daemonHealth = $derived(
     store.status
-      ? `runtime ${store.status.runtimeOk ? "✓" : "✗"} · linear ${store.status.linearOk ? "✓" : "✗"}`
-      : "daemon health unknown",
+      ? `Runtime ${store.status.runtimeOk ? "works" : "fails"}, Linear ${store.status.linearOk ? "connected" : "unreachable"}`
+      : "Health unknown",
   );
 
   // The agents' SUBSCRIPTION limits (Claude 5h/7d, Codex 7d) when any agent has
@@ -88,33 +90,44 @@
     return level === "near" ? "text-warn" : "text-faint";
   });
 
+  // An open session's title comes first: below this width only the limits that press stay beside it.
+  let width = $state(0);
+  const compact = $derived(inSession && width > 0 && width < 1100);
+  const quotas = $derived(compact ? pressing(spend?.quotas ?? []) : (spend?.quotas ?? []));
+  const budget = $derived.by(() => {
+    const pct = spend ? budgetPercent(spend.weighted, spend.budgetTokens) : -1;
+    return compact && pct < BUDGET_WARN ? -1 : pct;
+  });
+  const limitsShown = $derived(!!spend && (!compact || quotas.length > 0 || budget >= 0 || !!spend.load?.busy));
+
 </script>
 
 <header
+  {@attach widthOf((w) => (width = w))}
   class="drag flex h-11 min-w-0 items-center gap-2 bg-canvas pr-3 {inSession ? '' : 'border-b border-edge'} {nav.sidebarOpen
     ? 'pl-3'
     : 'pl-[82px]'}"
 >
   {#if !nav.sidebarOpen}
     <!-- Placed AFTER the traffic-light padding, never inside it. -->
-    <Button icon title="show sidebar (⌘B)" aria-label="Show sidebar" onclick={() => nav.toggleSidebar()}><Icon name="chevrons-right" size={14} /></Button>
+    <Button icon title="Show sidebar (⌘B)" aria-label="Show sidebar" onclick={() => nav.toggleSidebar()}><Icon name="chevrons-right" size={14} /></Button>
   {/if}
 
   {#if waiting > 0}
-    <Button size="xs" class="num shrink-0 text-orange!" title="{waiting} waiting on you (⌘J)" aria-label="{waiting} waiting on you" onclick={() => ssh.nextWaiting()} data-waiting-badge>
-      <span aria-hidden="true"><Icon name="circle-alert" size={14} /></span>{waiting}
+    <Button size="xs" class="shrink-0 text-orange!" title="Open the next session waiting on you (⌘J)" aria-label="{waiting} waiting on you" onclick={() => ssh.nextWaiting()} data-waiting-badge>
+      {waiting} waiting
     </Button>
   {/if}
 
   {#if inSession}
-    <SessionBar sessionId={nav.focusedTerm} />
+    <SessionBar sessionId={nav.focusedTerm} {compact} />
   {/if}
 
   {#if nav.view !== "cockpit"}
     <Button
       icon
       size="xs"
-      title="back to sessions (Esc)"
+      title="Back to sessions (Esc)"
       aria-label="Back to sessions"
       onclick={() => nav.goCockpit(nav.scoped ? nav.project : "")}
     >
@@ -134,34 +147,33 @@
         <span class="min-w-0 truncate" class:text-faint={i < crumbs.length - 1} aria-current={i === crumbs.length - 1 ? "page" : undefined}>{c.text}</span>
       {/if}
     {/each}
-    {#if nav.view === "cockpit"}
+    {#if nav.view === "cockpit" && count > 0}
       <span class="num shrink-0 text-sm text-faint">{count}</span>
     {/if}
   </nav>
   {/if}
 
-  <span class="ml-auto flex shrink-0 items-center gap-2">
-    {#if !inSession}
-    <Button size="xs" onclick={() => nav.openOverlay("commands")} title="Search projects, sessions, and actions (⌘K)">Search <span class="text-faint">⌘K</span></Button>
+  <span class="ml-auto flex shrink-0 items-center gap-3">
+    <!-- The sidebar has its own search field. -->
+    {#if !inSession && !nav.sidebarOpen}
+      <Button size="xs" onclick={() => nav.openOverlay("commands")} title="Search projects, sessions and actions (⌘K)"><Icon name="search" size={13} />Search <span aria-hidden="true">⌘K</span></Button>
     {/if}
-    {#if spend}
-      <HoverCard class="num inline-flex items-center text-sm whitespace-nowrap outline-none {spendCls}">
+    {#if spend && limitsShown}
+      <HoverCard class="num inline-flex items-center text-sm whitespace-nowrap rounded outline-none focus-visible:outline-2 focus-visible:outline-accent {spend.quotas?.length ? 'text-faint' : spendCls}">
         {#snippet card()}<SpendCard usage={spend} />{/snippet}
         {#if spend.quotas?.length}
-          <!-- Limits as bars; each bar carries its own tone, so the wrapper's
-               colour only reaches the budget and load text beside them. -->
-          <QuotaBars quotas={spend.quotas} />{#if budgetLabel(spend)}<span class="ml-2">· {budgetLabel(spend)}</span>{/if}
-        {:else}
+          <!-- Each number carries its own tone, so the wrapper stays grey. -->
+          <QuotaBars {quotas} {budget} />
+        {:else if !compact || budget >= 0}
           {headerLabel(spend)}
-        {/if}{#if spend.load?.busy}<span class="ml-1.5">· load busy</span>{/if}
+        {/if}{#if spend.load?.busy}<span class="ml-3 text-bad">On hold</span>{/if}
       </HoverCard>
     {/if}
     <!-- Daemon alarm, ONLY while the sidebar is collapsed. <SidebarStatus> is the
          permanent home for liveness, but it lives inside the collapsible <aside>,
          and `sidebarOpen` persists to localStorage — so with the sidebar hidden a
          dead daemon had no indicator anywhere: the store keeps serving its last
-         snapshot, and SessionsEmpty's "daemon isn't running" hero only renders
-         when the list is empty. Silent while everything is fine, so the bar stays
+         snapshot, and SessionsEmpty only shows while no session is open. Silent while everything is fine, so the bar stays
          quiet; opens the doctor, same as the sidebar chip. -->
     {#if !nav.sidebarOpen && store.connected && !daemonOk}
       <!-- Trailing `!` on the colour: it has to beat the variant's own text-faint,
@@ -173,7 +185,7 @@
         onclick={() => nav.openOverlay("doctor")}
       >
         <span aria-hidden="true"><GlyphIcon glyph={store.alive ? "▲" : "○"} /></span>
-        <span>{store.alive ? "Degraded" : "Daemon down"}</span>
+        <span>{!store.alive ? "Daemon not running" : store.status?.runtimeOk ? "Linear unreachable" : "Runtime fails"}</span>
       </Button>
     {/if}
 

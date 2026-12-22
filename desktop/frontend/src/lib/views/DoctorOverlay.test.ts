@@ -61,7 +61,7 @@ describe("DoctorOverlay", () => {
     render(DoctorOverlay);
 
     // Before Run() resolves, the loading line is shown (body + footer both show it).
-    expect(screen.getAllByText("running checks…").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Running checks…").length).toBeGreaterThan(0);
 
     // After it resolves, every check name renders…
     expect(await screen.findByText("tmux")).toBeInTheDocument();
@@ -106,11 +106,11 @@ describe("DoctorOverlay", () => {
 
   // The `lola` CLI section. It is the one row here the app can FIX itself, which
   // is why it carries an action the read-only check list does not.
-  describe("lola CLI", () => {
+  describe("Lola CLI", () => {
     it("reports which binary the app will run, and offers to install a bundled one", async () => {
       render(DoctorOverlay);
-      expect(await screen.findByText("lola CLI")).toBeInTheDocument();
-      expect(screen.getByText(/Contents\/Resources\/bin\/lola \(bundled\)/)).toBeInTheDocument();
+      expect(await screen.findByText("Lola CLI")).toBeInTheDocument();
+      expect(screen.getByText(/Comes with the app, .*Contents\/Resources\/bin\/lola/)).toBeInTheDocument();
 
       await fireEvent.click(screen.getByRole("button", { name: "Install CLI" }));
       expect(installMock).toHaveBeenCalledTimes(1);
@@ -122,7 +122,7 @@ describe("DoctorOverlay", () => {
     it("says so when the install target is not on PATH", async () => {
       installMock.mockResolvedValue({ path: "/Users/x/.local/bin/lola", onPath: false });
       render(DoctorOverlay);
-      await screen.findByText("lola CLI");
+      await screen.findByText("Lola CLI");
 
       await fireEvent.click(screen.getByRole("button", { name: "Install CLI" }));
       expect(await screen.findByText(/not on your PATH/)).toBeInTheDocument();
@@ -133,7 +133,7 @@ describe("DoctorOverlay", () => {
     it("offers no install when a PATH binary already wins", async () => {
       cliInfoMock.mockResolvedValue({ ...bundledCLI, source: "PATH", path: "/opt/homebrew/bin/lola" });
       render(DoctorOverlay);
-      await screen.findByText("lola CLI");
+      await screen.findByText("Lola CLI");
       expect(screen.queryByRole("button", { name: "Install CLI" })).toBeNull();
     });
 
@@ -149,7 +149,7 @@ describe("DoctorOverlay", () => {
         skewed: true,
       });
       render(DoctorOverlay);
-      await screen.findByText("lola CLI");
+      await screen.findByText("Lola CLI");
       expect(screen.getByText(/differs from the copy bundled with the app/)).toBeInTheDocument();
     });
 
@@ -166,7 +166,7 @@ describe("DoctorOverlay", () => {
         error: "the lola CLI could not be found. Reinstall Lola from the DMG (it ships the CLI), install it separately, or set LOLA_BIN to its path",
       });
       render(DoctorOverlay);
-      await screen.findByText("lola CLI");
+      await screen.findByText("Lola CLI");
       expect(screen.getByText(/Reinstall Lola from the DMG/)).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Install CLI" })).toBeNull();
     });
@@ -176,7 +176,7 @@ describe("DoctorOverlay", () => {
       cliInfoMock.mockRejectedValue(new Error("bridge unavailable"));
       render(DoctorOverlay);
       await screen.findByText("tmux"); // the checks still render
-      expect(screen.queryByText("lola CLI")).toBeNull();
+      expect(screen.queryByText("Lola CLI")).toBeNull();
     });
   });
 
@@ -202,6 +202,26 @@ describe("DoctorOverlay", () => {
       expect(await screen.findByText("gh auth login")).toBeInTheDocument();
       await fireEvent.click(screen.getByRole("button", { name: "Copy command: gh auth login" }));
       expect(writeText).toHaveBeenCalledWith("gh auth login");
+    });
+
+    it("says what a missing tool needs, and what can wait", async () => {
+      runMock.mockResolvedValue({ results: [
+        { id: "a", name: "codex", ok: false, detail: "not found on PATH", critical: true, fix: "" },
+        { id: "b", name: "review agent (claude)", ok: false, detail: "claude: not found on PATH", critical: false, fix: "" },
+        { id: "c", name: "slack webhook", ok: false, detail: "LOLA_SLACK is not set", critical: false, fix: "" },
+        { id: "d", name: "daemon", ok: false, detail: "not running", critical: false, fix: "start_daemon" },
+      ], summary: "", ok: false });
+      const { container } = render(DoctorOverlay);
+      const row = (id: string) => container.ownerDocument.querySelector(`[data-row="${id}"]`)!;
+      expect(await screen.findByText(/Codex is not installed/)).toBeInTheDocument();
+      expect(row("a")).toHaveTextContent("npm install -g @openai/codex");
+      expect(row("a")).not.toHaveTextContent("Optional");
+      expect(row("b")).toHaveTextContent("Optional");
+      expect(row("b")).toHaveTextContent("npm install -g @anthropic-ai/claude-code");
+      expect(row("d")).not.toHaveTextContent("Optional");
+      await fireEvent.click(screen.getByRole("button", { name: "Open notification settings" }));
+      expect(nav.overlay).toBe("settings");
+      expect(nav.overlayTab).toBe("notify");
     });
 
     it("runs an app fix from its button", async () => {

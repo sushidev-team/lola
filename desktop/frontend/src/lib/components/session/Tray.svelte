@@ -167,7 +167,7 @@
   <div class="cv-dock-rail" aria-hidden="true"><div class="cv-rail-line"></div></div>
   <div class="grid min-h-0 grid-rows-[minmax(0,1fr)] {card || settingsOpen || promptNote || session?.devClash ? 'pt-2' : ''}" {@attach widthOf((w) => (width = w))} data-tray>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions, a11y_no_static_element_interactions -->
-  <div bind:this={root} tabindex="-1" class="grid min-h-0 gap-2 outline-none {inlineName ? 'h-full max-h-full' : narrow ? 'max-h-[60cqh]' : 'max-h-[45cqh]'}" onkeydown={onKey}>
+  <div bind:this={root} tabindex="-1" class="grid min-h-0 gap-2 outline-none {inlineName ? 'h-full max-h-full' : narrow || card?.kind === 'question' ? 'max-h-[60cqh]' : 'max-h-[45cqh]'}" onkeydown={onKey}>
     <InlineTerminalCard name={inlineName} {agent} {pager} focusRequest={terminalFocus} onLeave={leaveControls} onExpand={expandControls} onClose={settingsOpen ? leaveControls : undefined} />
     {#if card && !inlineName}
       {#key card.id}

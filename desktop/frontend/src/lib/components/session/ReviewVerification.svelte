@@ -2,6 +2,7 @@
   import { DaemonService } from '@bindings/desktop';
   import { tick, type Snippet } from 'svelte';
   import type { ReviewPackage, ReviewCheck, ReviewVerifyArgs } from '@bindings/internal/protocol';
+  import { daemonDown, DAEMON_DOWN } from '$lib/daemondown';
   import Button from '../Button.svelte';
   import Chevron from '../Chevron.svelte';
   import Icon from '../Icon.svelte';
@@ -11,6 +12,7 @@
   // `canRecover` (default true) draws "Reconcile interrupted check"; the phone passes its tier answer.
   let { pkg, canRun = false, canRecover = true, freshness = 'unknown', labels, quiet = false, extra }: { extra?: Snippet; pkg: ReviewPackage; canRun?: boolean; canRecover?: boolean; freshness?: string; quiet?: boolean; labels?: { verified: string; notVerified: string } } = $props();
   const phone = touchSurface();
+  const down = $derived(daemonDown());
   let checks = $state<ReviewCheck[]>([]);
   const verdict = $derived(freshness === 'current' && checks.length > 0 && checks.every(c => c.state === 'pass'));
   let loading = $state(false);
@@ -113,7 +115,7 @@
   {#if !bare}<header class="verification-heading">
     {#if phone && labels}<div><h3 tabindex="-1" aria-label="Independent verification"><Icon name="shield-check" size={15}/>{verdict ? labels.verified : labels.notVerified}</h3></div>
     {:else}<div class="title-row"><h3 tabindex="-1" aria-label="Independent verification"><Icon name="shield-check" size={14}/>Tests</h3>{#if freshness === 'stale' && !quiet}<span class="outdated stale-chip">Older revision</span>{/if}</div>{/if}
-    {#if !phone}<Button size="sm" icon aria-label="Refresh checks" title="Refresh checks" loading={loading} disabled={busy} onclick={refresh}><Icon name="refresh-cw" size={14}/></Button>{/if}
+    {#if !phone}<Button size="sm" icon aria-label="Refresh checks" title={down ? DAEMON_DOWN : 'Refresh checks'} loading={loading} disabled={busy || down} onclick={refresh}><Icon name="refresh-cw" size={14}/></Button>{/if}
   </header>{/if}
   {#if freshness === 'stale' && !quiet}<p class="context-note outdated">Checks apply to this version, not the current PR.</p>{/if}
   {#if error}<p role="alert" class="message text-warn">{error}</p>{/if}
@@ -126,7 +128,7 @@
         <pre>{check.spec.command}</pre><p class="receipt-image">{check.spec.image}</p>
         {#if check.error}<p class="explanation text-warn">{check.error}</p>{/if}
         {#if check.output}<pre aria-label={`Output from ${check.spec.id}`}>{check.output}</pre>{/if}
-        {#if canRecover && !check.stopped && check.state !== 'running'}<Button size="sm" loading={busy} onclick={() => recover(check)}>Reconcile interrupted check</Button>{/if}
+        {#if canRecover && !check.stopped && check.state !== 'running'}<Button size="sm" loading={busy} disabled={down} title={down ? DAEMON_DOWN : undefined} onclick={() => recover(check)}>Reconcile interrupted check</Button>{/if}
       </details>
     {/each}
   </div>{/if}
@@ -142,7 +144,7 @@
           <div><dt>Access</dt><dd>No network or host credentials</dd></div>
         </dl>
         <p class="explanation">Runs offline in an isolated container. Never approves or merges.</p>
-        <div class="verification-actions"><Button size="sm" disabled={busy || uncertain} onclick={edit}>Edit check</Button><Button size="sm" variant="primary" loading={busy} disabled={uncertain || active} onclick={run}>Authorize and run</Button></div>
+        <div class="verification-actions"><Button size="sm" disabled={busy || uncertain} onclick={edit}>Edit check</Button><Button size="sm" variant="primary" loading={busy} disabled={uncertain || active || down} title={down ? DAEMON_DOWN : undefined} onclick={run}>Authorize and run</Button></div>
       </div>
     {:else}
       <form onsubmit={review} oninput={save} class="check-form">
@@ -162,9 +164,9 @@
       </form>
     {/if}
   {:else if !loading && !error && phone && !checks.length}
-    <div class="phone-setup" data-phone-setup><span class="checks-empty"><Icon name="shield-check" size={16}/>No independent checks yet</span>{#if canRun}<button type="button" class="text-accent" style="font-size:15px;font-weight:400" data-setup-check disabled={active} onclick={edit}>Add check</button>{/if}</div>
+    <div class="phone-setup" data-phone-setup><span class="checks-empty"><Icon name="shield-check" size={16}/>No independent checks yet</span>{#if canRun}<button type="button" class="text-accent" style="font-size:15px;font-weight:400" data-setup-check disabled={active || down} title={down ? DAEMON_DOWN : undefined} onclick={edit}>Add check</button>{/if}</div>
   {:else if !loading && !error}
-    <div class="setup-row"><span class="explanation">{checks.length ? '' : 'No checks yet.'}</span>{#if canRun}<Button size="xs" variant="secondary" data-setup-check disabled={active} onclick={edit}>Set up check</Button>{/if}</div>
+    <div class="setup-row"><span class="explanation">{checks.length ? '' : 'No checks yet.'}</span>{#if canRun}<Button size="xs" variant="secondary" data-setup-check disabled={active || down} title={down ? DAEMON_DOWN : undefined} onclick={edit}>Set up check</Button>{/if}</div>
   {/if}
   {#if extra}<div class="extra">{@render extra()}</div>{/if}
 </section>
@@ -174,8 +176,8 @@
   :global([data-phone-desk]) .verification-heading { align-items:center; }
   :global([data-phone-desk]) .verification-heading h3 { font-size:17px; line-height:22px; font-weight:600; }
   :global([data-phone-desk]) .verification-heading :global(button) { min-width:44px; min-height:44px; }
-  .verification { min-width:0; margin-top:4px; padding:12px 14px; border:1px solid var(--color-edge); border-radius:12px; }
-  .verification.slim { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; padding:6px 10px; border-style:dashed; }
+  .verification { min-width:0; }
+  .verification.slim { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; }
   .slim .verification-heading { align-items:center; gap:8px; }
   .slim .context-note,.slim .setup-row .explanation { display:none; }
   .extra { flex:1 0 100%; margin-top:10px; padding-top:8px; border-top:1px solid var(--color-edge); }

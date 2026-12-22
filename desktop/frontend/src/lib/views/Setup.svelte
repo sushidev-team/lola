@@ -9,10 +9,14 @@
   import { appearance, FLAVORS, THEME_IDS, DEFAULT_THEME_ID, type ThemeId } from "$lib/theme-runtime.svelte";
   import Button from "$lib/components/Button.svelte";
   import SetupChecklist from "$lib/components/SetupChecklist.svelte";
+  import Disclosure from "$lib/components/Disclosure.svelte";
+  import Icon from "$lib/components/Icon.svelte";
+  import { agentName } from "$lib/ssh";
 
   // First-run setup connects Linear and saves workspace defaults. Repositories
   // are added from the empty workspace after setup, just as in the TUI.
   let key = $state("");
+  let keyField: HTMLInputElement;
   let keyState = $state<"idle" | "checking" | "ok" | "bad">("idle");
   let keyMsg = $state("");
   let agent = $state("claude");
@@ -50,6 +54,7 @@
 
   onMount(() => {
     let active = true;
+    keyField.focus();
     void ConfigService.Themes().then((allowed) => {
       const known = THEME_IDS.filter((id) => (allowed ?? []).includes(id));
       if (active && known.length) themeIds = known;
@@ -118,83 +123,94 @@
   }
 </script>
 
+{#snippet step(n: number)}
+  <span class="grid size-6 place-items-center rounded-full bg-sel num text-sm text-ink-2" aria-hidden="true">{n}</span>
+{/snippet}
+
 <div class="grid h-full overflow-y-auto p-4 sm:p-6">
   <div class="m-auto w-full max-w-lg py-4">
-    <h1 class="mb-1 text-xl text-ink">Welcome to Lola</h1>
-    <p class="mb-5 text-sm text-faint">Connect Linear to get started. Add projects when you’re ready.</p>
+    <h1 class="text-xl text-ink">Welcome to Lola</h1>
+    <p class="mt-1 mb-8 text-ink-2">Lola watches Linear and starts a coding agent for each issue you choose. </p>
 
-    <form onsubmit={(event) => { event.preventDefault(); void submit(); }} class="rounded-xl border border-edge bg-panel p-5">
-      <fieldset disabled={submitting} class="min-w-0 space-y-5">
-        <div>
-          <label for="setup-linear-key" class="mb-1 block label text-faint">Linear API key</label>
-          <div class="flex gap-2">
-            <input
-              id="setup-linear-key"
-              type="password"
-              autocomplete="off"
-              required
-              class="min-w-0 flex-1 rounded border border-edge bg-canvas px-2 py-1.5 text-ink outline-none focus:border-accent placeholder:text-placeholder"
-              placeholder="lin_api_…"
-              bind:value={key}
-              oninput={() => { keyState = "idle"; keyMsg = ""; }}
-              onblur={() => { if (keyState === "idle") void validateKey(); }}
-            />
-            <Button variant="secondary" size="md" disabled={!key.trim() || keyState === "checking"} onclick={validateKey}>
-              {keyState === "checking" ? "Checking…" : "Validate"}
-            </Button>
+    <form onsubmit={(event) => { event.preventDefault(); void submit(); }}>
+      <fieldset disabled={submitting} class="grid min-w-0 gap-8">
+        <div class="grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3">
+          {@render step(1)}
+          <div class="min-w-0">
+            <h2 class="text-lg text-ink">Connect Linear</h2>
+            <label for="setup-linear-key" class="mt-3 mb-1.5 block text-ink">Linear API key</label>
+            <div class="flex gap-2">
+              <input
+                id="setup-linear-key"
+                type="password"
+                autocomplete="off"
+                required
+                bind:this={keyField}
+                class="min-w-0 flex-1 rounded border border-edge bg-canvas px-2 py-1.5 font-mono text-ink placeholder:text-placeholder"
+                placeholder="lin_api_…"
+                bind:value={key}
+                oninput={() => { keyState = "idle"; keyMsg = ""; }}
+                onblur={() => { if (keyState === "idle") void validateKey(); }}
+              />
+              <Button variant="secondary" size="md" disabled={!key.trim() || keyState === "checking"} onclick={validateKey}>
+                {keyState === "checking" ? "Checking…" : "Validate"}
+              </Button>
+            </div>
+            {#if keyState === "ok"}<p class="mt-1.5 flex items-center gap-1.5 text-sm text-ink" role="status"><Icon name="check" size={14} class="text-good" />{keyMsg}</p>{/if}
+            {#if keyState === "bad"}<p class="mt-1.5 text-sm text-bad" role="alert">{keyMsg}</p>{/if}
+            <div class="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 text-sm text-faint">
+              <span>Stored in the macOS Keychain when you start.</span>
+              <Button size="xs" class="-mr-2 text-info!" onclick={openKeyHelp}>Where do I get a Linear key?</Button>
+            </div>
+            {#if helpErr}<p class="mt-1 text-sm text-warn">{helpErr}</p>{/if}
           </div>
-          {#if keyState === "ok"}<p class="mt-1 text-sm text-good" role="status">{keyMsg}</p>{/if}
-          {#if keyState === "bad"}<p class="mt-1 text-sm text-bad" role="alert">{keyMsg}</p>{/if}
-          <p class="mt-1 text-sm text-faint">Saved in macOS Keychain when you finish setup.</p>
-          <span class="mt-1 block">
-            <Button size="xs" onclick={openKeyHelp}>Where do I get a Linear key?</Button>
-          </span>
-          {#if helpErr}<p class="mt-1 text-sm text-warn">{helpErr}</p>{/if}
         </div>
 
-        <section class="border-t border-edge pt-4" aria-labelledby="setup-general">
-          <h2 id="setup-general" class="text-sm font-medium text-ink">General settings</h2>
-          <p class="mt-1 mb-4 text-sm text-faint">Optional. You can change these later in Settings.</p>
-          <div class="grid min-w-0 gap-4 sm:grid-cols-2">
-            <AgentModelFields provider={agent} providerLabel="Default agent" onProviderChange={(value) => { agent = value; }} />
-            <label class="grid min-w-0 gap-1.5">
-              <span class="text-faint">Theme</span>
-              <Select aria-label="Theme" bind:value={theme}>
-                {#each themeIds as id}<option value={id}>{FLAVORS[id].label}</option>{/each}
-              </Select>
-            </label>
-            <label class="grid min-w-0 gap-1.5">
-              <span class="text-faint">Agents per project</span>
-              <input type="number" min="1" step="1" placeholder="2" aria-invalid={invalidLimit(concurrencyCap)}
-                class="w-full rounded border border-edge bg-canvas num px-2 py-1.5 text-ink outline-none focus:border-accent" bind:value={concurrencyCap} />
-            </label>
-            <label class="grid min-w-0 gap-1.5">
-              <span class="text-faint">Total running agents</span>
-              <input type="number" min="1" step="1" placeholder="4" aria-invalid={invalidLimit(globalCap)}
-                class="w-full rounded border border-edge bg-canvas num px-2 py-1.5 text-ink outline-none focus:border-accent" bind:value={globalCap} />
-            </label>
-            <div class="grid min-w-0 gap-1.5 sm:col-span-2">
-              <span class="text-faint">Poll interval</span>
-              <PresetInput label="Poll interval" value={pollInterval} options={POLL_INTERVALS} disabled={submitting} onChange={(value) => { pollInterval = value; }} />
+        <!-- What else stands between install and a first agent on a real issue,
+             re-checked whenever the window comes back from a terminal. -->
+        <div class="grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3">
+          {@render step(2)}
+          <SetupChecklist setup linearKey={keyItem} />
+        </div>
+
+        <div class="grid gap-4 border-t border-edge pt-4">
+          <Disclosure label="Defaults" hint={`${agentName(agent)}, ${concurrencyCap ?? 2} per project, ${globalCap ?? 4} in total`} class="-ml-2.5">
+            <div class="grid min-w-0 gap-4 pt-3 pl-2.5 sm:grid-cols-2">
+              <AgentModelFields provider={agent} providerLabel="Default agent" labelClass="text-ink" onProviderChange={(value) => { agent = value; }} />
+              <label class="grid min-w-0 gap-1.5">
+                <span class="text-ink">Theme</span>
+                <Select aria-label="Theme" bind:value={theme}>
+                  {#each themeIds as id}<option value={id}>{FLAVORS[id].label}</option>{/each}
+                </Select>
+              </label>
+              <label class="grid min-w-0 gap-1.5">
+                <span class="text-ink">Agents per project</span>
+                <input type="number" min="1" step="1" placeholder="2" aria-invalid={invalidLimit(concurrencyCap)}
+                  class="w-full rounded border border-edge bg-canvas num px-2 py-1.5 text-ink" bind:value={concurrencyCap} />
+              </label>
+              <label class="grid min-w-0 gap-1.5">
+                <span class="text-ink">Total running agents</span>
+                <input type="number" min="1" step="1" placeholder="4" aria-invalid={invalidLimit(globalCap)}
+                  class="w-full rounded border border-edge bg-canvas num px-2 py-1.5 text-ink" bind:value={globalCap} />
+              </label>
+              <div class="grid min-w-0 gap-1.5 sm:col-span-2">
+                <span class="text-ink">Poll interval</span>
+                <PresetInput label="Poll interval" value={pollInterval} options={POLL_INTERVALS} disabled={submitting} onChange={(value) => { pollInterval = value; }} />
+              </div>
+              <p class="text-sm text-faint sm:col-span-2">You can change these later in Settings.</p>
             </div>
+          </Disclosure>
+          {#if limitsInvalid}<p class="text-sm text-bad" role="alert">Agent limits must be whole numbers of at least 1.</p>{/if}
+          {#if error}<p class="text-sm text-bad" role="alert">{error}</p>{/if}
+
+          <div class="flex items-center justify-end gap-3">
+            {#if !key.trim()}<span class="text-sm text-faint">Paste a Linear key to start.</span>{/if}
+            <Button type="submit" variant="primary" size="md" class="px-4" disabled={!canSubmit} loading={submitting}>
+              {submitting ? "Starting…" : "Start Lola"}
+            </Button>
           </div>
-          {#if limitsInvalid}<p class="mt-2 text-sm text-bad" role="alert">Agent limits must be whole numbers of at least 1.</p>{/if}
-        </section>
-
-        {#if error}<p class="text-sm text-bad" role="alert">{error}</p>{/if}
-
-        <div class="flex justify-end">
-          <Button type="submit" variant="primary" size="md" class="px-4" disabled={!canSubmit} loading={submitting}>
-            {submitting ? "Starting…" : "Start Lola"}
-          </Button>
         </div>
       </fieldset>
     </form>
-
-    <!-- What else stands between install and a first agent on a real issue,
-         re-checked whenever the window comes back from a terminal. -->
-    <div class="mt-4 rounded-xl border border-edge bg-panel p-5">
-      <SetupChecklist setup linearKey={keyItem} />
-    </div>
   </div>
 </div>

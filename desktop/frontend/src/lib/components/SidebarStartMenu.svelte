@@ -19,7 +19,7 @@
   const names = $derived(project ? [project.name] : nav.scopeNames);
   const scope = $derived(makeScope(names, store.projects));
   const sessionShortcuts = [
-    { id: 'pr', icon: '⑂', label: 'Open a PR…', unavailable: 'Configure a GitHub repository to open PRs' },
+    { id: 'pr', icon: '⑂', label: 'Pull requests…', unavailable: 'Configure a GitHub repository to open PRs' },
     { id: 'ticket', icon: '○', label: 'Start a ticket…', unavailable: 'Select a project to start a ticket' },
     { id: 'shell', icon: '$', label: 'Project shell', unavailable: 'A project folder is required' },
   ] as const;

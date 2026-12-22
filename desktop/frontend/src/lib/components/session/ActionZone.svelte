@@ -15,6 +15,8 @@
   import Button from "../Button.svelte";
   import StateGlyph from "../StateGlyph.svelte";
   import FirstOpen from "./FirstOpen.svelte";
+  import { talk } from "$lib/talk.svelte";
+  import { tierOneCount, trayCards } from "$lib/composer";
   import { SSH_ENDED_OUTLIVES, isEnded } from "$lib/ssh";
   import SSHHandback from "../ssh/SSHHandback.svelte";
   import SSHEnded from "../ssh/SSHEnded.svelte";
@@ -31,6 +33,9 @@
   const glyph = $derived(session ? stateGlyph(session, nav.seenAt(sessionId)) : null);
   const noneLeft = $derived(direct && shown.length > 0 && shown.every(isEnded));
   const scoped = $derived(shown.find((c) => c.id === view.scope));
+  const carded = $derived(tierOneCount(trayCards({ connections: view.connections, items: view.items, activeConn: view.activeConn, answered: view.answeredPrompts, agentPrompt: talk.state(sessionId)?.prompt ?? null })) > 0);
+  // The first answer about the pane decides, so a hint never precedes the card it would sit under.
+  const quiet = $derived(!!talk.state(sessionId) && ["idle", "waiting_input"].includes(session?.agentState ?? ""));
   const outlives = $derived(!!scoped && isEnded(scoped) && (scoped.commandsRun ?? 0) > 0);
 </script>
 
@@ -53,7 +58,7 @@
       <SSHEnded {sessionId} />
     {:else if !session || !isAgentless(session)}
       {#if outlives}<p class="text-sm text-faint" data-ended-note>{SSH_ENDED_OUTLIVES}</p>{/if}
-      <FirstOpen {sessionId} {covered} />
+      <FirstOpen {sessionId} {covered} {quiet} {carded} />
       <QueueRows {sessionId} />
       <Composer {sessionId}  />
     {/if}

@@ -7,6 +7,7 @@
   import GitFilePath from './GitFilePath.svelte';
   import ConflictSource from './ConflictSource.svelte';
   import Button from './Button.svelte';
+  import Checkbox from './Checkbox.svelte';
   import Icon from './Icon.svelte';
 
   let {git,path,autosuggest = false,onrequesthandled,onclose,onstaged,onstageexternal}: {
@@ -263,9 +264,9 @@
     {#if token}<span class="state" class:ready>{ready ? 'Ready to stage' : jsonIssue ? 'Invalid JSON' : hasMarkers && full ? 'Conflict markers remain' : remaining + ' unresolved'}</span>{/if}
     </div>
       {#if ranges.length}
-        <div inert={saving || resolving} class="view-switch" role="group" aria-label="Merge view">
-        <Button size="xs" aria-pressed={!full} selected={!full} disabled={custom !== null} onclick={() => full = false}>Compare sources</Button>
-        <Button size="xs" aria-pressed={full} selected={full} onclick={() => full = true}>Full result</Button>
+        <div inert={saving || resolving} class="seg" role="group" aria-label="Merge view">
+        <Button size="xs" aria-pressed={!full} disabled={custom !== null} onclick={() => full = false}>Compare sources</Button>
+        <Button size="xs" aria-pressed={full} onclick={() => full = true}>Full result</Button>
         </div>
       {/if}
     <div class="file-actions">
@@ -303,7 +304,7 @@
           <span class="removed" title="Lines only on Current">−{range.removed}</span><span class="added" title="Lines only on Incoming">+{range.added}</span>
       </div>
         {#if range.formatting}<span>Whitespace only</span>{/if}
-        {#if comparison.changes.some(change=>change.optional)}<label title="Formatting-only changes alongside content edits keep Current formatting unless you choose otherwise."><input type="checkbox" checked={exact} onchange={e => toggleWhitespace(e.currentTarget.checked)}/> Include whitespace changes</label>{/if}
+        {#if comparison.changes.some(change=>change.optional)}<label title="Formatting-only changes alongside content edits keep Current formatting unless you choose otherwise."><Checkbox checked={exact} onchange={e => toggleWhitespace(e.currentTarget.checked)}/> Include whitespace changes</label>{/if}
     </nav>
     {/if}
     {#if full}
@@ -337,12 +338,12 @@
 <style>
   .suggestion-summary {display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:4px 12px; border-bottom:1px solid var(--color-edge); color:var(--color-ink-2); font-size:12px;}
   .resolver {display:flex; flex-direction:column; min-height:0; min-width:0; overflow:auto; background:var(--color-panel); color:var(--color-ink); container-type:inline-size;}
-  .file-info,nav,.pane-head,.tools,.identity,.issue,.file-actions,.view-switch,.range-controls {display:flex; align-items:center; gap:8px;}
+  .file-info,nav,.pane-head,.tools,.identity,.issue,.file-actions,.range-controls {display:flex; align-items:center; gap:8px;}
   header,nav,.pane-head {border-bottom:1px solid var(--color-edge);}
   header {display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; padding:4px 10px; min-height:36px; column-gap:10px;}
   .file-info {min-width:0; gap:10px;}
   .file-actions {grid-column:3; justify-self:end;}
-  .view-switch {grid-column:2; justify-self:center;}
+  .seg {grid-column:2; justify-self:center;}
   .identity {min-width:0; font-weight:600;}
   .identity :global(svg) {flex:none; color:var(--color-warn);}
   .file-actions {margin-left:auto; flex:none; gap:3px;}
@@ -351,7 +352,6 @@
   .tools {margin-left:auto;}
   nav {background:var(--color-canvas); flex-wrap:wrap; gap:4px 12px; padding:4px 10px; color:var(--color-ink-2); font-size:12px;}
   nav:empty {display:none;}
-  .view-switch {gap:1px;}
   .range-controls {gap:4px;  font-variant-numeric:tabular-nums;}
   .range-controls strong {font-weight:500; color:var(--color-ink);}
   nav label {display:flex; align-items:center; gap:5px; margin-inline-start:auto; text-transform:none; cursor:pointer;}
@@ -364,7 +364,7 @@
   @container (max-width:610px) {
     header {grid-template-columns:minmax(0,1fr) auto; row-gap:3px;}
     .file-actions {grid-column:2; grid-row:1;}
-    .view-switch {grid-row:2; grid-column:1/-1;}
+    .seg {grid-row:2; grid-column:1/-1;}
   }
   .removed {color:var(--color-bad);} .added {color:var(--color-good);}
 

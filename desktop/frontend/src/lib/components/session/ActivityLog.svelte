@@ -23,32 +23,34 @@
       { kind: "note", label: "updates", n: rows.filter(row => row.kind === "prose").length },
     ].filter(c => c.n > 0);
   });
+  /** The files the work changed, for a line that says what as well as how much. */
+  const names = $derived.by(() => {
+    const files = [...new Set(rows.flatMap(row => row.kind === "run" ? row.items : row.kind === "tool" ? [row] : []).filter(t => t.tool.category === "edit" && t.target).map(t => t.target.split("/").at(-1)!))];
+    return files.slice(0, 2).join(", ") + (files.length > 2 ? ` +${files.length - 2}` : "");
+  });
   const contentId = $props.id();
-  let animated = $state(false);
-  function toggle() { animated = true; if (open) f.expanded.delete(id); else f.expanded.add(id); }
+  function toggle() { if (open) f.expanded.delete(id); else f.expanded.add(id); }
   function reveal(node: HTMLElement) {
     const motion = !!node.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    return slide(node, { duration: motion ? 200 : 0, easing: cubicOut });
+    return slide(node, { duration: motion ? 160 : 0, easing: cubicOut });
   }
 </script>
 
-<div class="cv-activity cv-call-group" class:cv-call-group-open={open} class:cv-call-group-animated={animated} data-work={id}>
+<div class="cv-activity cv-call-group" class:cv-call-group-open={open} data-work={id}>
   <div class="cv-call-group-head">
     <button type="button" class="cv-activity-toggle" aria-label="{open ? 'Hide' : 'Show'} activity: {counts.map(c => `${c.n} ${c.label}`).join(', ')}{failed ? `, ${failed} failed` : ''}" aria-expanded={open} aria-controls={contentId} onclick={toggle} data-work-fold>
       <Icon name="layers" class="cv-activity-icon" />
       <span class="cv-activity-counts">
         {#each counts as count (count.kind)}
           <span class="cv-activity-chip" data-category={count.kind}>
-            <Icon name={count.kind === 'run' ? 'terminal' : count.kind === 'edit' ? 'pencil' : count.kind === 'read' ? 'search' : count.kind === 'note' ? 'message-square-text' : count.kind === 'event' ? 'clock' : 'code'}  />
             <strong>{count.n}</strong> {count.n === 1 ? count.label.slice(0, -1) : count.label}
           </span>
         {/each}
-        {#if failed}<span class="cv-activity-failures">{failed} failed</span>{/if}
+        {#if failed}<span class="cv-activity-failures"><Icon name="circle-alert" />{failed} failed</span>{/if}
       </span>
+      {#if names && !open}<span class="cv-activity-names" data-desk-only>{names}</span>{/if}
       <Chevron {open} />
     </button>
-    <span class="cv-stack-sheet cv-stack-sheet-first" aria-hidden="true"></span>
-    <span class="cv-stack-sheet cv-stack-sheet-second" aria-hidden="true"></span>
   </div>
   {#if open}
     <div id={contentId} class="cv-activity-log" transition:reveal>

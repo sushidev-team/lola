@@ -20,25 +20,25 @@
   }
 </script>
 
-<section class="min-w-0 rounded-xl border border-edge" aria-labelledby="team-shares" data-team-shares>
-  <header class="flex items-center gap-3 border-b border-edge px-4 py-3">
-    <h2 id="team-shares" class="text-base font-medium text-ink">Shared sessions <span class="num ml-1 text-faint">{share.offers.length}</span></h2>
+<section class="min-w-0" aria-labelledby="team-shares" data-team-shares>
+  <header class="flex min-h-9 items-center border-b border-edge pb-1.5">
+    <h2 id="team-shares" class="text-lg text-ink">Shared with you{#if share.offers.length}{" "}<span class="num ml-1 text-base font-normal text-faint">{share.offers.length}</span>{/if}</h2>
   </header>
 
-  {#if share.error}<p role="alert" class="px-4 py-2 text-sm text-warn" data-share-error>{share.error}</p>{/if}
-  {#if share.offersOffline}<p class="px-4 py-2 text-sm text-faint">The hub could not be reached.</p>{/if}
+  {#if share.error}<p role="alert" class="px-2 py-2 text-sm text-warn" data-share-error>{share.error}</p>{/if}
+  {#if share.offersOffline}<p class="px-2 py-2 text-sm text-ink-2">The hub could not be reached.</p>{/if}
 
   {#if groups.length === 0}
-    <p class="px-4 py-3 text-sm text-faint" data-shares-empty>Nothing is shared with you yet.</p>
+    <p class="px-2 py-4 text-ink-2" data-shares-empty>Nothing yet. When a teammate shares a session with you, you can watch it here.</p>
   {:else}
     <div class="grid divide-y divide-edge/40">
       {#each groups as g (g.owner)}
-        <div class="grid min-w-0 gap-1 px-4 py-2.5" data-share-owner={g.owner}>
+        <div class="grid min-w-0 gap-1 px-2 py-2.5" data-share-owner={g.owner}>
           <span class="flex min-w-0 items-center gap-2">
-            <span class="h-2 w-2 shrink-0 rounded-full {g.online ? 'bg-good' : 'border border-faint'}" role="img" aria-label={g.online ? "Online" : "Offline"}></span>
+            <span class="ml-[3px] mr-[5px] size-2 shrink-0 rounded-full {g.online ? 'bg-good' : 'border border-faint'}" role="img" aria-label={g.online ? "Online" : "Offline"}></span>
             <span class="min-w-0 truncate text-ink">{g.ownerName}</span>
           </span>
-          <ul class="grid gap-0.5 pl-4">
+          <ul class="grid gap-0.5 pl-6">
             {#each g.offers as o (o.id)}
               {@const block = attachBlock(o)}
               {@const lv = levelIcon(o.level)}

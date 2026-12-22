@@ -39,5 +39,10 @@ describe("shared Lucide icons", () => {
     expect(stopped.container.querySelector(".lucide-circle-minus")).not.toBeNull();
     const orphaned = render(StateGlyph, { glyph: "✕", label: "Orphaned" });
     expect(orphaned.container.querySelector(".lucide-circle-help")).not.toBeNull();
+    const approved = render(StateGlyph, { glyph: "approved" });
+    expect(approved.container.querySelector(".lucide-circle-check")).not.toBeNull();
+    const unread = render(StateGlyph, { glyph: "●" });
+    expect(unread.container.querySelector('[data-state-badge="unread"]')).not.toBeNull();
+    expect(unread.container.querySelector("svg")).toBeNull();
   });
 });

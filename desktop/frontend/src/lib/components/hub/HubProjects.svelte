@@ -89,20 +89,16 @@
 {:else if loadError}
   <p role="alert" class="text-sm text-bad">{loadError}</p>
 {:else if projects.length === 0}
-  <div class="grid justify-items-center gap-2 rounded-lg border border-dashed border-edge px-4 py-8 text-center">
-    <span class="text-faint"><Icon name="folder" size={22} /></span>
-    <p class="text-ink">No projects yet</p>
-    <p class="text-sm text-faint">Add a project, then let it take team chores here.</p>
-  </div>
+  <p class="text-ink-2"><span class="text-ink">No projects yet.</span> Add a project, then let it take team chores here.</p>
 {:else}
   <div class="flex items-center justify-between text-sm text-faint">
     <span class="num" data-hub-projects-count>{on} of {projects.length} take chores</span>
   </div>
-  <ul class="grid min-w-0 divide-y divide-edge rounded-lg border border-edge" aria-label="Projects">
+  <ul class="grid min-w-0 divide-y divide-edge/60 border-y border-edge/60" aria-label="Projects">
     {#each projects as p (p.name)}
       {@const noRepo = !REPO_RE.test(p.repo)}
       {@const needsSandbox = requireSandbox && !p.sandboxed}
-      <li class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 px-3 py-2.5" data-hub-project={p.name}>
+      <li class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 py-2.5" data-hub-project={p.name}>
         <span class="pt-0.5">
           <Checkbox checked={p.hubChores} disabled={busy[p.name] || (noRepo && !p.hubChores)}
             aria-label={`Team chores for ${p.label}`}
@@ -147,7 +143,7 @@
         </span>
         <span class="flex items-center gap-1.5 pt-0.5">
           {#if p.sandboxed}
-            <span class="inline-flex items-center gap-1 rounded-full border border-edge px-2 py-0.5 text-sm text-faint" title="Runs in the Docker sandbox">
+            <span class="inline-flex items-center gap-1 text-sm text-faint" title="Runs in the Docker sandbox">
               <Icon name="package" size={12} /> Docker
             </span>
           {:else if needsSandbox}

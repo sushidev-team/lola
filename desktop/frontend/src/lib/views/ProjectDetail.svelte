@@ -3,6 +3,7 @@
   import { store, type ProjectInfo } from "$lib/store.svelte";
   import { nav } from "$lib/nav.svelte";
   import Button from "$lib/components/Button.svelte";
+  import EmptyState from "$lib/components/EmptyState.svelte";
   import MenuItem from "$lib/components/MenuItem.svelte";
   import ProjectGit from "$lib/components/ProjectGit.svelte";
   import { projectActions, openShell } from "$lib/projectActions";
@@ -27,6 +28,23 @@
     if (actionsMenu) actionsMenu.open = false;
   });
 
+  const menuItems = () => [...(actionsMenu?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])];
+  function onMenuKey(e: KeyboardEvent) {
+    if (!actionsMenu?.open) return;
+    if (e.key === "Escape") {
+      actionsMenu.open = false;
+      actionsMenu.querySelector("summary")?.focus();
+    } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) {
+      const items = menuItems();
+      const at = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : e.key === "ArrowDown" ? (at + 1) % items.length : (at <= 0 ? items.length : at) - 1;
+      items[next]?.focus();
+    } else return;
+    // Escape would otherwise also leave Git.
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
   function runAction(action: () => void) {
     if (actionsMenu) actionsMenu.open = false;
     action();
@@ -48,8 +66,9 @@
       <div class="project-actions no-drag">
         <Button icon class="project-search" aria-label="Search commands" title="Search commands (⌘K)" onclick={() => nav.openOverlay("commands")}><Icon name="search" size={16} /></Button>
         <Button icon class="project-shell" aria-label="Open shell here" title="Open shell here" onclick={() => void openShell(project!.name)} disabled={!project!.path}><Icon name="terminal" size={16} /></Button>
-        <Button variant="primary" class="project-new" aria-label="New session…" title="New session" onclick={() => nav.newSession(project!.name)} disabled={!project!.path}><Icon name="plus" size={16} /><span class="project-action-label">New session…</span></Button>
-        <details class="relative" bind:this={actionsMenu}>
+        <Button variant="secondary" class="project-new" aria-label="New session…" title="New session" onclick={() => nav.newSession(project!.name)} disabled={!project!.path}><Icon name="plus" size={16} /><span class="project-action-label">New session…</span></Button>
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+        <details class="relative" bind:this={actionsMenu} onkeydown={onMenuKey} ontoggle={() => { if (actionsMenu?.open) menuItems()[0]?.focus(); }}>
           <summary class="project-menu-trigger" aria-label="Project actions"><Icon name="ellipsis" size={18} /></summary>
           <div role="menu" class="absolute right-0 z-50 grid w-56 rounded-lg border border-edge bg-panel p-1 shadow-xl">
             <MenuItem disabled={!project!.path} onclick={() => runAction(() => void openShell(project!.name))}>Open shell here</MenuItem>
@@ -60,11 +79,19 @@
             <MenuItem onclick={() => runAction(() => nav.openOverlay("project", current, "filter"))}>Polls</MenuItem>
           </div>
         </details>
-        <Button icon class="project-aside-toggle" selected={nav.asideOpen} aria-pressed={nav.asideOpen} aria-label="Right sidebar" title={nav.asideOpen ? "Hide right sidebar (N)" : "Show right sidebar (N)"} onclick={() => nav.toggleAside()}><Icon name="panel-right" size={16} /></Button>
+        <Button icon class="project-aside-toggle {nav.asideOpen ? 'bg-sel! text-ink!' : ''}" selected={nav.asideOpen} aria-pressed={nav.asideOpen} aria-label="Right sidebar" title={nav.asideOpen ? "Hide right sidebar (⌘N)" : "Show right sidebar (⌘N)"} onclick={() => nav.toggleAside()}><Icon name="panel-right" size={16} /></Button>
       </div>
     {/snippet}
     <ProjectGit project={projectName} {heading} {actions} {active} windowInset={!nav.sidebarOpen} />
-  {:else}<p class="p-6 text-faint">Project {current || "(none)"} not found{store.alive ? "" : " — daemon offline"}.</p>{/if}
+  {:else if store.connected && !store.alive}
+    <EmptyState tone="bad" icon="circle-alert" title="The daemon is not running" body={`${current || "This project"} was not found. Projects appear once the daemon answers.`}>
+      <Button variant="primary" size="md" onclick={() => store.startDaemon()}>Start daemon</Button>
+    </EmptyState>
+  {:else}
+    <EmptyState icon="folder" title={current ? `Project ${current} was not found` : "No project selected"} body={current ? "It may have been renamed or removed." : ""}>
+      <Button variant="secondary" size="md" onclick={() => nav.goHome()}>Show all projects</Button>
+    </EmptyState>
+  {/if}
 </div>
 
 <style>

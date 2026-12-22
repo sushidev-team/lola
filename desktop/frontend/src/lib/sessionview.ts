@@ -154,7 +154,7 @@ function axisOf(s: Shape): string {
   }
 }
 
-/** `seenAt` is when the human last had this session open, 0 if never. */
+/** `seenAt` is when the human last had this session open, 0 if never. `●` is a finish not seen yet. */
 export function stateGlyph(s: Shape, seenAt: number = 0): StateGlyph {
   if (sshNeedsHuman(s as { ssh?: SessionInfo["ssh"] })) return { glyph: "◉", cls: "text-orange", label: "Needs you" };
   switch (displayFor(axisOf(s))) {
@@ -163,7 +163,7 @@ export function stateGlyph(s: Shape, seenAt: number = 0): StateGlyph {
     case "idle": {
       const since = toMillis(s.agentStateSince as unknown as string);
       return !Number.isNaN(since) && since > seenAt
-        ? { glyph: "●", cls: "text-ink-2", label: "Finished a turn" }
+        ? { glyph: "●", cls: "text-accent", label: "Finished a turn" }
         : { glyph: "○", cls: "text-faint", label: "Resting" };
     }
     case "gone":

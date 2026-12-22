@@ -20,6 +20,7 @@
   import { buildStory, catchUp, findInStory, isFolded, keepTurns, lastLifeIndex, locate, turnParts, turnAsk, type Story, type StoryRow } from "$lib/turns";
   import Button from "../Button.svelte";
   import Chevron from "../Chevron.svelte";
+  import Icon from "../Icon.svelte";
   import TimelineTurn from "./TimelineTurn.svelte";
 
   let { sessionId }: { sessionId: string } = $props();
@@ -461,9 +462,50 @@
   }
 
   // --- find ------------------------------------------------------------------
+  function closeFind() {
+    finding = false;
+    query = "";
+    scroller?.focus();
+  }
+  function rangesOf(el: Element, q: string): Range[] {
+    const out: Range[] = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const text = (n.nodeValue ?? "").toLowerCase();
+      for (let at = text.indexOf(q); at >= 0; at = text.indexOf(q, at + q.length)) {
+        if (at + q.length > (n.nodeValue ?? "").length) break;
+        const range = document.createRange();
+        range.setStart(n, at);
+        range.setEnd(n, at + q.length);
+        out.push(range);
+      }
+    }
+    return out;
+  }
+  // A jump may still be opening a fold when this runs, so it paints on the next frame.
+  $effect(() => {
+    const marks = globalThis.CSS?.highlights;
+    if (!marks || typeof Highlight === "undefined") return;
+    const q = finding ? query.trim().toLowerCase() : "";
+    const ids = found.map((r) => r.id);
+    const here = findAt;
+    const frame = requestAnimationFrame(() => {
+      if (!q) return;
+      const rows = ids.map((id) => scroller?.querySelector(rowSelector(id)));
+      marks.set("cv-find", new Highlight(...rows.flatMap((el, i) => (el && i !== here ? rangesOf(el, q) : []))));
+      const current = rows[here];
+      marks.set("cv-find-current", new Highlight(...(current ? rangesOf(current, q) : [])));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      marks.delete("cv-find");
+      marks.delete("cv-find-current");
+    };
+  });
   let finding = $state(false);
   let query = $state("");
-  let findAt = $state(0);
+  /** Which match the reader is on. -1 until they step to one. */
+  let findAt = $state(-1);
   let findEl = $state<HTMLInputElement | null>(null);
   const found = $derived(query.trim() ? findInStory(story, query) : []);
   $effect(() => {
@@ -478,7 +520,7 @@
   }
   function walk(d: number) {
     if (!found.length) return;
-    findAt = (findAt + d + found.length) % found.length;
+    findAt = findAt < 0 ? (d > 0 ? 0 : found.length - 1) : (findAt + d + found.length) % found.length;
     view.jump = { block: `item:${found[findAt].id}`, n: (view.jump?.n ?? 0) + 1 };
   }
 
@@ -770,7 +812,7 @@
       {/each}
 
       {#each [...view.outgoing, ...(view.sending ? [view.sending] : [])].filter(sent => (!view.scope || !sent.conn || view.scope === sent.conn) && !view.items.some(item => item.id === sent.item)) as sent}
-        <div class="cv-turn relative mt-8" data-sending-message>
+        <div class="cv-turn cv-arrive relative mt-8" data-sending-message>
           <div class="cv-person">
             <div class="cv-speaker"><strong>You</strong></div>
             <div class="cv-user-message text-prose"><span class="selectable whitespace-pre-wrap break-words">{sent.text}</span></div>
@@ -810,7 +852,7 @@
         placeholder="Find in this conversation"
         aria-label="Find in this conversation"
         bind:value={query}
-        oninput={() => (findAt = 0)}
+        oninput={() => (findAt = -1)}
         onkeydown={(e) => {
           e.stopPropagation();
           if (e.key === "Enter" || e.key === "ArrowDown") {
@@ -821,19 +863,22 @@
             walk(-1);
           } else if (e.key === "Escape") {
             e.preventDefault();
-            finding = false;
-            query = "";
-            scroller?.focus();
+            closeFind();
           }
         }}
       />
       {#if query.trim()}
         {#if found.length}
-          <span class="num text-sm text-faint">{findAt + 1} of {found.length}</span>
+          <span class="num text-sm text-faint">{findAt < 0 ? `${found.length} ${found.length === 1 ? 'match' : 'matches'}` : `${findAt + 1} of ${found.length}`}</span>
         {:else}
           <span class="text-sm text-faint">Nothing here matches. Output has its own find.</span>
         {/if}
       {/if}
+      <span class="flex items-center">
+        <Button size="xs" icon aria-label="Previous match" title="Previous match (↑)" disabled={!found.length} onclick={() => walk(-1)}><Icon name="chevron-up" size={14} /></Button>
+        <Button size="xs" icon aria-label="Next match" title="Next match (↵)" disabled={!found.length} onclick={() => walk(1)}><Icon name="chevron-down" size={14} /></Button>
+        <Button size="xs" icon aria-label="Close find" title="Close find (Esc)" onclick={closeFind}><Icon name="x" size={14} /></Button>
+      </span>
     </div>
   {/if}
 

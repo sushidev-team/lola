@@ -43,7 +43,7 @@
     <pre class="selectable max-h-80 overflow-auto px-3.5 py-2.5 pr-11 font-mono text-sm leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]" data-rich-code><SyntaxText {text} {language} /></pre>
   </div>
   <Button size="sm" icon class="absolute right-1.5 bottom-1.5 border border-edge/70 bg-panel text-ink-2!" aria-label="Copy code" title={message || "Copy code"} onclick={copy}>
-    <Icon name={feedback === "copied" ? "check" : feedback === "failed" ? "circle-alert" : "copy"} class="size-3.5" />
+    {#key feedback}<Icon name={feedback === "copied" ? "check" : feedback === "failed" ? "circle-alert" : "copy"} class="size-3.5 {feedback ? 'cv-pop' : ''}" />{/key}
   </Button>
   <span class="sr-only" role="status">{message}</span>
 </div>

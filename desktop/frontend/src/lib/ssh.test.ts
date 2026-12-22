@@ -68,8 +68,8 @@ describe("tier", () => {
     expect(tierOf(undefined)).toBe("production");
     expect(tierOf("")).toBe("production");
     expect(tierOf("nonsense")).toBe("production");
-    expect(tierWord("nonsense")).toBe("PRODUCTION");
-    expect(tierWord("dev")).toBe("DEV");
+    expect(tierWord("nonsense")).toBe("Production");
+    expect(tierWord("dev")).toBe("Dev");
   });
 });
 
@@ -469,11 +469,12 @@ describe("the new-session list", () => {
     const sessions = [{ id: "x", title: "Debug", location: "ssh", ssh: { connections: [conn({ host: hosts[here].name })], lastSeq: 0 } }];
     expect(hostRows(hosts, sessions)[here]).toMatchObject({ note: "Open in Debug · on this Mac", noteCls: "text-warn" });
   });
-  it("selects the first usable host unless one was named", () => {
+  it("selects the first usable host that is not production unless one was named", () => {
     const rows = hostRows(hosts, []);
-    expect(initialHost(rows)).toBe("prod");
+    expect(initialHost(rows)).toBe("stage");
     expect(initialHost(rows, "stage")).toBe("stage");
-    expect(initialHost(rows, "billing")).toBe("prod");
+    expect(initialHost(rows, "billing")).toBe("stage");
+    expect(initialHost(rows, "prod")).toBe("prod");
   });
 });
 

@@ -363,16 +363,17 @@ describe("SettingsForm", () => {
     await fireEvent.click(await screen.findByRole("tab", { name: "Review" }));
     expect(await screen.findByText("Set by team policy v3")).toBeInTheDocument();
     const card = within(await screen.findByRole("region", { name: "Claude review" }));
-    await waitFor(() => expect(card.getByRole("checkbox", { name: "Disabled" })).toBeDisabled());
+    await waitFor(() => expect(card.getByRole("checkbox", { name: "Use Claude" })).toBeDisabled());
+    await fireEvent.click(card.getByRole("button", { name: "Claude settings" }));
     // The details stay drawn and usable: they are the member's own settings.
     const advanced = card.getByRole("button", { name: "Advanced settings" });
     expect(advanced).toBeEnabled();
     await fireEvent.click(advanced);
     expect(advanced).toHaveAttribute("aria-expanded", "true");
-    expect(card.getByLabelText("Timeout (s)")).toBeEnabled();
-    expect(card.getByRole("button", { name: /Publishing/ })).toBeEnabled();
+    expect(card.getByLabelText("Timeout (seconds)")).toBeEnabled();
+    expect(card.getByRole("checkbox", { name: "Commit status gate" })).toBeEnabled();
     // Adding the local entry is how a member fills a locked-on kind's author.
-    expect(screen.getByRole("button", { name: /Add provider/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add reviewer" })).toBeEnabled();
   });
 
   it("opens the Team hub tab with the join form before joining", async () => {
@@ -392,7 +393,7 @@ describe("SettingsForm", () => {
     await fireEvent.change(claims);
     await waitFor(() => expect(SaveHubRules).toHaveBeenCalledWith(expect.objectContaining({ maxClaimsPerDay: 2 })));
     // Already written: closing does not ask to discard it.
-    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(confirm.request).toBeNull();
     expect(closeOverlay).toHaveBeenCalled();
   });
@@ -435,7 +436,7 @@ describe("SettingsForm", () => {
     });
     render(SettingsForm);
     const budget = await screen.findByLabelText("Daily token budget");
-    expect(budget).toHaveValue(5000);
+    expect(budget).toHaveValue("5,000");
     // A ceiling: still editable, read as the team ceiling.
     expect(budget).toBeEnabled();
     expect(await screen.findByText("Team ceiling 3000 (policy v6)")).toBeInTheDocument();
@@ -493,6 +494,18 @@ describe("SettingsForm", () => {
     expect(SaveSettings.mock.calls[0][0]).toMatchObject({autoPRComments: true});
   });
 
+  it("says whether anything is unsaved and offers Save only then", async () => {
+    render(SettingsForm);
+    await fireEvent.click(await screen.findByRole("tab", { name: "Notifications" }));
+    expect(screen.getByText("No unsaved changes")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Close" })).toBeEnabled();
+    await fireEvent.click(screen.getByLabelText("Desktop notifications"));
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+  });
+
   it("supports vertical keyboard navigation without dirtying settings", async () => {
     render(SettingsForm);
     const general = await screen.findByRole("tab", { name: "General" });
@@ -503,7 +516,7 @@ describe("SettingsForm", () => {
     expect(project).toHaveAttribute("aria-selected", "true");
     await fireEvent.keyDown(project, { key: "End" });
     expect(screen.getByRole("tab", { name: "Assistants" })).toHaveFocus();
-    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(closeOverlay).toHaveBeenCalled();
   });
 
@@ -537,7 +550,7 @@ describe("SettingsForm", () => {
     expect(await screen.findByText(/Not installed/)).toBeInTheDocument();
     await fireEvent.click(screen.getByRole("checkbox", { name: "Enabled" }));
     expect(screen.getByRole("alert")).toHaveTextContent("client ID is required");
-    await fireEvent.input(screen.getByPlaceholderText("OAuth application client id"), { target: { value: "cid" } });
+    await fireEvent.input(screen.getByPlaceholderText("OAuth application client ID"), { target: { value: "cid" } });
 
     const secret = screen.getByLabelText("Client secret");
     await fireEvent.input(secret, { target: { value: "s3cret" } });
@@ -572,12 +585,12 @@ describe("SettingsForm", () => {
     expect(screen.getByLabelText("Provider")).toHaveValue("claude");
     await fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "codex" } });
     expect(screen.getByRole("option", { name: "GPT-6 Astra" })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "Sonnet — balanced" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Sonnet · balanced" })).not.toBeInTheDocument();
     await fireEvent.change(screen.getByLabelText("Model"), { target: { value: "custom" } });
     await fireEvent.input(screen.getByLabelText("Custom Model"), { target: { value: "my-codex-model" } });
     await fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "claude" } });
     expect(screen.getByLabelText("Custom Binary")).toHaveValue("/opt/claude");
-    expect(screen.getByLabelText("Model")).toHaveDisplayValue("Sonnet — balanced");
+    expect(screen.getByLabelText("Model")).toHaveDisplayValue("Sonnet · balanced");
     await fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "codex" } });
     expect(screen.getByLabelText("Custom Model")).toHaveValue("my-codex-model");
     await fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
@@ -603,16 +616,16 @@ describe("SettingsForm", () => {
     }
     // Off-tab content isn't mounted…
     expect(
-      screen.queryByText("No review pass configured."),
+      screen.queryByText(/No reviewer yet/),
     ).not.toBeInTheDocument();
     // …until its tab is picked. This DTO has no [[review.provider]] entries, so
     // the tab must explain itself rather than showing bare kind buttons.
     await fireEvent.click(screen.getByRole("tab", { name: "Review" }));
-    expect(screen.getByText("No review pass configured.")).toBeInTheDocument();
+    expect(screen.getByText(/No reviewer yet/)).toBeInTheDocument();
     // Every kind the BACKEND offers is addable — the list is not hardcoded here
     // or in the component, so a new review agent shows up on both sides at once.
     await waitFor(() => expect(ReviewKinds).toHaveBeenCalled());
-    await fireEvent.click(screen.getByRole("button", { name: "Add provider" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Add reviewer" }));
     for (const k of reviewKinds) {
       expect(
         await screen.findByRole("button", { name: ({ "claude-session": "Claude", "codex-session": "Codex", "opencode-session": "OpenCode", "coderabbit-cli": "CodeRabbit CLI", "custom-cli": "Custom CLI", "coderabbit-watch": "CodeRabbit bot", "bot-watch": "Review bot" } as Record<string, string>)[k.kind] }),
@@ -629,7 +642,7 @@ describe("SettingsForm", () => {
     await fireEvent.input(screen.getByLabelText('Custom Thorough model'),{target:{value:'my-codex-model'}});
     await fireEvent.change(screen.getByLabelText('Conflict resolution profile'),{target:{value:'balanced'}});
     await fireEvent.change(screen.getByLabelText('AI provider'),{target:{value:'claude'}});
-    expect(screen.getByLabelText('Thorough model')).toHaveDisplayValue('Opus — complex reasoning');
+    expect(screen.getByLabelText('Thorough model')).toHaveDisplayValue('Opus · complex reasoning');
     await fireEvent.click(screen.getByRole('checkbox',{name:'Use these profiles for Claude Code'}));
     await fireEvent.change(screen.getByLabelText('AI provider'),{target:{value:'opencode'}});
     await fireEvent.change(screen.getByLabelText('Fast model'),{target:{value:'custom'}});
@@ -825,7 +838,7 @@ describe("SettingsForm", () => {
     await fireEvent.click(screen.getByRole("tab", { name: "Phones" }));
 
     await waitFor(() => expect(RemoteBinds).toHaveBeenCalled());
-    const sel = screen.getByLabelText("Bind") as HTMLSelectElement;
+    const sel = screen.getByLabelText("Reachable from") as HTMLSelectElement;
     const opts = [...sel.options].map((o) => o.value);
     expect(opts).toEqual([
       "off",
@@ -846,7 +859,7 @@ describe("SettingsForm", () => {
     await fireEvent.click(screen.getByRole("button", { name: "More about Advertise on the local network" }));
     expect(screen.getByRole("note")).toHaveTextContent("no hostname or access key");
     expect(box).not.toBeChecked();
-    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(closeOverlay).toHaveBeenCalled();
     expect(confirm.request).toBeNull();
   });
@@ -900,7 +913,7 @@ describe("SettingsForm", () => {
     await fireEvent.click(screen.getByRole("tab", { name: "Phones" }));
     await waitFor(() => expect(RemoteBinds).toHaveBeenCalled());
 
-    await fireEvent.change(screen.getByLabelText("Bind"), {
+    await fireEvent.change(screen.getByLabelText("Reachable from"), {
       target: { value: "__literal" },
     });
     await fireEvent.input(await screen.findByPlaceholderText("192.168.1.20"), {
@@ -920,7 +933,7 @@ describe("SettingsForm", () => {
     await fireEvent.click(screen.getByRole("tab", { name: "Phones" }));
     await waitFor(() => expect(RemoteBinds).toHaveBeenCalled());
 
-    await fireEvent.click(screen.getByRole("checkbox", { name: "Enabled" }));
+    await fireEvent.click(screen.getByRole("checkbox", { name: "Allow phones to connect" }));
     await fireEvent.input(screen.getByLabelText("Port"), {
       target: { value: "7800" },
     });
@@ -969,7 +982,7 @@ describe("SettingsForm", () => {
         prioritySort: ["priority", "createdAt"],
       }),
     );
-    expect(setFlash).toHaveBeenCalledWith("settings saved", "good");
+    expect(setFlash).toHaveBeenCalledWith("Settings saved", "good");
     expect(closeOverlay).toHaveBeenCalledTimes(1);
   });
 
@@ -1038,8 +1051,6 @@ describe("SettingsForm", () => {
     ] });
     render(SettingsForm);
     await fireEvent.click(await screen.findByRole("tab", { name: "Review" }));
-    expect(screen.queryByRole("button", { name: "Backend" })).not.toBeInTheDocument();
-    await fireEvent.click(screen.getByRole("button", { name: /Specialist reviewers/ }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Backend" })).toBeEnabled());
     await fireEvent.click(screen.getByRole("button", { name: "Backend" }));
     const backend = within(screen.getByRole("group", { name: "backend settings" }));
@@ -1047,7 +1058,7 @@ describe("SettingsForm", () => {
     expect(backend.getByLabelText("Provider")).toHaveValue("codex-session");
     expect(backend.getByLabelText("Enabled")).not.toBeChecked();
     await fireEvent.click(backend.getByLabelText("Enabled"));
-    await fireEvent.click(backend.getByLabelText("On PR open"));
+    await fireEvent.click(backend.getByLabelText("Review when a pull request opens"));
     await fireEvent.click(backend.getByRole("button", { name: /Rubric and scope/ }));
     await fireEvent.input(backend.getByLabelText("Path prefixes"), { target: { value: "internal\nbackend" } });
     await fireEvent.click(screen.getByRole("button", { name: "UI/UX" }));
@@ -1068,7 +1079,6 @@ describe("SettingsForm", () => {
     SaveSettings.mockRejectedValueOnce(new Error("specialist requires an enabled agent provider"));
     render(SettingsForm);
     await fireEvent.click(await screen.findByRole("tab", { name: "Review" }));
-    await fireEvent.click(screen.getByRole("button", { name: /Specialist reviewers/ }));
     await fireEvent.click(screen.getByText("Backend", { selector: "summary span.font-medium" }));
     const group = within(screen.getByRole("group", { name: "api-review settings" }));
     expect(group.getByLabelText("Enabled")).toBeEnabled();
@@ -1084,7 +1094,6 @@ describe("SettingsForm", () => {
     GetSettings.mockResolvedValue({ ...fakeDto, reviewProviders: [{ provider: "codex-session", enabled: true, onPrOpen: false, sendToAgent: false, notify: false, githubInline: false, visible: false }], reviewProfiles: [{ id: "backend", kind: "backend", provider: "codex-session", version: "1", enabled: false, required: false, on_pr_open: false }], reviewSpecialties: [{ kind: "backend", label: "Backend", artifacts: [] }] });
     render(SettingsForm);
     await fireEvent.click(await screen.findByRole("tab", { name: "Review" }));
-    await fireEvent.click(screen.getByRole("button", { name: /Specialist reviewers/ }));
     await fireEvent.click(screen.getByText("Backend", { selector: "summary span.font-medium" }));
     await fireEvent.click(screen.getByRole("button", { name: "Remove specialist backend" }));
     expect(screen.getByText(/No specialists configured/)).toBeInTheDocument();
@@ -1106,10 +1115,8 @@ describe("SettingsForm", () => {
     await fireEvent.click(await screen.findByRole("tab", { name: "Review" }));
     const card = within(await screen.findByRole("region", { name: "Claude review" }));
     expect(card.queryByLabelText("Model")).not.toBeInTheDocument();
-    await fireEvent.click(card.getByRole("checkbox", { name: "Disabled" }));
+    await fireEvent.click(card.getByRole("checkbox", { name: "Use Claude" }));
     expect(card.getByLabelText("Custom Model")).toHaveValue("private/model");
-    expect(card.queryByRole("checkbox", { name: "Commit status gate" })).not.toBeInTheDocument();
-    await fireEvent.click(card.getByRole("button", { name: /Publishing/ }));
     // A DTO without githubStatus (an older daemon build) renders it off.
     expect(card.getByRole("checkbox", { name: "Commit status gate" })).not.toBeChecked();
     const advanced = card.getByRole("button", { name: "Advanced settings" });
@@ -1119,7 +1126,7 @@ describe("SettingsForm", () => {
     await fireEvent.click(advanced);
     expect(advanced).toHaveAttribute("aria-expanded", "true");
     expect(advancedPanel).toBeVisible();
-    await fireEvent.click(card.getByRole("checkbox", { name: "Enabled" }));
+    await fireEvent.click(card.getByRole("checkbox", { name: "Use Claude" }));
     expect(card.queryByLabelText("Model")).not.toBeInTheDocument();
     await fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(SaveSettings).toHaveBeenCalled());
@@ -1136,7 +1143,9 @@ describe("SettingsForm", () => {
     render(SettingsForm);
     await fireEvent.click(await screen.findByRole("tab", { name: "Review" }));
     const card = within(await screen.findByRole("region", { name: "Codex review" }));
-    await fireEvent.click(card.getByRole("button", { name: /Publishing/ }));
+    // Folded, the row still says when it runs and where the findings go.
+    expect(card.getByText("Reviews when a pull request opens, tells the agent, you and GitHub")).toBeInTheDocument();
+    await fireEvent.click(card.getByRole("button", { name: "Codex settings" }));
     await fireEvent.click(card.getByRole("checkbox", { name: "Commit status gate" }));
     await fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(SaveSettings).toHaveBeenCalled());
@@ -1154,25 +1163,25 @@ describe("SettingsForm", () => {
       render(SettingsForm);
       await screen.findByDisplayValue("60s");
       await fireEvent.click(screen.getByRole("tab", { name: "Review" }));
-      await fireEvent.click(screen.getByRole("button", { name: "Add provider" }));
+      await fireEvent.click(screen.getByRole("button", { name: "Add reviewer" }));
       await fireEvent.click(
         screen.getByRole("button", { name: "Claude" }),
       );
-      const card = within(screen.getByRole("region", { name: "Claude review" }));
-      await fireEvent.click(card.getByRole("button", { name: /Publishing/ }));
+      // A reviewer just added comes unfolded.
+      expect(screen.getByRole("button", { name: "Claude settings" })).toHaveAttribute("aria-expanded", "true");
     }
 
     it("hides the shape toggle until the github transport is picked", async () => {
       await openClaudeProvider();
       expect(inlineBox()).not.toBeInTheDocument();
 
-      await fireEvent.click(screen.getByRole("checkbox", { name: /^GitHub$/ }));
+      await fireEvent.click(screen.getByRole("checkbox", { name: "Post on GitHub" }));
       expect(inlineBox()).toBeChecked();
     });
 
     it("saves the opt-out back to the provider", async () => {
       await openClaudeProvider();
-      await fireEvent.click(screen.getByRole("checkbox", { name: /^GitHub$/ }));
+      await fireEvent.click(screen.getByRole("checkbox", { name: "Post on GitHub" }));
       await fireEvent.click(inlineBox()!);
 
       await fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
@@ -1340,7 +1349,7 @@ describe("SettingsForm", () => {
         expect(SetTheme).toHaveBeenCalledWith("catppuccin-frappe"),
       );
       expect(SaveSettings.mock.calls[0][0]).not.toHaveProperty("theme");
-      await waitFor(() => expect(setFlash).toHaveBeenCalledWith("settings saved", "good"));
+      await waitFor(() => expect(setFlash).toHaveBeenCalledWith("Settings saved", "good"));
       expect(closeOverlay).toHaveBeenCalledTimes(1);
     });
 
@@ -1410,6 +1419,19 @@ describe("SettingsForm", () => {
       expect(closeOverlay).toHaveBeenCalledTimes(1);
     });
 
+    it("keeps the saved flavor painted when the form goes away", async () => {
+      const { unmount } = render(SettingsForm);
+      await screen.findByDisplayValue("60s");
+      await fireEvent.click(screen.getByRole("tab", { name: "Appearance" }));
+      await waitFor(() => expect(Themes).toHaveBeenCalled());
+      await fireEvent.click(swatch(/Latte/));
+      await fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
+      await waitFor(() => expect(closeOverlay).toHaveBeenCalled());
+      unmount();
+      await Promise.resolve();
+      expect(document.documentElement.dataset.theme).toBe("catppuccin-latte");
+    });
+
     it("reverts on any close path, not just the cancel button", async () => {
       // Escape, the backdrop and the close the overlay too, so the revert
       // hangs off the lifecycle — none of them can strand a preview.
@@ -1421,6 +1443,7 @@ describe("SettingsForm", () => {
       expect(appearance.id).toBe("catppuccin-latte");
 
       unmount();
+      await Promise.resolve();
 
       expect(appearance.id).toBe(DEFAULT_THEME_ID);
       expect(document.documentElement.dataset.theme).toBe(DEFAULT_THEME_ID);
@@ -1490,7 +1513,7 @@ describe("SettingsForm", () => {
       render(SettingsForm);
       await screen.findByDisplayValue("60s"); // fully loaded
 
-      await fireEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
+      await fireEvent.click(screen.getByRole("button", { name: /^Close$/ }));
 
       expect(closeOverlay).toHaveBeenCalledTimes(1);
       expect(confirm.request).toBeNull();
@@ -1714,7 +1737,7 @@ describe("SettingsForm", () => {
       const input = await openLinearTab();
       await fireEvent.input(input, { target: { value: "lin_api_secret" } });
 
-      await fireEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
+      await fireEvent.click(screen.getByRole("button", { name: /^Close$/ }));
       expect(closeOverlay).toHaveBeenCalled();
     });
   });

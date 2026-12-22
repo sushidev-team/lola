@@ -24,6 +24,9 @@
   import { DaemonService } from "@bindings/desktop";
   import type { DiffData, DiffFile } from "@bindings/internal/protocol";
   import { store } from "$lib/store.svelte";
+  import { checkpoints } from "$lib/checkpoints.svelte";
+  import { turnName } from "$lib/turnname";
+  import { daemonDown, DAEMON_DOWN } from "$lib/daemondown";
   import { feedback } from "$lib/feedback.svelte";
   import { confirm } from "$lib/confirm.svelte";
   import { changes } from "$lib/changes.svelte";
@@ -73,6 +76,10 @@
   }
   let menuOpen = $state(false);
   const session = $derived(store.sessionById(sessionId));
+  const turnTitle = $derived.by(() => {
+    const c = checkpoints.of(sessionId).list.find((c) => c.seq === turn);
+    return c ? turnName(c) : `Checkpoint ${turn}`;
+  });
   const readOnly = $derived(!!turn || !!reviewRange);
 
   // --- data ------------------------------------------------------------------
@@ -311,7 +318,7 @@
     plain: "",
     kw: "text-magenta",
     str: "text-good",
-    com: "text-faint italic",
+    com: "text-ink-2 italic",
     num: "text-orange",
   };
 
@@ -418,46 +425,46 @@
         <div class="phone-menu" role="group" aria-label="Diff options">
           {#if comparison}<div class="phone-scope">{@render comparison()}</div>{/if}
           <button type="button" aria-pressed={wrap} onclick={() => { wrap = !wrap; menuOpen = false; }}>Wrap lines{wrap ? " · on" : ""}</button>
-          <button type="button" onclick={() => { menuOpen = false; void load(); }}>Refresh</button>
+          <button type="button" disabled={daemonDown()} onclick={() => { menuOpen = false; void load(); }}>Refresh</button>
           {#if data}<p class="phone-base">vs <span class="font-mono">{data.base}</span>{#if !turn && data.mergeBase} · <span class="font-mono">{data.mergeBase.slice(0, 8)}</span>{/if}</p>{/if}
         </div>
       {/if}
     </div>
     {#if turn}<div class="col-span-2 flex items-center gap-2">{@render turnBar?.()}</div>{/if}
-    {#if data?.truncated}<span class="col-span-2 pb-2 text-xs text-warn">Truncated — too large to show in full</span>{/if}
+    {#if data?.truncated}<span class="col-span-2 pb-2 text-xs text-warn">Cut short: too large to show in full</span>{/if}
   </div>
   {:else}
   <div class="diff-toolbar grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-edge/60 px-4 py-2.5">
-    <div class="diff-context min-w-0 truncate text-sm text-faint" title={data ? `Against ${data.base}${data.mergeBase ? ` · ${data.mergeBase}` : ''}` : undefined}>
+    <div class="diff-context min-w-0 truncate text-sm text-faint" title={data ? `Compared with ${data.base}${data.mergeBase ? ` · ${data.mergeBase}` : ''}` : undefined}>
       {#if compact && comparison}{@render comparison()}{/if}
       <span class:compact-base={compact}>
       {#if data}
-        {#if turn}<span class="num mr-2 font-medium text-ink">#{turn}</span>{/if}
-        against <span class="font-mono text-ink-2">{data.base}</span>
+        {#if turn}<span class="mr-2 font-medium text-ink">{turnTitle}</span>{/if}
+        {turn ? "compared with" : "Compared with"} <span class="font-mono text-ink-2">{data.base}</span>
         {#if !turn}<span class="ml-1 font-mono">{data.mergeBase.slice(0, 8)}</span>{/if}
         <!-- Everything against the base already says its size on the rail and the strip. -->
         {#if turn || !rail}<span class="ml-3 num text-good">+{totals.add}</span> <span class="num text-bad">−{totals.del}</span>{/if}
-        {#if data.truncated}<span class="text-warn"> · truncated — too large to show in full</span>{/if}
+        {#if data.truncated}<span class="text-warn"> · Cut short: too large to show in full</span>{/if}
       {:else if loading}
-        loading diff…
+        Loading diff…
       {/if}
       </span>
     </div>
     <div class="flex min-w-0 items-center gap-1 text-sm">
       {#if turn && !compact}{@render turnBar?.()}{/if}
-      <div class="flex shrink-0 gap-0.5 rounded-md border border-edge/60 bg-canvas p-0.5" role="group" aria-label="Diff layout">
-        <Button size="xs" selected={layout === "unified"} class={layout === "unified" ? "bg-sel! text-ink!" : ""} onclick={() => setMode("unified")}>Unified</Button>
-        <Button size="xs" disabled={narrow} title={narrow ? "Widen the panel to use split view" : "Side-by-side diff"} selected={layout === "split"} class={layout === "split" ? "bg-sel! text-ink!" : ""} onclick={() => setMode("split")}>Split</Button>
+      <div class="seg" role="group" aria-label="Diff layout">
+        <Button size="xs" selected={layout === "unified"} onclick={() => setMode("unified")}>Unified</Button>
+        <Button size="xs" disabled={narrow} title={narrow ? "Widen the panel to use split view" : "Side-by-side diff"} selected={layout === "split"} onclick={() => setMode("split")}>Split</Button>
       </div>
-      <Button size="xs" selected={wrap} aria-pressed={wrap} aria-label="Wrap lines" title="Wrap long code lines" onclick={() => wrap = !wrap}>Wrap</Button>
-      <Button size="xs" icon {loading} aria-label="Refresh" title="Refresh diff" onclick={load}>
+      <Button size="xs" class={wrap ? "bg-sel! text-ink!" : ""} aria-pressed={wrap} aria-label="Wrap lines" title="Wrap long code lines" onclick={() => wrap = !wrap}>Wrap</Button>
+      <Button size="xs" icon {loading} aria-label="Refresh" disabled={daemonDown()} title={daemonDown() ? DAEMON_DOWN : "Refresh diff"} onclick={load}>
         {#if !loading}
           <Icon name="refresh-cw" class="size-3.5" />
         {/if}
       </Button>
     </div>
     {#if turn && compact}<div class="col-span-2 flex items-center gap-2">{@render turnBar?.()}</div>{/if}
-    {#if compact && data?.truncated}<span class="col-span-2 text-xs text-warn">Truncated — too large to show in full</span>{/if}
+    {#if compact && data?.truncated}<span class="col-span-2 text-xs text-warn">Cut short: too large to show in full</span>{/if}
     {#if compact && files.length}
       <Select class="diff-file-picker col-span-2 min-w-0 w-full" aria-label="Changed file" title={activeFile} value={activeFile} onchange={(event) => jump(event.currentTarget.value)}>
         {#each orderedFiles as file (file.path)}<option value={file.path}>{file.path.slice(file.path.lastIndexOf('/') + 1)} · {file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : ''} (+{file.additions} −{file.deletions})</option>{/each}
@@ -752,8 +759,8 @@
   .diff-add .word-hot { background: color-mix(in srgb, var(--color-good) 28%, transparent); border-radius: 2px; }
   .diff-del .word-hot { background: color-mix(in srgb, var(--color-bad) 28%, transparent); border-radius: 2px; }
   .diff-del { background: color-mix(in srgb, var(--color-bad) 9%, var(--color-panel)); }
-  .diff-add .line-gutter, .diff-add .line-marker { color: var(--color-good); background: color-mix(in srgb, var(--color-good) 8%, transparent); }
-  .diff-del .line-gutter, .diff-del .line-marker { color: var(--color-bad); background: color-mix(in srgb, var(--color-bad) 8%, transparent); }
+  .diff-add .line-gutter, .diff-add .line-marker { color: color-mix(in srgb, var(--color-good) 75%, var(--color-ink)); background: color-mix(in srgb, var(--color-good) 8%, transparent); }
+  .diff-del .line-gutter, .diff-del .line-marker { color: color-mix(in srgb, var(--color-bad) 75%, var(--color-ink)); background: color-mix(in srgb, var(--color-bad) 8%, transparent); }
   .diff-hunk, .diff-meta {
     padding-top: 0.375rem;
     padding-bottom: 0.375rem;

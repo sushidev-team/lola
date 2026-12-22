@@ -4,12 +4,20 @@
   import { DaemonService } from "@bindings/desktop";
   import type { Acceptance, CaptureRequest, Lesson } from "@bindings/internal/knowledge";
   import Button from "./Button.svelte";
+  import EmptyState from "./EmptyState.svelte";
+  import Icon from "./Icon.svelte";
+  import Skeleton from "./Skeleton.svelte";
   import KnowledgeImprovements from "./KnowledgeImprovements.svelte";
   import Checkbox from "./Checkbox.svelte";
   import Select from "./Select.svelte";
   import Disclosure from "./Disclosure.svelte";
+  import MenuItem from "./MenuItem.svelte";
+  import SidebarMenu from "./SidebarMenu.svelte";
 
   let { project, expanded = false }: { project: string; expanded?: boolean } = $props();
+  // Opened as its own panel the dialog names it and there is nothing to fold away.
+  const panel = untrack(() => expanded);
+  const cap = (s: string) => s && s[0].toUpperCase() + s.slice(1);
   type Mode = "capture" | "accept" | "dispute";
   type Review = { mode: "capture"; request: CaptureRequest; correction: boolean } | { mode: "accept" | "dispute"; request: Acceptance };
   const field = "mt-1 w-full min-w-0 rounded border border-edge bg-canvas px-2 py-1.5 text-ink outline-none focus:border-accent";
@@ -20,6 +28,21 @@
     return Number.isNaN(date.getTime()) ? "" : new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
   }
   let improvements = $state(false);
+  let more = $state<{ x: number; y: number } | null>(null), moreButton = $state<HTMLElement>();
+  // On <body>: the dialog's scrolling body masks and clips what it holds.
+  function portal(node: HTMLElement) {
+    document.body.append(node);
+    return { destroy: () => node.remove() };
+  }
+  function openMore() {
+    if (more) return closeMore(true);
+    const box = moreButton?.querySelector("button")?.getBoundingClientRect();
+    more = { x: (box?.right ?? 0) - 224, y: (box?.bottom ?? 0) + 4 };
+  }
+  function closeMore(focus = false) {
+    more = null;
+    if (focus) moreButton?.querySelector("button")?.focus();
+  }
   let loading = $state(false), busy = $state(false), loaded = $state(false);
   let error = $state(""), notice = $state(""), selected = $state(""), search = $state(""), status = $state("");
   let lessons = $state<Lesson[]>([]);
@@ -115,26 +138,44 @@
   }
 </script>
 
-<section class="min-w-0 rounded-lg border border-edge" aria-label="Workspace learning">
-  <button class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-ink hover:bg-sel/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent" aria-expanded={expanded} disabled={improvements} onclick={() => { expanded = !expanded; if (expanded && !loaded && !mode) void refresh(); }}>
-    <span class="font-medium">Workspace learning</span><span class="text-sm text-faint">{expanded ? "Hide" : "Inspect and curate"}</span>
-  </button>
+<section class="min-w-0" aria-label="Lessons">
+  {#if !panel}<button class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-ink hover:bg-sel/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent" aria-expanded={expanded} disabled={improvements} onclick={() => { expanded = !expanded; if (expanded && !loaded && !mode) void refresh(); }}>
+    <span class="font-medium">Lessons</span><span class="text-sm text-faint">{expanded ? "Hide" : "Inspect and curate"}</span>
+  </button>{/if}
   {#if expanded}
-    <div class="min-w-0 space-y-4 border-t border-edge p-3">
+    <div class="min-w-0 space-y-4">
       {#if improvements}
         {#key project}<KnowledgeImprovements {project} onclose={() => { improvements=false; }} />{/key}
       {:else}
-      <p class="text-sm text-faint">Corrections and verified lessons can guide future sessions. Candidates remain evidence to review; they do not change project rules.</p>
+      <div class="flex items-center justify-between gap-3">
+        <p class="text-ink-2">Lessons you accept guide future sessions. A candidate changes nothing until you review it.</p>
+        {#if !mode}
+          <span class="flex shrink-0 items-center gap-1">
+            <Button icon aria-label="Refresh lessons" title="Refresh lessons" disabled={loading || busy} onclick={() => void refresh()}><Icon name="refresh-cw" size={14} /></Button>
+            <span bind:this={moreButton} class="contents"><Button icon aria-label="More for lessons" title="More" aria-haspopup="menu" aria-expanded={!!more} disabled={loading || busy} onclick={openMore}><Icon name="ellipsis" size={14} /></Button></span>
+            {#if lessons.length}<Button variant="primary" class="ml-1" disabled={loading || busy} onclick={() => void openForm("capture")}>Record a lesson</Button>{/if}
+          </span>
+        {/if}
+      </div>
+      {#if more}
+        <div use:portal class="relative z-90">
+          <button type="button" class="fixed inset-0 cursor-default" tabindex="-1" aria-hidden="true" onclick={() => closeMore()}></button>
+          <SidebarMenu point={more} label="More for lessons" onclose={() => closeMore(true)}>
+            <MenuItem iconName="file-text" onclick={() => { closeMore(); improvements = true; }}>Improvement proposals</MenuItem>
+            <MenuItem iconName="download" onclick={() => { closeMore(); void exportFiles(); }}>Preview LEARNINGS.md</MenuItem>
+          </SidebarMenu>
+        </div>
+      {/if}
       {#if error}<p role="alert" class="selectable whitespace-pre-wrap break-words text-sm text-bad">{error}</p>{/if}
       {#if notice}<p role="status" class="text-sm text-good">{notice}</p>{/if}
-      {#if busy || loading}<p role="status" class="text-sm text-faint">{busy ? "Waiting for the reviewed operation…" : "Loading lessons…"}</p>{/if}
+      {#if busy}<p role="status" class="text-sm text-ink-2">Waiting for the reviewed operation…</p>
+      {:else if loading && !loaded}<div role="status" aria-label="Loading lessons" class="grid gap-3 border-t border-edge pt-4"><Skeleton width="40%" /><Skeleton width="64%" /><Skeleton width="52%" /></div>{/if}
       {#if !mode}
-        <div class="flex flex-wrap gap-2"><Button disabled={loading || busy} onclick={() => { improvements=true; }}>Improvement proposals</Button><Button disabled={loading || busy} onclick={() => void openForm("capture")}>Record a lesson</Button><Button disabled={loading || busy} onclick={() => void refresh()}>Refresh lessons</Button><Button disabled={loading || busy} onclick={() => void exportFiles()}>Preview LEARNINGS.md export</Button></div>
-        <div class="grid gap-3 sm:grid-cols-2"><label class="text-sm text-faint">Find lessons<input class={field} bind:value={search} type="search" /></label><label class="text-sm text-faint">Status<Select class="mt-1" bind:value={status}><option value="">All statuses</option>{#each ["candidate", "active", "disputed", "superseded"] as value}<option value={value}>{value}</option>{/each}</Select></label></div>
-        {#if loaded && !lessons.length}<p class="text-sm text-faint">No lessons recorded for this project yet. Record a correction or let workers submit discoveries for review.</p>{:else if loaded && !visible.length}<p class="text-sm text-faint">No lessons match these filters.</p>{/if}
+        {#if lessons.length}<div class="grid gap-3 sm:grid-cols-2"><label class="text-sm text-faint">Find lessons<input class={field} bind:value={search} type="search" /></label><label class="text-sm text-faint">Status<Select class="mt-1" bind:value={status}><option value="">All statuses</option>{#each ["candidate", "active", "disputed", "superseded"] as value}<option value={value}>{cap(value)}</option>{/each}</Select></label></div>{/if}
+        {#if loaded && !lessons.length}<div class="border-t border-edge"><EmptyState icon="file-text" title="No lessons recorded for this project yet" body="Record a correction yourself, or review what agents submit as they work."><Button variant="primary" size="md" disabled={loading || busy} onclick={() => void openForm("capture")}>Record a lesson</Button></EmptyState></div>{:else if loaded && !visible.length}<p class="text-sm text-faint">No lesson matches these filters.</p>{/if}
         <div class="divide-y divide-edge">{#each visible as lesson (lesson.id)}
-          <button class="flex w-full min-w-0 flex-col gap-1 py-2 text-left text-sm text-ink hover:bg-sel/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent" aria-pressed={selected === lesson.id} onclick={() => { selected = lesson.id; files = {}; }}>
-            <span class="break-words font-medium">{lesson.topic}</span><span class="break-words text-faint">{lesson.status} · v{lesson.version} · {lesson.scope.goal_id ? `Goal ${lesson.scope.goal_id}` : "Project scope"}{lesson.policy ? " · policy proposal" : ""}</span>
+          <button class="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-2 text-left text-ink transition-colors duration-100 hover:bg-sel/50 {selected === lesson.id ? 'bg-sel' : ''} focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent" aria-pressed={selected === lesson.id} onclick={() => { selected = lesson.id; files = {}; }}>
+            <span class="break-words font-medium">{lesson.topic}</span><span class="break-words text-sm text-faint">{cap(lesson.status)} · v{lesson.version} · {lesson.scope.goal_id ? `Goal ${lesson.scope.goal_id}` : "Project scope"}{lesson.policy ? " · policy proposal" : ""}</span>
           </button>
         {/each}</div>
         {#if current}

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/svelte";
+import { render, screen, cleanup, fireEvent, within } from "@testing-library/svelte";
 import ProjectBroadcast from "$lib/components/ProjectBroadcast.svelte";
 import ProjectDetail from "./ProjectDetail.svelte";
 import { store, type ProjectInfo } from "$lib/store.svelte";
@@ -130,5 +130,20 @@ describe("ProjectDetail", () => {
     expect(spy).toHaveBeenCalledWith("acme", "rebase on main");
     expect(await screen.findByText("delivered to 1, deferred for 1 (sent when idle)")).toBeInTheDocument();
     expect((box as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it("closes the actions menu on Escape without leaving Git", async () => {
+    store.projects = [fakeProject()];
+    render(ProjectDetail);
+    const summary = screen.getByLabelText("Project actions");
+    const menu = summary.closest("details")!;
+    menu.open = true;
+    const outside = vi.fn();
+    window.addEventListener("keydown", outside);
+    await fireEvent.keyDown(within(menu).getAllByRole("menuitem", { hidden: true })[0], { key: "Escape" });
+    window.removeEventListener("keydown", outside);
+    expect(menu.open).toBe(false);
+    expect(document.activeElement).toBe(summary);
+    expect(outside).not.toHaveBeenCalled();
   });
 });

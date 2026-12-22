@@ -61,7 +61,7 @@
   const modelRows = $derived.by((): Row[] => {
     if (agent === "opencode") return [{ setting: "model", value: "picker", label: "Choose available model…" }];
     const rows = modelsFor(agent).filter((m) => m.value).map((m): Row => {
-      const [label, detail] = m.label.split(" — ");
+      const [label, detail] = m.label.split(" · ");
       return { setting: "model", value: m.value, label, detail: phone ? caption(m.value, detail) : detail };
     });
     return agent === "claude" ? [{ setting: "model", value: "default", label: phone ? "Default" : "Agent default" }, ...rows] : rows;
@@ -113,7 +113,7 @@
           {:else}
             {#if agent === "claude"}<option value="model=default">Agent default</option>{/if}
             {#each modelsFor(agent).filter((m) => m.value) as model}
-              {@const [name, description] = model.label.split(" — ")}
+              {@const [name, description] = model.label.split(" · ")}
               <option value={"model=" + model.value} data-description={description}>{name}</option>
             {/each}
             <option value="custom">Custom model…</option>
@@ -149,12 +149,12 @@
       <input aria-label="Custom model" bind:value={customModel} {disabled} placeholder="Model ID" class="lola-field w-32 min-w-0"
         onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (validCustom) void choose("model", customModel); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); custom = false; } }} />
       <Button size="xs" disabled={disabled || !validCustom} onclick={() => choose("model", customModel)}>Set model</Button>
-      <Button size="xs" aria-label="Cancel custom model" onclick={() => custom = false}>×</Button>
+      <Button size="xs" aria-label="Cancel custom model" icon onclick={() => custom = false}><Icon name="x" size={14} /></Button>
     {/if}
     {#if talk.settingErrors[sessionId]}
-      <span role="alert"><span class="sr-only">{talk.settingErrors[sessionId]}</span><Button size="xs" class="text-bad!" title={talk.settingErrors[sessionId]} aria-label="Model setting failed — open terminal" onclick={openControls}>!</Button></span>
+      <span role="alert"><span class="sr-only">{talk.settingErrors[sessionId]}</span><Button size="xs" class="text-bad!" title={talk.settingErrors[sessionId]} aria-label="Model setting failed — open terminal" icon onclick={openControls}><Icon name="circle-alert" size={14} /></Button></span>
     {:else if talk.settingNotices[sessionId]}
-      <span role="status"><span class="sr-only">{talk.settingNotices[sessionId]}</span><Button size="xs" title={talk.settingNotices[sessionId]} aria-label="Check model setting in terminal" onclick={openControls}>↗</Button></span>
+      <span role="status"><span class="sr-only">{talk.settingNotices[sessionId]}</span><Button size="xs" title={talk.settingNotices[sessionId]} aria-label="Check model setting in terminal" icon onclick={openControls}><Icon name="arrow-up-right" size={14} /></Button></span>
     {/if}
   </div>
 {/if}
@@ -168,8 +168,8 @@
   .model-check { flex-shrink: 0; color: var(--color-accent); }
   /* Shared select chrome sets width outside Tailwind's layers; scope the
      compact trigger here while the portalled options keep their own width. */
-  .model-settings :global(.lola-select) { width: 68px; flex-shrink: 0; }
-  .model-settings[aria-busy="true"] :global(.lola-select) { width: 92px; }
+  .model-settings :global(.lola-select) { width: 76px; flex-shrink: 0; }
+  .model-settings[aria-busy="true"] :global(.lola-select) { width: 100px; }
   .model-settings :global(.lola-field) { min-height: 24px; height: 24px; padding-block: 2px; }
   .model-settings :global(select) { padding-inline: 6px 24px; border-color: transparent; background: transparent; color: var(--color-ink-2); }
   .model-settings :global(.lola-select-caret) { right: 6px; }

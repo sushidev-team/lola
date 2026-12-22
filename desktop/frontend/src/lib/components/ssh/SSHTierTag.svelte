@@ -7,4 +7,4 @@
   let { tier, short = false }: { tier: string | undefined; short?: boolean } = $props();
 </script>
 
-<span class="inline-flex h-4 shrink-0 items-center rounded-sm border px-1 text-sm leading-none font-medium tracking-wide {tierTagClass(tier)}">{short ? tierShort(tier) : tierWord(tier)}</span>
+<span class="inline-flex h-4 shrink-0 items-center rounded-sm border px-1 text-sm leading-none font-medium {tierTagClass(tier)}">{short ? tierShort(tier) : tierWord(tier)}</span>

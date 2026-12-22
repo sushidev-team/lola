@@ -492,8 +492,8 @@ describe('Project Git workspace', () => {
     await fireEvent.contextMenu(screen.getByRole('button', {name:'feature'}));
     await fireEvent.click(await screen.findByRole('menuitem', {name:'Delete branch…'}));
     const dialog = await screen.findByRole('dialog', {name:'Remove worktree and branch?'});
-    expect(within(dialog).getByText(/ENG-42 — Update dependency/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', {name:'Remove'})).toBeEnabled();
+    expect(within(dialog).getByText(/ENG-42 · Update dependency/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', {name:'Remove worktree'})).toBeEnabled();
     await fireEvent.click(within(dialog).getByRole('button', {name:'Cancel'}));
     await fireEvent.contextMenu(screen.getByRole('button', {name:'feature /repo-feature'}));
     expect(screen.queryByRole('menuitem', {name:'Start session here…'})).toBeNull();
@@ -1009,7 +1009,7 @@ describe('Project Git workspace', () => {
     expect(within(history).getAllByRole('button').find(button => button.hasAttribute('data-commit'))).toHaveAccessibleName('Working changes, 2 files');
     expect(screen.getByRole('button', { name: 'main' })).toHaveAttribute('aria-current', 'true');
     expect(document.querySelector('.checkout-title')).toBeNull();
-    expect(history.querySelector('.commit-refs [title]')).toBeNull();
+    expect(history.querySelector('.commit-refs button[title]')).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Search loaded commits' })).toBeNull();
     await fireEvent.keyDown(window, { key: 'f', ctrlKey: true });
     expect(await screen.findByRole('textbox', { name: 'Search loaded commits' })).toHaveFocus();

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, type Snippet } from 'svelte';
-  import { SvelteMap } from 'svelte/reactivity';
+  import { SvelteSet } from 'svelte/reactivity';
+  import { daemonDown, DAEMON_DOWN } from '$lib/daemondown';
   import { DaemonService } from '@bindings/desktop';
   import type { ReviewPackage } from '@bindings/internal/protocol';
   import { markLocation, markHit, markKind, validMark, arrowHead, simplifyStroke, type MarkKind, type ReviewMark } from '$lib/reviewmaterial';
@@ -31,14 +32,12 @@
   const page = $derived(live.pages[index - screens.length]);
   const total = $derived(screens.length + live.pages.length);
   const caption = $derived(screen?.caption || page?.caption || '');
+  let error = $state('');
   const noteId = $props.id();
-  const noteStates = new SvelteMap<number, 'hidden' | 'pinned'>();
-  const noteVisible = $derived(!!caption && noteStates.get(index) !== 'hidden');
+  const hiddenNotes = new SvelteSet<number>();
+  const noteVisible = $derived(!!caption && !(screen && error) && !hiddenNotes.has(index));
   function toggleNote() {
-    noteStates.set(index, noteVisible ? 'hidden' : 'pinned');
-  }
-  function inspectUnderNote(event: PointerEvent) {
-    if (event.pointerType === 'mouse' && !noteStates.has(index)) noteStates.set(index, 'hidden');
+    if (!hiddenNotes.delete(index)) hiddenNotes.add(index);
   }
   let returnScreen = $state(-1);
   const liveIndex = $derived(screen ? live.screenPages[index] : index - screens.length);
@@ -86,7 +85,7 @@
   let zoom = $state(100);
   const zoomLevels = [100, 150, 200, 300, 400];
   let split = $state(50);
-  let before = $state(''), after = $state(''), error = $state('');
+  let before = $state(''), after = $state('');
   let retry = $state(0);
   let viewport = $state<HTMLDivElement>();
   let zoomFrame = $state<HTMLDivElement>();
@@ -104,7 +103,7 @@
   $effect(() => {
     const node = viewport;
     if (!node) return;
-    const observer = new ResizeObserver(() => { available = {width:node.clientWidth-32,height:node.clientHeight-32}; });
+    const observer = new ResizeObserver(() => { available = {width:node.clientWidth-32,height:node.clientHeight-56}; });
     observer.observe(node);
     return () => observer.disconnect();
   });
@@ -486,7 +485,7 @@
         <Button icon size="xs" aria-label="Review instruction" aria-expanded={noteVisible} aria-controls={noteId} aria-keyshortcuts="i" title={`${noteVisible ? 'Hide' : 'Show'} review instruction · I`} onclick={toggleNote}><Icon name="info" size={14} /></Button>
       {/if}
     </div>
-    <div class="comparison" role="group" aria-label="Comparison mode">
+    <div class="comparison seg" role="group" aria-label="Comparison mode">
       {#each pairedScreen ? modes : [] as item,i}
         <Button size="xs" aria-label={item.label} title={`${item.label} · ${i+1}`} aria-keyshortcuts={String(i+1)} aria-pressed={!!screen && mode === item.id} selected={!!screen && mode === item.id} disabled={item.id !== 'after' && !pairedScreen?.before} onclick={() => chooseMode(item.id)}>
           <Icon name={item.icon} size={14} /><span class="mode-name">{item.label}</span>
@@ -505,7 +504,7 @@
     </div>
   </header>
   {#if caption}
-    <aside class="review-note" id={noteId} aria-label="Review instruction" hidden={!noteVisible} onpointermove={inspectUnderNote}>
+    <aside class="review-note" id={noteId} aria-label="Review instruction" hidden={!noteVisible}>
       {caption}
     </aside>
   {/if}
@@ -522,8 +521,8 @@
   <div class="canvas-body">
   <div class="canvas-area" bind:this={canvasArea}>
   <div class="viewport" bind:this={viewport}>
-    {#if error}<p role="alert" class="p-4 text-warn">Could not load screenshot. <Button onclick={() => retry++}>Retry image</Button></p>
-    {:else if !after || (mode !== 'after' && !before)}<p role="status" class="p-4 text-faint">Loading screenshots…</p>
+    {#if error}<div role="alert" class="canvas-state"><Icon name="image" size={24} /><p>Could not load screenshot.</p><Button size="sm" variant="secondary" disabled={daemonDown()} title={daemonDown() ? DAEMON_DOWN : undefined} onclick={() => retry++}>Retry image</Button></div>
+    {:else if !after || (mode !== 'after' && !before)}<p role="status" class="canvas-state">Loading screenshots…</p>
     {:else}
       <div class="zoom-frame" bind:this={zoomFrame} style:width={`${fitWidth * zoom / 100}px`}>
         {#if mode === 'split'}
@@ -617,22 +616,24 @@
 {/if}
 
 <style>
-  .canvas { min-width:0; height:100%; display:grid; grid-template: auto minmax(0,1fr) / minmax(0,1fr); container-type:inline-size; isolation:isolate; }
-  .canvas-body, .live-item { grid-area:2 / 1; min-height:0; min-width:0; }
+  .canvas { min-width:0; height:100%; display:grid; grid-template: auto auto minmax(0,1fr) / minmax(0,1fr); container-type:inline-size; isolation:isolate; }
+  .canvas-body, .live-item { grid-area:3 / 1; min-height:0; min-width:0; }
   .live-item.parked { opacity:0; pointer-events:none; z-index:-1; }
   .canvas:focus { outline:none; }
   .tools { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:4px 12px; padding:6px 12px; background:var(--color-panel); border-bottom:1px solid var(--color-edge); }
   .screen-name { display:flex; align-items:center; gap:7px; min-width:0; }
   .screen-name strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; font-weight:600; color:var(--color-ink); }
-  .review-note { grid-area:2 / 1; place-self:start; z-index:3; margin:12px; max-width:min(64ch,calc(100% - 24px)); max-height:45%; overflow:auto; overflow-wrap:anywhere; white-space:pre-line; padding:8px 12px; border:1px solid var(--color-edge); border-radius:8px; background:var(--color-panel); box-shadow:0 3px 12px #0003; color:var(--color-ink); font-size:13px; line-height:1.45; }
-  .review-pager { justify-self:end; display:flex; align-items:center; gap:3px; padding:1px 2px; border-radius:8px; background:var(--color-accent-fill); color:var(--color-accent-ink); }
+  .review-note { grid-area:2 / 1; max-height:96px; overflow:auto; overflow-wrap:anywhere; white-space:pre-line; padding:8px 12px; border-bottom:1px solid var(--color-edge); background:var(--color-panel); color:var(--color-ink-2); font-size:13px; line-height:1.45; }
+  .review-pager { justify-self:end; display:flex; align-items:center; gap:3px; padding:1px 2px; border-radius:6px; background:var(--color-accent-fill); color:var(--color-accent-ink); }
   .page-count { display:flex; align-items:baseline; justify-content:center; gap:4px; min-width:32px; font-size:13px; line-height:1; font-variant-numeric:tabular-nums; }
-  .page-count strong { font-weight:700; }
+  .page-count strong { font-weight:600; color:var(--color-ink); }
   .page-divider { opacity:.65; }
   .review-pager :global(.page-arrow:disabled) { opacity:.52; }
-  .review-pager :global(.page-arrow:enabled:hover) { background:var(--color-accent-fill-hover); }
+  .review-pager :global(.page-arrow:enabled:hover) { background:var(--color-sel); color:var(--color-ink); }
   .review-pager :global(.page-arrow:focus-visible) { outline:2px solid var(--color-accent); outline-offset:-2px; }
-  .comparison { justify-self:center; display:flex; align-items:center; padding:2px; border:1px solid var(--color-edge); border-radius:7px; background:var(--color-canvas); }
+  .comparison { justify-self:center; display:flex; align-items:center; gap:2px; }
+  .canvas-state { display:grid; justify-items:center; gap:10px; margin:auto; padding:24px; text-align:center; color:var(--color-ink-2); font-size:13px; }
+  .canvas-state :global(svg) { color:var(--color-faint); }
   @container (max-width: 900px) {
     .mode-name, .pin-label { display:none; }
   }
@@ -659,7 +660,7 @@
   .tool-group { display:flex; align-items:center; gap:3px; }
   .canvas-body { display:grid; grid-template-columns:minmax(0,1fr); min-height:0; }
   .canvas-area { position:relative; min-width:0; min-height:0; }
-  .viewport { height:100%; min-width:0; min-height:0; overflow:auto; overflow-anchor:none; background:var(--color-canvas); padding:16px; display:flex; }
+  .viewport { height:100%; min-width:0; min-height:0; overflow:auto; overflow-anchor:none; background:var(--color-canvas); padding:40px 16px 16px; display:flex; }
   .zoom-frame { margin:auto; flex-shrink:0; }
   .image-stage { position:relative; width:100%; }
   .annotation-surface { position:absolute; z-index:3; inset:0; width:100%; height:100%; cursor:crosshair; touch-action:none; border:0; background:transparent; }
@@ -671,8 +672,9 @@
   .split-view { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
   figcaption { color:var(--color-ink-2); margin-bottom:8px; font-size:12px; }
   .hint { color:var(--color-ink-2); font-size:12px; line-height:1.6; margin-top:12px; }
-  .image-label { position:absolute; top:8px; padding:3px 7px; font-size:11px; color:var(--color-ink); background:var(--color-panel); border:1px solid var(--color-edge); border-radius:4px; pointer-events:none; }
-  .before-label { left:8px; } .after-label { right:8px; }
+  /* Above the picture, never on it: a label over the page hides what is being compared. */
+  .image-label { position:absolute; bottom:calc(100% + 6px); font-size:12px; line-height:16px; color:var(--color-ink-2); pointer-events:none; }
+  .before-label { left:0; } .after-label { right:0; }
   .pin { position:absolute; z-index:2; width:26px; height:26px; transform:translate(-50%,-50%); border-radius:50%; background:var(--color-accent-fill); color:var(--color-accent-ink); border:2px solid var(--color-accent); cursor:pointer; font-size:12px; }
   .pin.chosen { outline:2px solid var(--color-ink); outline-offset:2px; }
   .shapes { position:absolute; inset:0; width:100%; height:100%; z-index:1; pointer-events:none; overflow:visible; }

@@ -28,7 +28,6 @@
   let useAgent = $state(nav.sessionAgent);
   let prompt = $state("");
   let promptEl = $state<HTMLTextAreaElement>();
-  let nameEl = $state<HTMLInputElement>();
   let name = $state("");
   let branch = $state("");
   let branchChoice = $state(":new");
@@ -72,6 +71,15 @@
     if (location === "checkout") return !!checkoutPath;
     return location !== "worktree" || (!!chosenBranch && (!createBranch || base !== CUSTOM_BASE || !!customBase.trim()));
   });
+  // Said beside a disabled Start, so it never reads as broken.
+  const missing = $derived.by(() => {
+    if (canStart || busy) return "";
+    if (!selected) return "Choose a project.";
+    if (location === "checkout") return worktreesLoading ? "" : "Choose a worktree.";
+    if (createBranch && !chosenBranch) return asksPrompt ? "Describe the task or name a branch." : "Name the new branch.";
+    return createBranch ? "Enter the base branch." : "Enter the branch name.";
+  });
+  const caption = "grid min-w-0 gap-1.5 text-ink";
   const field = "w-full rounded border border-edge bg-canvas px-2 py-1.5 text-ink outline-none focus:border-accent";
 
   function close() { if (!busy && !picking) nav.closeOverlay(); }
@@ -170,7 +178,6 @@
 
   onMount(() => {
     overlayClose.register(close);
-    void tick().then(() => (promptEl ?? nameEl)?.focus());
     return () => overlayClose.unregister(close);
   });
 
@@ -197,26 +204,26 @@
 </script>
 
 <Modal title={temporary ? "New temporary session" : "New session"} titleHelp={temporary ? "A shell without project setup. It stays available when you leave the view or close the app." : ""} onClose={close} width="560px">
-  <form class="grid gap-4" onsubmit={(e) => { e.preventDefault(); void create(); }}>
+  <form id={`${promptId}-form`} class="grid gap-4" onsubmit={(e) => { e.preventDefault(); void create(); }}>
     {#if asksPrompt}
       <div class="grid gap-2">
-        <label for={promptId} class="text-lg text-ink">What should {agent} do?</label>
+        <label for={promptId} class="text-ink">What should {agent} do?</label>
         <div class="relative">
-          <textarea id={promptId} aria-describedby={`${promptId}-hint`} bind:this={promptEl} bind:value={prompt} rows="3" class="{field} block resize-none px-3! pb-8! text-prose caret-accent focus:border-ink/35 focus-visible:outline-none!" disabled={busy} oninput={grow} onkeydown={promptKey}></textarea>
+          <textarea id={promptId} data-initial-focus placeholder="Fix the rounding on split payments and add a test" aria-describedby={`${promptId}-hint`} bind:this={promptEl} bind:value={prompt} rows="4" class="{field} block resize-none px-3! pt-2.5! pb-8! text-prose caret-accent placeholder:text-placeholder focus:border-ink/35 focus-visible:outline-none!" disabled={busy} oninput={grow} onkeydown={promptKey}></textarea>
           <span id={`${promptId}-hint`} class="pointer-events-none absolute right-3 bottom-2 select-none text-xs font-normal tracking-normal text-faint">⇧↩ for a new line</span>
         </div>
       </div>
     {/if}
 
     <div class="grid gap-3 {temporary ? '' : 'min-[480px]:grid-cols-2'}">
-      <label class="grid gap-1.5 text-sm">Project
+      <label class={caption}>Project
         <Select bind:value={project} disabled={busy || !!fixedCheckout} onchange={() => { location = project ? (location === "temporary" ? "worktree" : location) : "temporary"; if (project && !nav.sessionAgent && location === "temporary") useAgent = true; }}>
           <option value="">No project, temporary shell</option>
           {#each store.projects.filter(p => p.path) as p (p.name)}<option value={p.name}>{store.displayNameFor(p.name)}</option>{/each}
         </Select>
       </label>
       {#if !temporary}
-        <label class="grid gap-1.5 text-sm">Run
+        <label class={caption}>Run
           <Select value={runAgent ? "agent" : "shell"} disabled={busy} onchange={(e) => useAgent = e.currentTarget.value === "agent"}>
             <option value="agent" disabled={shellOnly}>Coding agent</option><option value="shell">Shell</option>
           </Select>
@@ -225,10 +232,10 @@
     </div>
 
     {#if temporary}
-      <label class="grid gap-1.5 text-sm">Name
-        <input bind:this={nameEl} class={field} bind:value={name} maxlength="100" placeholder="e.g. Investigate checkout (optional)" disabled={busy} />
+      <label class={caption}>Name
+        <input data-initial-focus class={field} bind:value={name} maxlength="100" placeholder="Investigate checkout (optional)" disabled={busy} />
       </label>
-      <div class="grid gap-1.5 text-sm">
+      <div class={caption}>
         <label for="temporary-session-directory">Directory</label>
         <div class="flex items-center gap-2">
           <input id="temporary-session-directory" class={field} bind:value={path} placeholder="Optional, uses the default from Settings" disabled={busy || picking} />
@@ -238,19 +245,19 @@
     {:else}
       <div class="grid gap-3 {location !== 'main' && !fixedCheckout ? 'min-[480px]:grid-cols-2' : ''}">
         {#if fixedCheckout}
-          <div class="grid gap-1.5 text-sm">
+          <div class={caption}>
             <span>Existing worktree</span>
             <span class="break-all font-mono text-ink">{fixedCheckout}</span>
           </div>
         {:else}
-          <label class="grid gap-1.5 text-sm">Location
+          <label class={caption}>Location
             <Select bind:value={location} disabled={busy}>
               <option value="worktree">New worktree</option><option value="checkout">Existing worktree</option><option value="main" disabled={mainBlocked}>Main checkout</option>
             </Select>
           </label>
         {/if}
         {#if location === "worktree"}
-          <label class="grid gap-1.5 text-sm">Branch
+          <label class={caption}>Branch
             <Select bind:value={branchChoice} disabled={busy || branchesLoading}>
               <option value=":new">Create new branch…</option>
               {#each branches as b (b)}<option value={b}>{b}</option>{/each}
@@ -258,7 +265,7 @@
             </Select>
           </label>
         {:else if location === "checkout" && !fixedCheckout}
-          <label class="grid min-w-0 gap-1.5 text-sm">Worktree
+          <label class={caption}>Worktree
             <Select bind:value={worktreePath} disabled={busy || worktreesLoading || !availableTrees.length}>
               <option value="">{worktreesLoading ? "Loading worktrees…" : "Select a worktree…"}</option>
               {#each availableTrees as tree (tree.path)}
@@ -286,10 +293,10 @@
         {#if branchesLoading}<p class="text-sm text-faint" role="status">Loading branches…</p>{/if}
         {#if branchesUnavailable}<p class="text-sm text-faint" role="status">Could not list branches. Create a new branch or choose Other existing branch to enter a name.</p>{/if}
         {#if branchChoice === ":existing"}
-          <label class="grid gap-1.5 text-sm">Existing branch<input class={field} bind:value={existingBranch} required placeholder="Branch name" disabled={busy} /></label>
+          <label class={caption}>Existing branch<input class={field} bind:value={existingBranch} required placeholder="Branch name" disabled={busy} /></label>
         {/if}
         {#if createBranch}
-          <label class="grid gap-1.5 text-sm">New branch<input class={field} bind:value={branch} oninput={() => (branchEdited = true)} required placeholder="fix/checkout" disabled={busy} /></label>
+          <label class={caption}>New branch<input class={field} bind:value={branch} oninput={() => (branchEdited = true)} required placeholder="fix/checkout" disabled={busy} /></label>
         {:else}
           <p class="text-sm text-faint">Works directly on this branch in a separate worktree. The branch is kept when the session is removed.</p>
         {/if}
@@ -300,20 +307,20 @@
         <div class="grid gap-4 pt-3 pl-2">
           <div class="grid gap-3 {runAgent ? 'min-[480px]:grid-cols-2' : ''}">
             {#if runAgent}
-              <label class="grid gap-1.5 text-sm">Agent
+              <label class={caption}>Agent
                 <Select bind:value={agentKind} disabled={busy}>
-                  <option value="">Project default ({selected?.agent || "claude"})</option>
+                  <option value="">Project default ({agentName(selected?.agent)})</option>
                   <option value="claude">Claude</option><option value="codex">Codex</option><option value="opencode">OpenCode</option>
                 </Select>
               </label>
             {/if}
-            <label class="grid gap-1.5 text-sm">Name
-              <input bind:this={nameEl} class={field} bind:value={name} maxlength="100" placeholder="Session name (optional)" disabled={busy} />
+            <label class={caption}>Name
+              <input class={field} bind:value={name} maxlength="100" placeholder="Session name (optional)" disabled={busy} />
             </label>
           </div>
           {#if location === "worktree" && createBranch}
             <div class="grid gap-3">
-              <label class="grid gap-1.5 text-sm">Base branch
+              <label class={caption}>Base branch
                 <Select bind:value={base} disabled={busy || branchesLoading}>
                   <option value="">{branchesLoading ? "Loading branches…" : selected?.defaultBranch ? `${selected.defaultBranch} (project default)` : "Project default"}</option>
                   {#each branches.filter(b => b !== selected?.defaultBranch) as b (b)}<option value={b}>{b}</option>{/each}
@@ -321,7 +328,7 @@
                 </Select>
               </label>
               {#if base === CUSTOM_BASE}
-                <label class="grid gap-1.5 text-sm">Other base branch<input class={field} bind:value={customBase} required placeholder="Branch name" disabled={busy} /></label>
+                <label class={caption}>Other base branch<input class={field} bind:value={customBase} required placeholder="Branch name" disabled={busy} /></label>
               {/if}
             </div>
           {/if}
@@ -330,9 +337,12 @@
     {/if}
 
     {#if error}<p class="text-sm text-bad" role="alert">{error}</p>{/if}
+  </form>
+  {#snippet footer()}
     <div class="dialog-actions">
       <Button class="cancel" onclick={close} disabled={busy || picking}>Cancel</Button>
-      <Button variant="primary" type="submit" loading={busy} disabled={busy || picking || !canStart}>Start <span aria-hidden="true">↩</span></Button>
+      {#if missing}<span class="text-sm text-faint" data-start-hint>{missing}</span>{/if}
+      <Button variant="primary" type="submit" form={`${promptId}-form`} loading={busy} disabled={busy || picking || !canStart}>Start <span aria-hidden="true">↩</span></Button>
     </div>
-  </form>
+  {/snippet}
 </Modal>

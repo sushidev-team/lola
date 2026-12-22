@@ -55,7 +55,7 @@
         <Icon name={expanded ? "chevron-down" : "chevron-right"} size={14} class="ml-auto text-faint" />
       </button>
     {:else}
-    <div class="flex items-center gap-2 {embedded ? 'pb-3' : 'border-b border-edge/60 px-3 py-2'}">
+    <div class="flex items-center gap-2 {embedded ? 'pb-2' : 'border-b border-edge/60 px-3 py-2'}">
       {#if embedded}<h3 class="cv-overview-heading">Agent report</h3>{:else}<span class="label text-faint">Agent report</span>{/if}
       {#if !embedded && b.phase}
         <!-- A dot of the phase's own colour beside the word, so the stage reads
@@ -75,7 +75,7 @@
     {/if}
 
     {#if !collapsed}
-    <div class:mt-4={collapsible} class="flex flex-col gap-5 transition-opacity duration-500 {embedded ? '' : 'px-3 py-3.5'}" class:opacity-60={stale}>
+    <div class:mt-4={collapsible} class="flex flex-col gap-4 transition-opacity duration-500 {embedded ? '' : 'px-3 py-3.5'}" class:opacity-60={stale}>
       {#if b.blocked}
         <!-- Orange is the app's "you are needed" colour (the needs-you pill). It
              is still the agent's claim, so it is worded as one — and it says how
@@ -114,7 +114,7 @@
             <span class="num ml-auto font-medium text-ink">{progressText(b)}</span>
           </div>
           <div
-            class="h-2 overflow-hidden rounded-full bg-edge/60"
+            class="h-1 overflow-hidden rounded-full bg-edge/60"
             role="progressbar"
             aria-label="reported progress"
             aria-valuemin="0"
@@ -122,11 +122,9 @@
             aria-valuenow={b.percent}
           >
             <div
-              class="relative h-full overflow-hidden rounded-full bg-good transition-[width] duration-700 ease-out"
+              class="h-full rounded-full {complete ? 'bg-good' : 'bg-accent'} transition-[width] duration-200 ease-out"
               style="width:{b.percent}%"
-            >
-              {#if live}<span class="shimmer" aria-hidden="true"></span>{/if}
-            </div>
+            ></div>
           </div>
         </div>
       {/if}
@@ -134,17 +132,14 @@
       {#if todos.length}
         <div>
           {@render heading("Plan")}
-          <!-- A timeline: one marker per item on a hairline rail, which turns
-               green behind each finished step. -->
+          <!-- A timeline: one marker per item on a hairline rail. -->
           <ol class="flex flex-col">
             {#each todos as t, i (i)}
               {@const last = i === todos.length - 1}
-              <li class="relative flex items-start gap-2.5 pb-3 last:pb-0">
+              <li class="relative flex items-start gap-2 pb-2 last:pb-0">
                 {#if !last}
                   <span
-                    class="absolute top-[19px] bottom-[3px] left-[7.5px] w-px transition-colors duration-500 {t.state === 'done'
-                      ? 'bg-good/50'
-                      : 'bg-edge/60'}"
+                    class="absolute top-[19px] bottom-[3px] left-[7.5px] w-px bg-edge/60"
                     aria-hidden="true"
                   ></span>
                 {/if}
@@ -153,7 +148,7 @@
                 </span>
                 <span
                   class="selectable min-w-0 break-words transition-colors duration-500 {t.state === 'done'
-                    ? 'text-faint line-through decoration-edge'
+                    ? 'text-faint'
                     : t.state === 'active'
                       ? 'font-medium text-ink'
                       : 'text-ink-2'}">{t.text}</span
@@ -220,25 +215,6 @@
     }
     50% {
       opacity: 1;
-    }
-  }
-
-  /* A soft highlight drifting across the FILLED part of the bar. It lives inside
-     the fill (overflow hidden there), so an empty bar never shimmers. */
-  .shimmer {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, white 35%, transparent) 50%, transparent 100%);
-    transform: translateX(-100%);
-    animation: shimmer 2.8s ease-in-out infinite;
-  }
-  @keyframes shimmer {
-    0% {
-      transform: translateX(-100%);
-    }
-    60%,
-    100% {
-      transform: translateX(100%);
     }
   }
 </style>

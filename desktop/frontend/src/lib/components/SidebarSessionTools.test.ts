@@ -43,7 +43,7 @@ describe('session tools', () => {
     nav.scopeTo('app');
     const { target } = background();
     await fireEvent.contextMenu(target);
-    await fireEvent.click(screen.getByRole('menuitem', { name: /Open a PR/ }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: /Pull requests/ }));
     expect(nav.view).toBe('prpicker');
     expect(nav.project).toBe('app');
     expect(screen.queryByRole('menu')).toBeNull();
@@ -61,7 +61,7 @@ describe('session tools', () => {
     render(SidebarSessionTools);
     const plus = screen.getByRole('button', { name: 'New session' });
     await fireEvent.click(plus);
-    await fireEvent.click(screen.getByRole('menuitem', { name: /Open a PR/ }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: /Pull requests/ }));
     expect(screen.getByRole('menuitem', { name: 'Website' })).toHaveFocus();
     expect(screen.queryByRole('menuitem', { name: /local|outside|suite/ })).toBeNull();
     await fireEvent.click(screen.getByRole('menuitem', { name: 'Back to session options' }));
@@ -75,7 +75,7 @@ describe('session tools', () => {
     const open = vi.spyOn(store, 'openManual').mockResolvedValue(undefined);
     render(SidebarSessionTools);
     await fireEvent.click(screen.getByRole('button', { name: 'New session' }));
-    expect(screen.getByRole('menuitem', { name: /Open a PR/ })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: /Pull requests/ })).toBeDisabled();
     await fireEvent.keyDown(screen.getByRole('menuitem', { name: /New session/ }), { key: 'ArrowDown' });
     expect(screen.getByRole('menuitem', { name: /Start a ticket/ })).toHaveFocus();
     await fireEvent.click(screen.getByRole('menuitem', { name: 'Project shell' }));

@@ -87,10 +87,10 @@ describe("BestOfOverlay", () => {
   it("lays the attempts side by side and marks the suggestion", async () => {
     bestOf.open("lola-web-fe-5-b1");
     render(BestOfOverlay);
-    await screen.findByText("claude@opus");
+    await screen.findByText("opus");
     expect(BestOfCompare).toHaveBeenCalledWith("lola-web-fe-5-b1");
-    expect(screen.getByText("clean")).toBeInTheDocument();
-    expect(screen.getByText("2B")).toBeInTheDocument();
+    expect(screen.getByText("No findings")).toBeInTheDocument();
+    expect(screen.getByText("2 blockers")).toBeInTheDocument();
     expect(screen.getByText("gone")).toBeInTheDocument();
     expect(screen.getByTitle(/suggested/)).toBeInTheDocument();
     expect(screen.getByTitle("no merge-base")).toBeInTheDocument();
@@ -99,7 +99,7 @@ describe("BestOfOverlay", () => {
   it("keeps an attempt only after the confirmation", async () => {
     bestOf.open("lola-web-fe-5-b1");
     render(BestOfOverlay);
-    await screen.findByText("claude@opus");
+    await screen.findByText("opus");
     const keeps = screen.getAllByRole("button", { name: "Keep" });
     await fireEvent.click(keeps[1]);
     expect(BestOfPick).not.toHaveBeenCalled();
@@ -129,7 +129,7 @@ describe("BestOfOverlay", () => {
     });
     bestOf.open("lola-web-fe-5-b1");
     render(BestOfOverlay);
-    await screen.findByText("claude@opus");
+    await screen.findByText("opus");
     await fireEvent.click(screen.getAllByRole("button", { name: "Keep" })[1]);
     BestOfCompare.mockResolvedValue({ ...GROUP, picked: "lola-web-fe-5-b2" });
     confirm.accept();

@@ -249,9 +249,9 @@
         </aside>
       {/if}
 
-      <!-- The same toggle as beside the activity bar, to get back. Its inset is that row's own (.cv-activity-map: 12px 20px, a 28px track), so it does not move between the two views. -->
+      <!-- The same toggle as beside the activity bar, to get back. Its inset is that row's own (.cv-activity-map: 8px 20px, a 28px track), so it does not move between the two views. -->
       {#if offered && session && activeTab === AGENT && terminalName}
-        <div class="pointer-events-none z-10 flex items-start justify-end px-5 pt-3" style={mainStyle}><div class="pointer-events-auto"><RawToggle on onclick={() => ssh.selectCell(id, { key: "conversation", kind: "conversation" })} /></div></div>
+        <div class="pointer-events-none z-10 flex items-start justify-end px-5 pt-2" style={mainStyle}><div class="pointer-events-auto"><RawToggle on onclick={() => ssh.selectCell(id, { key: "conversation", kind: "conversation" })} /></div></div>
       {/if}
 
       {#if noPane}
@@ -263,10 +263,6 @@
             {/if}
           </div>
         </div>
-      {/if}
-
-      {#if !sessionId}
-        <div class="grid min-h-0 place-items-center text-sm text-faint" style="grid-area:1/1">Select a session from the sidebar.</div>
       {/if}
 
       {#if endedRecord}

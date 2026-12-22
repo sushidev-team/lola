@@ -142,13 +142,13 @@
   data-dock-group={id}
 >
   <div class="grid min-h-0 min-w-0 overflow-hidden bg-panel {drawer ? 'shadow-xl' : ''}" style="grid-template-rows:{TAB_STRIP_H}px minmax(0,1fr)">
-    <div class="@container grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-stretch border-b border-edge/60 bg-canvas text-sm" title={systemActive ? "Drag tabs to split or join panels. Drag dividers to resize." : label}>
+    <div class="@container grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-stretch border-b border-edge/60 bg-canvas" title={systemActive ? "Drag tabs to split or join panels. Drag dividers to resize." : label}>
       <div bind:this={strip} role="tablist" aria-label="Session panels" class="dock-strip scrolling-tabs relative flex min-w-0" data-more={more || undefined} onwheel={wheel} onscroll={measure}>
         {#each tabs as tab, i (tab)}
           {@const on = tab === active}
           <div
             role="presentation"
-            class="group relative flex max-w-44 min-w-16 shrink-0 touch-none items-center border-b-2 pl-2.5 select-none {on ? 'border-accent text-ink' : 'border-transparent text-faint hover:text-ink'} {dragging === tab ? 'opacity-50' : ''}"
+            class="group relative flex max-w-44 min-w-16 shrink-0 touch-none items-center pl-2.5 select-none transition-colors duration-120 {on ? 'text-ink shadow-[inset_0_-2px_var(--color-accent)]' : 'text-faint hover:text-ink'} {dragging === tab ? 'opacity-50' : ''}"
             data-dock-tab={tab}
             onpointerdown={(e) => ondragstart?.(e, tab)}
             oncontextmenu={(e) => {
@@ -170,7 +170,7 @@
         {#if more}<Button size="xs" icon class="h-5! w-5!" aria-label="List {tabs.length} tabs" aria-haspopup="menu" title="All tabs" onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onlist(tabs, r.right, r.bottom + 4, e.detail === 0); }}>⌄</Button>{/if}
         <!-- Only where there is room for it. The magenta chrome and the tooltip still say who
              wrote this, and the page cannot draw over either. -->
-        {#if !systemActive}<span class="hidden whitespace-nowrap text-magenta @min-[360px]:inline">by {agent}</span>{/if}
+        {#if !systemActive}<span class="hidden whitespace-nowrap text-sm text-magenta @min-[360px]:inline">by {agent}</span>{/if}
         {#if onhide}<Button size="xs" icon class="h-5! w-5!" aria-label="Hide widgets" title="Hide" onclick={onhide}><Icon name="chevron-right" size={14} /></Button>{/if}
       </div>
     </div>

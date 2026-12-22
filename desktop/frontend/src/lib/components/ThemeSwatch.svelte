@@ -16,7 +16,7 @@
   type="button"
   aria-label={compact ? f.label : undefined}
   aria-pressed={selected}
-  class="grid min-w-0 rounded-lg border text-left {compact ? 'gap-1.5 p-2' : 'gap-2 p-2.5'} {selected ? 'ring-2 ring-accent' : ''}"
+  class="grid min-w-0 rounded-lg border text-left {compact ? 'gap-1.5 p-2' : 'gap-2 p-2.5'} {selected ? 'ring-1 ring-accent' : ''}"
   style="background:{f.base};border-color:{selected ? f.sky : f.surface1}"
   {onclick}
 >
@@ -27,8 +27,8 @@
         <Icon name="check" size={12} />
       </span>
     {:else}
-      <span class="ml-auto shrink-0 text-[10px] leading-none font-medium tracking-[0.03em] uppercase" style="color:{f.overlay1}">
-        {f.dark ? 'dark' : 'light'}
+      <span class="ml-auto shrink-0 text-sm" style="color:{f.subtext0}">
+        {f.dark ? 'Dark' : 'Light'}
       </span>
     {/if}
   </span>

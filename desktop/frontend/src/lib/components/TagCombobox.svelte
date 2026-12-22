@@ -139,7 +139,7 @@
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <li id={`${id}-opt-${i}`} role="option" aria-selected={i === active} tabindex="-1"
           data-active={i === active ? "" : undefined}
-          class="flex cursor-pointer items-center justify-between gap-3 px-2.5 py-1.5 text-sm {i === active ? 'bg-edge text-ink' : 'text-ink'}"
+          class="flex cursor-pointer items-center justify-between gap-3 px-2.5 py-1.5 text-sm {i === active ? 'bg-sel text-ink' : 'text-ink'}"
           onmousedown={(e) => { e.preventDefault(); add(s.value); }}
           onclick={(e) => { if (e.detail === 0) { add(s.value); input?.focus(); } }}
           onmouseenter={() => (active = i)}>

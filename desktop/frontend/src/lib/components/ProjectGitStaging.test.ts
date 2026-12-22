@@ -248,6 +248,12 @@ describe('Project Git staging',()=>{
 });
 
 const planning = {id:'job-1',phase:'planning',completed:0,total:0,subject:'',stopping:false,done:false,error:''};
+it('prints what still blocks the commit, and describes the button with it',async()=>{
+ const {git}=setup();git.subject='';
+ const button=await screen.findByRole('button',{name:/^Commit \d/});
+ await waitFor(()=>expect(button).toHaveAccessibleDescription('Write a summary to commit.'));
+ expect(screen.getByText('Write a summary to commit.')).toBeVisible();
+});
 describe('AI commit',()=>{
  it('confirms existing staged files before starting and keeps the draft',async()=>{
   const {git,oncommitted}=setup();git.subject='Keep my manual draft';

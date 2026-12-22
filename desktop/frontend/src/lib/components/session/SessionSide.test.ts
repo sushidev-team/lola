@@ -12,6 +12,9 @@ import ConfirmDialog from '../ConfirmDialog.svelte';
 import SessionPreview from './SessionPreview.svelte';
 import PreviewWorkspace from './PreviewWorkspace.svelte';
 import SessionSide from './SessionSide.svelte';
+import SessionBrief from './SessionBrief.svelte';
+import SessionDev from './SessionDev.svelte';
+import OverviewChecks from './OverviewChecks.svelte';
 
 afterEach(cleanup);
 
@@ -792,7 +795,8 @@ it('keeps duplicate pages live and targets toolbar actions at the selected route
     const reopen = sidebar.getByRole('button', { name: 'Open preview' });
     reopen.focus();
     await fireEvent.click(reopen);
-    expect(screen.getByRole('button', { name: 'Page sidebar' })).toHaveFocus();
+    // A dialog takes focus on its own box, not on whichever control comes first.
+    expect(screen.getByRole('dialog', { name: 'Preview' })).toHaveFocus();
     expect(activeFrame()).toBe(second);
     expect(second.getAttribute('style')).toContain('390px');
     await fireEvent.click(screen.getByRole('tab', { name: 'Billing' }));
@@ -1170,4 +1174,36 @@ it('uses Escape on the open comment before clearing feedback or closing Preview'
     expect(screen.getByText(/again to clear preview feedback/)).toBeVisible();
     expect(feedback.elementsFor(id)).toHaveLength(1);
   } finally { preview.close(); feedback.clear(id); }
+});
+
+it('shows a command once, with its latest result, and joins a report that names the same command', async () => {
+  const { container } = (() => {
+    freshSession({ board: { checks: [{ name: 'npm test', state: 'pass', summary: '12 passed' }, { name: 'svelte-check', state: 'fail', summary: '2 errors' }] } });
+    return render(OverviewChecks, { session: store.sessions[0], onJump: () => {}, tests: [
+      { id: 'one', kind: 'test', label: 'Ran npm test', status: 'error', at: '' },
+      { id: 'two', kind: 'test', label: 'Ran npm test', status: 'ok', at: '' },
+    ] as never });
+  })();
+  expect(container.querySelectorAll('li')).toHaveLength(2);
+  expect(screen.getByRole('button', { name: /npm test\s*12 passed\s*Completed/ })).toBeInTheDocument();
+  expect(screen.getByText('Ran in this session')).toBeInTheDocument();
+  expect(screen.getByText(/^Reported by/)).toBeInTheDocument();
+});
+
+it('keeps the lines of a Markdown list in the brief', () => {
+  const id = freshSession({ issue: '' });
+  ssh.view(id).items = [{ id: 'ask', kind: 'human', human: { origin: 'initial', text: 'Intro.\n- First\n- Second' } }] as never;
+  render(SessionBrief, { sessionId: id });
+  expect(screen.getByText('First')).toBeInTheDocument();
+  expect(screen.getByText('Second')).toBeInTheDocument();
+});
+
+it('cannot stop dev while the daemon is down, and says why', () => {
+  freshSession({ devCommands: ['npm run dev'], devActive: true });
+  store.alive = false;
+  render(SessionDev, { session: store.sessions[0] });
+  const stop = screen.getByRole('button', { name: 'Stop dev' });
+  expect(stop).toBeDisabled();
+  expect(stop).toHaveAttribute('title', expect.stringMatching(/daemon is down/));
+  store.alive = true;
 });

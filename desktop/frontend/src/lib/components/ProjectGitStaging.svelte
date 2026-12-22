@@ -55,6 +55,34 @@
       }
     });
   });
+  // Rows that just moved between the two lists slide in, so the eye can follow them.
+  let arrived = $state<string[]>([]);
+  let known: { git: ProjectGitState; rows: Set<string> } | undefined;
+  $effect(() => {
+    const state = git, loaded = !!data, rows = [...staged.map(file => `staged:${file.path}`), ...unstaged.map(file => `unstaged:${file.path}`)];
+    untrack(() => {
+      const before = known;
+      known = loaded ? { git: state, rows: new Set(rows) } : undefined;
+      if (before?.git !== state) { arrived = []; return; }
+      const fresh = rows.filter(row => !before.rows.has(row));
+      if (fresh.length) arrived = fresh.length > 40 ? [] : fresh;
+    });
+  });
+  const subjectLength = $derived([...git.subject].length);
+  let justCommitted = $state(false);
+  let committedTimer: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => clearTimeout(committedTimer));
+  function celebrate() {
+    clearTimeout(committedTimer);
+    justCommitted = true;
+    committedTimer = setTimeout(() => justCommitted = false, 1_600);
+  }
+  const commitBlocker = $derived(
+    !data || amendStale ? ''
+    : conflicts ? 'Resolve the conflicts to commit.'
+    : data?.operation && data.operation !== 'merge' ? 'Finish the current operation to commit.'
+    : !staged.length && data?.operation !== 'merge' ? 'Stage files to commit.'
+    : !git.subject.trim() ? 'Write a summary to commit.' : '');
   function groupKey(staged: boolean): GroupKey { return staged ? 'staged' : 'unstaged'; }
   function selectedPaths(staged: boolean) { return selections[groupKey(staged)]; }
   function visibleTree(entries: GitFile[], staged: boolean, prefix = ''): GitFile[] {
@@ -111,6 +139,7 @@
   function toggle(key: string) { const next = new Set(collapsed); if (next.has(key)) next.delete(key); else next.add(key); collapsed = next; }
   function folders(entries: GitFile[], prefix: string) { return [...new Set(entries.map(file => file.path.slice(prefix.length)).filter(path => path.includes('/')).map(path => path.slice(0, path.indexOf('/'))))].sort((a,b) => a.localeCompare(b)); }
   function status(file: GitFile, staged: boolean) { return file.conflict ? '!' : file.untracked ? '+' : (staged ? file.index : file.worktree).trim() || 'M'; }
+  function statusTone(letter: string) { return letter === '+' || letter === 'A' ? 'text-good' : letter === 'D' ? 'text-bad' : 'text-orange'; }
   async function discardFiles(only?: string[]) {
     if (git.busy || !unstaged.length || conflicts || data?.operation) return;
     const state = git, historyRef = ref, count = limit;
@@ -154,7 +183,7 @@
   }
   async function commit(state: ProjectGitState, amend: boolean, head: string, branch: string, count: number) {
     const ok = await state.act(amend ? 'amend' : 'commit', [], branch, count, head);
-    if (ok && state === git) oncommitted();
+    if (ok && mounted && state === git) { celebrate(); oncommitted(); }
   }
   function commitShortcut(event: KeyboardEvent & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) {
     if (event.key !== 'Enter' || !event.metaKey || event.shiftKey || event.ctrlKey || event.altKey || event.isComposing) return;
@@ -195,15 +224,15 @@
 {#snippet fileRow(entry: GitFile, staged: boolean, depth: number)}
   {@const selection = selectedPaths(staged)}
   {@const targets = actionPaths(entry, staged)}
-  <div class="stage-file" class:conflicted={entry.conflict} style={`padding-left:${depth * 12}px`}>
+  <div class="stage-file" class:arrived={arrived.includes(`${staged ? 'staged' : 'unstaged'}:${entry.path}`)} class:conflicted={entry.conflict} style={`padding-left:${depth * 12}px`}>
     <Button block selected={selection.includes(entry.path)} aria-pressed={selection.includes(entry.path)} class="stage-file-main" data-file-path={entry.path} title={entry.oldPath ? `${entry.oldPath} → ${entry.path}` : entry.path} aria-label={`Inspect ${entry.conflict ? 'conflicted' : staged ? 'staged' : 'unstaged'} ${entry.path}`} onclick={(event) => selectFile(entry, staged, event)} onkeydown={(event) => fileKey(event, entry, staged)} oncontextmenu={(event)=>fileContext(event,entry,staged)}>
-      <span class={`file-status ${entry.conflict ? 'text-warn' : entry.untracked ? 'text-good' : 'text-orange'}`}>{status(entry, staged)}</span>
+      <span class={`file-status ${entry.conflict ? 'text-warn' : statusTone(status(entry, staged))}`}>{status(entry, staged)}</span>
       <GitFilePath path={entry.path} leafOnly={tree}/>
       {#if entry.conflict}<span class="conflict-label">Conflict</span>{/if}
     </Button>
     <span class="row-actions">
-    {#if !staged && !entry.conflict}<Button size="xs" icon class="discard-file" disabled={!!git.busy || !!data?.operation || conflicts} aria-label={targets.length > 1 ? `Discard changes in ${targets.length} selected files` : `Discard changes in ${entry.path}`} title={targets.length > 1 ? `Discard changes in ${targets.length} selected files…` : 'Discard changes in this file…'} onclick={() => void discardFiles(targets)}><Icon name="trash-2" size={13} /></Button>{/if}
-    <Button size="xs" class={staged ? 'stage-action unstage-action' : 'stage-action'} disabled={!!git.busy} aria-label={targets.length > 1 ? `${staged ? 'Unstage' : 'Stage'} ${targets.length} selected files` : `${staged ? 'Unstage' : 'Stage'} ${entry.path}`} onclick={() => onact(staged ? 'unstage' : 'stage', targets)}>{staged ? 'Unstage' : 'Stage'} {targets.length > 1 ? `${targets.length} files` : 'file'}</Button>
+    {#if !staged && !entry.conflict}<Button size="xs" icon variant="danger" class="discard-file" disabled={!!git.busy || !!data?.operation || conflicts} aria-label={targets.length > 1 ? `Discard changes in ${targets.length} selected files` : `Discard changes in ${entry.path}`} title={targets.length > 1 ? `Discard changes in ${targets.length} selected files…` : 'Discard changes in this file…'} onclick={() => void discardFiles(targets)}><Icon name="trash-2" size={13} /></Button>{/if}
+    <Button size="xs" variant="secondary" class={staged ? 'stage-action unstage-action' : 'stage-action'} disabled={!!git.busy} aria-label={targets.length > 1 ? `${staged ? 'Unstage' : 'Stage'} ${targets.length} selected files` : `${staged ? 'Unstage' : 'Stage'} ${entry.path}`} onclick={() => onact(staged ? 'unstage' : 'stage', targets)}>{staged ? 'Unstage' : 'Stage'}{targets.length > 1 ? ` ${targets.length} files` : ''}</Button>
     </span>
   </div>
 {/snippet}
@@ -221,7 +250,7 @@
 {/snippet}
 
 <div class="staging-panel" class:ai-working={!!git.aiCommit} aria-busy={!!git.aiCommit}>
-  <div class="inspector-heading"><h3>Changes <span>{#if initialLoading}<Skeleton width="16px" height="12px"/>{:else}{data?.files.length ?? '—'}{/if}</span></h3><Button size="xs" variant="accent" aria-label="Plan commits with AI" title="Group related files into commits using AI. Review any suggested exclusions before committing." disabled={!data?.files.length || !!git.busy || git.draftingMessage || conflicts || !!data?.operation} loading={git.busy === 'prepare-ai-commit'} onclick={() => void aiCommit()}><Icon name="sparkles" size={13}/>AI commit</Button><div class="view-switch" role="group" aria-label="Changed file layout"><Button size="xs" icon disabled={!!git.aiCommit} selected={!tree} aria-label="File list view" title="File list" onclick={() => setTree(false)}><Icon name="list" size={14} /></Button><Button size="xs" icon disabled={!!git.aiCommit} selected={tree} aria-label="File tree view" title="File tree" onclick={() => setTree(true)}><Icon name="folder" size={14} /></Button></div><Button size="xs" icon variant="danger" class="discard-all" aria-label="Discard all unstaged changes" title={data?.operation || conflicts ? 'Finish the current operation before discarding changes' : 'Discard all unstaged changes…'} disabled={!unstaged.length || !!git.busy || !!data?.operation || conflicts} loading={git.busy === 'prepare-discard' || git.busy === 'discard'} onclick={() => void discardFiles()}><Icon name="trash-2" size={14} /></Button></div>
+  <div class="inspector-heading"><h3>Changes <span>{#if initialLoading}<Skeleton width="16px" height="12px"/>{:else}{data?.files.length ?? '—'}{/if}</span></h3><Button size="xs" class="ai-action" aria-label="Plan commits with AI" title="Group related files into commits using AI. Review any suggested exclusions before committing." disabled={!data?.files.length || !!git.busy || git.draftingMessage || conflicts || !!data?.operation} loading={git.busy === 'prepare-ai-commit'} onclick={() => void aiCommit()}><Icon name="sparkles" size={13}/>Plan commits</Button><div class="seg" role="group" aria-label="Changed file layout"><Button size="xs" icon disabled={!!git.aiCommit} selected={!tree} aria-label="File list view" title="File list" onclick={() => setTree(false)}><Icon name="list" size={14} /></Button><Button size="xs" icon disabled={!!git.aiCommit} selected={tree} aria-label="File tree view" title="File tree" onclick={() => setTree(true)}><Icon name="folder" size={14} /></Button></div></div>
   {#if git.aiCommit}
     {@const job = git.aiCommit}
     {#if job.phase === 'review'}
@@ -245,7 +274,7 @@
   <div class="staging-files" inert={!!git.aiCommit}>
     {#each groups as group (group.title)}
       <section class="stage-group" aria-label={`${group.title} files`}>
-        <div class="stage-heading"><h4>{group.title}<span>{#if initialLoading}<Skeleton width="16px" height="12px"/>{:else}{data ? group.entries.length : '—'}{/if}</span></h4><div class="stage-group-actions" class:joined={selectedPaths(group.staged).length > 0}>{#if selectedPaths(group.staged).length}<Button size="xs" class={group.staged ? 'unstage-selected' : 'stage-selected'} disabled={!!git.busy} aria-label={`${group.staged ? 'Unstage' : 'Stage'} ${selectedPaths(group.staged).length} selected files`} onclick={() => onact(group.staged ? 'unstage' : 'stage', selectedPaths(group.staged))}>{group.staged ? 'Unstage' : 'Stage'} {selectedPaths(group.staged).length}</Button>{/if}<Button size="xs" class={group.staged ? 'unstage-all' : 'stage-all'} aria-label={group.staged ? 'Unstage all' : 'Stage all'} disabled={!group.entries.length || !!git.busy} onclick={() => onact(group.staged ? 'unstage' : 'stage', group.entries.map(file => file.path))}>{selectedPaths(group.staged).length ? 'All' : group.staged ? 'Unstage all' : 'Stage all'}</Button></div></div>
+        <div class="stage-heading"><h4>{group.title}<span>{#if initialLoading}<Skeleton width="16px" height="12px"/>{:else}{data ? group.entries.length : '—'}{/if}</span></h4>{#if !group.staged}<Button size="xs" variant="danger" class="discard-all" aria-label="Discard all unstaged changes" title={data?.operation || conflicts ? 'Finish the current operation before discarding changes' : 'Discard all unstaged changes…'} disabled={!unstaged.length || !!git.busy || !!data?.operation || conflicts} loading={git.busy === 'prepare-discard' || git.busy === 'discard'} onclick={() => void discardFiles()}>Discard all…</Button>{/if}<div class="stage-group-actions" class:joined={selectedPaths(group.staged).length > 0}>{#if selectedPaths(group.staged).length}<Button size="xs" variant="secondary" class={group.staged ? 'unstage-selected' : ''} disabled={!!git.busy} aria-label={`${group.staged ? 'Unstage' : 'Stage'} ${selectedPaths(group.staged).length} selected files`} onclick={() => onact(group.staged ? 'unstage' : 'stage', selectedPaths(group.staged))}>{group.staged ? 'Unstage' : 'Stage'} {selectedPaths(group.staged).length}</Button>{/if}<Button size="xs" variant="secondary" class={group.staged ? 'unstage-all' : ''} aria-label={group.staged ? 'Unstage all' : 'Stage all'} disabled={!group.entries.length || !!git.busy} onclick={() => onact(group.staged ? 'unstage' : 'stage', group.entries.map(file => file.path))}>{selectedPaths(group.staged).length ? 'All' : group.staged ? 'Unstage all' : 'Stage all'}</Button></div></div>
         <div class="stage-scroll">
           {#if initialLoading}<div class="files-skeleton" aria-hidden="true">{#each Array(group.staged ? 3 : 7) as _, index}<div class="file-placeholder"><Skeleton width="12px" height="12px"/><Skeleton width={`${[85,66,76,58][index % 4]}%`} height="12px"/></div>{/each}</div>{/if}
           {#if tree}{@render fileTree(group.entries, group.staged)}{:else}{#each group.entries as entry (entry.path)}{@render fileRow(entry, group.staged, 0)}{/each}{/if}
@@ -255,29 +284,30 @@
     {/each}
   </div>
   <form inert={!!git.aiCommit} class="commit-composer" onsubmit={submit}>
-    <div class="composer-heading"><label for={`${id}-subject`}>Commit message</label><Button size="xs" variant="accent" loading={git.draftingMessage} disabled={!data || !staged.length || conflicts || !!data.operation || !!git.busy || git.draftingMessage} title="Draft a message from staged changes using your AI settings" aria-label="Generate commit message with AI" onclick={() => void git.draftCommitMessage()}><Icon name="sparkles" size={13}/>{git.draftingMessage ? 'Drafting…' : 'AI draft'}</Button></div>
+    <div class="composer-heading"><label for={`${id}-subject`}>Commit message</label><Button size="xs" class="ai-action" loading={git.draftingMessage} disabled={!data || !staged.length || conflicts || !!data.operation || !!git.busy || git.draftingMessage} title="Draft a message from staged changes using your AI settings" aria-label="Generate commit message with AI" onclick={() => void git.draftCommitMessage()}><Icon name="sparkles" size={13}/>{git.draftingMessage ? 'Drafting…' : 'Draft message'}</Button></div>
     {#if git.draftError}<p class="draft-error" role="alert">{git.draftError}</p>{/if}
-    <div class="subject-field" class:has-reset={!!data?.mergeMessage && data.operation === 'merge'}>
+    <div class="subject-field" class:has-reset={!!data?.mergeMessage && data.operation === 'merge'} class:has-count={subjectLength > 50}>
     <input id={`${id}-subject`} aria-label="Commit subject" placeholder={git.amendLoading ? 'Loading last commit…' : 'Summary'} bind:value={git.subject} onkeydown={commitShortcut} disabled={!!git.busy || !data} maxlength="1000" />
+      {#if subjectLength > 50}<span class="subject-count" class:long={subjectLength > 72} title={subjectLength > 72 ? 'Git tools cut a summary after 72 characters' : 'Summaries read best up to 72 characters'}>{subjectLength}</span>{/if}
       {#if data?.operation === 'merge' && data.mergeMessage}<Button icon size="xs" class="reset-merge-message" aria-label="Reset merge message" title="Reset to default merge message" disabled={!!git.busy} onclick={() => git.resetMergeMessage()}><Icon name="rotate-ccw" size={13}/></Button>{/if}
     </div>
     <textarea aria-label="Commit body" placeholder="Description (optional)" rows="3" bind:value={git.body} onkeydown={commitShortcut} disabled={!!git.busy || !data} maxlength="19000"></textarea>
     <div class="commit-options"><label class="amend-option"><Checkbox checked={git.amend} onchange={(event) => void git.setAmend(event.currentTarget.checked)} disabled={!!git.busy || !!data?.operation || !data?.head} /><span>Amend last commit</span>{#if git.amend && git.amendHead}<code>{git.amendHead.slice(0, 8)}</code>{/if}</label><Button size="xs" icon class="signing-icon" aria-label={signingLabel} {...signingTooltip}><Icon name={data?.signing?.enabled ? 'shield-check' : 'info'} size={14} /></Button></div>
     {#if amendStale}<p class="conflict-note" role="alert">HEAD changed since you selected Amend. Turn Amend off, review the last commit, then enable it again.</p>{/if}
-    <Button block variant="primary" loading={git.busy === 'commit' || git.busy === 'amend' || git.busy === 'check-amend' || (git.busy === 'continue' && data?.operation === 'merge')} disabled={!canCommit} type="submit"><Icon name="check" size={14} />{data?.operation === 'merge' ? 'Complete merge' : `${git.amend ? 'Amend' : 'Commit'} ${staged.length ? `${staged.length} ${staged.length === 1 ? 'file' : 'files'}` : 'staged changes'}`}</Button>
+    <p class="commit-blocker" id={`${id}-blocker`}>{commitBlocker || (canCommit ? '⌘↩ to commit' : '')}</p>
+    <Button block variant="primary" loading={git.busy === 'commit' || git.busy === 'amend' || git.busy === 'check-amend' || (git.busy === 'continue' && data?.operation === 'merge')} disabled={!canCommit} aria-describedby={`${id}-blocker`} class={`commit-button ${justCommitted ? 'committed' : ''}`} type="submit"><Icon name="check" size={14} />{justCommitted && !canCommit ? 'Committed' : data?.operation === 'merge' ? 'Complete merge' : `${git.amend ? 'Amend' : 'Commit'} ${staged.length ? `${staged.length} ${staged.length === 1 ? 'file' : 'files'}` : 'staged changes'}`}</Button>
   </form>
 </div>
 
 <style>
   .staging-panel { grid-row:1 / -1; display:grid; grid-template-rows:auto minmax(140px,1fr) auto; min-height:0; min-width:0; overflow:auto; }
-  .inspector-heading { display:grid; grid-template-columns:minmax(0,1fr) auto auto auto; gap:6px; align-items:center; min-height:36px; padding:4px 10px; border-bottom:1px solid var(--color-edge); }
+  .inspector-heading { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:6px; align-items:center; min-height:36px; padding:4px 10px; border-bottom:1px solid var(--color-edge); }
   .inspector-heading h3 { display:flex; gap:8px; align-items:center; font-size:14px; font-weight:600; }
   .inspector-heading h3 span { font-size:12px; font-weight:400; color:var(--color-ink-2); }
   .inspector-heading h3 span,.stage-heading h4 span,.amend-option code { font-family:var(--font-mono); font-variant-numeric:tabular-nums; }
   .staging-panel :global(.file-folder > small) { font-family:var(--font-mono); font-variant-numeric:tabular-nums; }
-  .view-switch { display:flex; gap:2px; }
-  .inspector-heading :global(.discard-all) { justify-self:end; color:var(--color-bad); border:1px solid var(--color-bad); background:color-mix(in srgb,var(--color-bad) 16%,var(--color-canvas)); }
-  .inspector-heading :global(.discard-all:enabled:hover) { background:color-mix(in srgb,var(--color-bad) 28%,var(--color-canvas)); }
+  .staging-panel :global(.ai-action) { color:var(--color-accent-ink); }
+  .staging-panel :global(.ai-action > svg) { color:var(--color-accent-ink); }
   .staging-panel.ai-working { grid-template-rows:auto auto minmax(140px,1fr) auto; }
   .ai-working .staging-files,.ai-working .commit-composer { opacity:.5; }
   .ai-review { padding:8px 10px; font-size:13px; }
@@ -297,25 +327,29 @@
   .staging-files { display:grid; grid-template-rows:minmax(60px,1fr) minmax(60px,1fr); min-height:0; }
   .stage-group { display:grid; grid-template-rows:auto minmax(0,1fr); min-width:0; min-height:0; }
   .stage-group + .stage-group { border-top:1px solid var(--color-edge); }
-  .stage-heading { display:flex; align-items:center; justify-content:space-between; padding:4px 10px; }
+  .stage-heading { display:flex; align-items:center; gap:4px; padding:4px 10px; }
+  .stage-heading h4 { margin-right:auto; }
   .stage-heading h4 { display:flex; align-items:center; gap:7px; font-size:13px; font-weight:600; }
   .stage-heading h4 span { color:var(--color-ink-2); font-size:12px; font-weight:400; }
   .stage-scroll { overflow:auto; padding:0 5px 5px; min-height:0; }
   .stage-file { position:relative; display:flex; align-items:center; min-width:0; }
   .stage-group-actions { display:flex; gap:2px; align-items:center; }
-  .staging-panel :global(.stage-all),.staging-panel :global(.stage-selected),.staging-panel :global(.unstage-all),.staging-panel :global(.unstage-selected),.stage-file :global(.stage-action) { --stage-color:var(--color-good); color:white; border:1px solid var(--stage-color); background:color-mix(in srgb,var(--stage-color) 35%,#14171f); font-weight:600; transition:none; }
-  .staging-panel :global(.unstage-all),.staging-panel :global(.unstage-selected),.stage-file :global(.unstage-action) { --stage-color:var(--color-bad); }
-  .staging-panel :global(.stage-all:enabled:hover),.staging-panel :global(.stage-selected:enabled:hover),.staging-panel :global(.unstage-all:enabled:hover),.staging-panel :global(.unstage-selected:enabled:hover),.stage-file :global(.stage-action:enabled:hover) { color:white; background:color-mix(in srgb,var(--stage-color) 45%,#14171f); }
-  .stage-file .row-actions { position:absolute; right:0; top:2px; display:flex; gap:4px; opacity:0; pointer-events:none; }
-  .stage-file :global(.stage-action) { height:24px; font-size:12px; font-weight:600; transition:none; }
-  .stage-file :global(.discard-file) { height:24px; color:var(--color-bad); border:1px solid var(--color-bad); background:color-mix(in srgb,var(--color-bad) 16%,var(--color-canvas)); }
-  .stage-file :global(.discard-file:enabled:hover) { background:color-mix(in srgb,var(--color-bad) 28%,var(--color-canvas)); }
+  .stage-heading :global(.discard-all) { color:var(--color-bad); }
+  /* Green moves a file towards the commit, red takes it back out. */
+  .stage-group-actions :global(button),.stage-file :global(.stage-action) { --stage-color:var(--color-good); border:1px solid color-mix(in srgb,var(--stage-color) 45%,transparent); color:var(--stage-color); }
+  .stage-group-actions :global(:is(.unstage-all,.unstage-selected)),.stage-file :global(.unstage-action) { --stage-color:var(--color-bad); }
+  .stage-group-actions :global(button:enabled:hover),.stage-file :global(.stage-action:enabled:hover) { color:var(--stage-color); background:color-mix(in srgb,var(--stage-color) 16%,var(--color-canvas)); }
+  .stage-file .row-actions { position:absolute; right:2px; top:2px; display:flex; gap:2px; padding-left:16px; border-radius:5px; background:linear-gradient(to right,transparent,var(--color-sel) 14px); opacity:0; pointer-events:none; transition:opacity 120ms ease-out; }
+  .stage-file :global(.stage-action) { height:24px; background:var(--color-canvas); }
+  .stage-file.arrived { animation:row-arrived 180ms ease-out; }
+  @keyframes row-arrived { from { opacity:0; transform:translateY(-4px); } }
   .stage-file:hover .row-actions,.stage-file:focus-within .row-actions { opacity:1; pointer-events:auto; }
   .commit-options { display:flex; align-items:center; gap:6px; }
   .commit-options .amend-option { flex:1; min-width:0; }
   .commit-options :global(.signing-icon) { margin-left:auto; color:var(--color-ink-2); }
   .stage-file :global(.stage-file-main) { transition:none; flex:1; height:28px; gap:7px; text-align:left; min-width:0; padding:3px 5px; font-weight:400; }
   .stage-file :global(.stage-file-main:not([aria-pressed="true"])) { color:var(--color-ink-2); }
+  .stage-file:hover :global(.stage-file-main),.stage-file :global(.stage-file-main[aria-pressed="true"]) { background:var(--color-sel); color:var(--color-ink); }
   .stage-file.conflicted { background:color-mix(in srgb,var(--color-warn) 12%,transparent); border-inline-start:2px solid var(--color-warn); }
   .conflict-label { color:var(--color-warn); font-size:11px; font-weight:600; }
   .file-status { width:12px; flex-shrink:0; text-align:center; font-family:var(--font-mono); font-size:12px; }
@@ -333,6 +367,16 @@
   .commit-composer label { font-size:13px; font-weight:500; }
   .subject-field { position:relative; min-width:0; }
   .subject-field.has-reset input { padding-right:34px; }
+  .subject-field.has-count input { padding-right:36px; }
+  .subject-field.has-reset.has-count input { padding-right:62px; }
+  .subject-count { position:absolute; right:9px; top:50%; translate:0 -50%; color:var(--color-ink-2); font-size:12px; font-variant-numeric:tabular-nums; }
+  .has-reset .subject-count { right:34px; }
+  .subject-count.long { color:var(--color-warn); }
+  .commit-blocker { min-height:16px; margin-bottom:-2px; font-size:12px; line-height:16px; color:var(--color-ink-2); }
+  .commit-composer :global(.commit-button) { height:32px; justify-content:center; }
+  .commit-composer :global(.commit-button.committed) { opacity:1; }
+  .commit-composer :global(.committed > svg) { color:var(--color-good); animation:commit-done 180ms ease-out; }
+  @keyframes commit-done { from { opacity:0; transform:scale(.6); } }
   .subject-field :global(.reset-merge-message) { position:absolute; right:5px; top:5px; opacity:0; pointer-events:none; }
   .subject-field:hover :global(.reset-merge-message), .subject-field:focus-within :global(.reset-merge-message) { opacity:1; pointer-events:auto; }
   .commit-composer input,.commit-composer textarea { min-width:0; width:100%; border:1px solid var(--color-edge); border-radius:5px; padding:7px 9px; background:var(--color-panel); color:var(--color-ink); font-size:13px; line-height:1.5; outline:none; }
@@ -342,6 +386,6 @@
   .amend-option { display:flex; align-items:center; gap:7px; cursor:pointer; }
   .amend-option code { margin-left:auto; color:var(--color-ink-2); font-size:12px; font-weight:400; }
   .conflict-note { color:var(--color-warn); font-size:12px; }
-  @media (prefers-reduced-motion: reduce) { .ai-progress::after { animation:none; width:100%; opacity:.4; } .ai-progress :global(.ai-spinner) { animation:none; } :global(.folder-chevron),.stage-file :global(.stage-action) { transition:none; } }
+  @media (prefers-reduced-motion: reduce) { .ai-progress::after { animation:none; width:100%; opacity:.4; } .ai-progress :global(.ai-spinner) { animation:none; } :global(.folder-chevron),.stage-file .row-actions { transition:none; } .stage-file.arrived,.commit-composer :global(.committed > svg) { animation:none; } }
   @media (hover:none) { .stage-file .row-actions { opacity:1; pointer-events:auto; } }
 </style>

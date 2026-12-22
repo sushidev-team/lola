@@ -6,6 +6,7 @@
   import { bulkPickup } from "$lib/bulkpickup.svelte";
   import { store } from "$lib/store.svelte";
   import { displayName } from "$lib/slug";
+  import Icon from "./Icon.svelte";
   import Modal from "./Modal.svelte";
   import Button from "./Button.svelte";
   import Checkbox from "./Checkbox.svelte";
@@ -24,21 +25,20 @@
 {#if bulkPickup.projects}
   <Modal title="Pickup labels for {names.length} project{names.length === 1 ? '' : 's'}" onClose={() => bulkPickup.close()} width="560px">
     <div class="grid gap-3">
-      <p class="text-sm text-faint">
-        Leave a field blank to keep each project's current value. A name ("agent/agent-ready", or "*/agent-ready") is looked up in each
-        project's own team.
+      <p class="text-ink-2">
+        A blank field keeps each project's current value. Names such as "agent/agent-ready" or "*/agent-ready" are looked up in each project's own team.
       </p>
       <label class="grid gap-1" for="{id}-match">
-        <span class="text-faint">Match labels (one per line)</span>
-        <textarea id="{id}-match" class="{inputCls} resize-y font-mono" rows="3" spellcheck="false"
+        <span class="text-faint">Match labels, one per line</span>
+        <textarea data-initial-focus id="{id}-match" class="{inputCls} resize-y font-mono" rows="3" spellcheck="false"
           placeholder={"*/agent-ready"} bind:value={bulkPickup.draft.matchLabels}></textarea>
       </label>
       <label class="grid gap-1" for="{id}-mode">
         <span class="text-faint">Match mode</span>
         <Select id="{id}-mode" bind:value={bulkPickup.draft.matchMode}>
-          <option value="">(keep)</option>
-          <option value="any">any label</option>
-          <option value="all">every label</option>
+          <option value="">Keep current</option>
+          <option value="any">Any label</option>
+          <option value="all">Every label</option>
         </Select>
       </label>
       <label class="grid gap-1" for="{id}-sent">
@@ -60,20 +60,20 @@
       </label>
 
       {#if bulkPickup.error}
-        <p role="alert" class="rounded border border-edge bg-canvas px-3 py-2 text-sm text-bad">{bulkPickup.error}</p>
+        <p role="alert" class="text-bad [overflow-wrap:anywhere]">{bulkPickup.error}</p>
       {/if}
       {#if bulkPickup.changes}
-        <ul class="max-h-48 overflow-auto rounded border border-edge" aria-label={bulkPickup.applied ? "Saved changes" : "Preview"}>
+        <ul class="max-h-48 divide-y divide-edge/40 overflow-auto border-t border-edge" aria-label={bulkPickup.applied ? "Saved changes" : "Preview"}>
           {#each bulkPickup.changes as c (c.project)}
-            <li class="flex gap-2 border-b border-edge px-2 py-1.5 text-sm last:border-b-0">
+            <li class="flex gap-3 py-1.5 text-sm">
               <span class="min-w-0 truncate text-ink">{label(c.project)}</span>
               <span class="ml-auto shrink-0 {c.error ? 'text-bad' : 'text-faint'}">
-                {c.error || (c.changed?.length ? c.changed.join(", ") : "no change")}
+                {c.error || (c.changed?.length ? c.changed.join(", ") : "No change")}
               </span>
             </li>
           {/each}
         </ul>
-        {#if bulkPickup.applied}<p class="text-sm text-good">Saved.</p>{/if}
+        {#if bulkPickup.applied}<p role="status" class="flex items-center gap-1.5 text-ink-2"><span class="text-good"><Icon name="check" size={14} /></span> Saved</p>{/if}
       {/if}
     </div>
     {#snippet footer()}

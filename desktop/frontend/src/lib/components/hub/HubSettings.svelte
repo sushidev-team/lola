@@ -235,9 +235,9 @@
   const st = $derived(hub.status);
   const conn = $derived(connectionState(st));
   const toneCls: Record<string, string> = {
-    good: "border-good/40 bg-good/10 text-good",
-    bad: "border-bad/40 bg-bad/10 text-bad",
-    warn: "border-warn/40 bg-warn/10 text-warn",
+    good: "bg-good",
+    bad: "bg-bad",
+    warn: "bg-warn",
   };
   let leaveError = $state("");
   /** The list shows in full right after a join, then only while something is missing. */
@@ -529,14 +529,13 @@
       onProjectsChanged={() => { projectsRev++; }} />
 
     <SettingsGroup title="Connection">
-      <div class="grid min-w-0 gap-3 rounded-lg border border-edge p-4" aria-label="Hub connection">
-        <div class="flex min-w-0 flex-wrap items-center gap-3">
-          <span class="min-w-0 flex-1 text-base font-medium text-ink">{st.org || "Team hub"}</span>
-          <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-sm {toneCls[conn.tone]}" data-connection={conn.tone}>{conn.label}</span>
-        </div>
-        <dl class="grid min-w-0 grid-cols-[10rem_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-sm">
-          <dt class="text-faint">Device</dt><dd class="min-w-0 break-words text-ink">{st.deviceName || st.device || "—"}</dd>
-          <dt class="text-faint">Hub URL</dt><dd class="min-w-0 break-all font-mono text-ink">{st.url || "—"}</dd>
+      {#snippet aside()}<HubSyncButton />{/snippet}
+      <div class="grid min-w-0 gap-3" role="group" aria-label="Hub connection">
+        <dl class="grid min-w-0 grid-cols-[10rem_minmax(0,1fr)] gap-x-6 gap-y-2">
+          <dt class="text-faint">Team</dt><dd class="flex min-w-0 flex-wrap items-center gap-x-3 text-ink"><span class="min-w-0 font-medium break-words">{st.org || "Team hub"}</span>
+            <span class="inline-flex items-center gap-1.5 text-sm text-ink-2" data-connection={conn.tone}><span class="size-1.5 rounded-full {toneCls[conn.tone]}" aria-hidden="true"></span>{conn.label}</span></dd>
+          <dt class="text-faint">Device</dt><dd class="min-w-0 break-words text-ink">{st.deviceName || st.device || "Not set"}</dd>
+          <dt class="text-faint">Hub URL</dt><dd class="min-w-0 break-all font-mono text-ink">{st.url || "Not set"}</dd>
           <dt class="text-faint">Claims today</dt><dd class="text-ink">{st.claimsToday} of {st.maxClaimsPerDay}</dd>
           {#if st.lastSync}<dt class="text-faint">Last sync</dt><dd class="text-ink"><TimeAgo at={st.lastSync} /></dd>{/if}
           {#if st.pendingOutcomes}<dt class="text-faint">Waiting to report</dt><dd class="text-ink">{st.pendingOutcomes}</dd>{/if}
@@ -547,16 +546,15 @@
           </p>
         {/if}
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="-ml-3">
         <Button variant="danger" size="md" loading={hub.busy === "leave"} disabled={hub.busy !== ""} onclick={askLeave}>Leave hub…</Button>
-        <span class="ml-auto min-w-0"><HubSyncButton /></span>
       </div>
       {#if leaveError}<p role="alert" class="text-sm text-bad">{leaveError}</p>{/if}
     </SettingsGroup>
 
     {#if hub.admin}<HubAdmin />{/if}
 
-    <div data-hub-projects-group>
+    <div class="settings-group mt-6 border-t border-edge pt-6" data-hub-projects-group>
       <SettingsGroup title="Projects" help="A ticked project takes chores from the hub. A chore needs the project's GitHub repository and, while “Sandboxed only” is on, the Docker sandbox. Changes here save at once.">
         <HubProjects requireSandbox={sandbox} refresh={projectsRev} onSaved={() => { readyRev++; }} />
       </SettingsGroup>
@@ -635,7 +633,7 @@
     <SettingsGroup title="Team policy" help="Settings your team’s admins sign. A locked setting uses the team’s value. Only keys you trust below can sign it; the hub cannot add one.">
       {#if st.policy}
         {@const p = st.policy}
-        <div class="grid min-w-0 gap-3 rounded-lg border border-edge p-4" aria-label="Policy details">
+        <div class="grid min-w-0 gap-3" role="group" aria-label="Policy details">
           <div class="flex min-w-0 flex-wrap items-center gap-2 text-sm">
             <span class="inline-flex items-center gap-1.5 {p.applied ? 'text-good' : 'text-warn'}">
               <Icon name={p.applied ? "shield-check" : "circle-alert"} size={14} />
@@ -660,7 +658,7 @@
                   <tr>
                     <td class="border-b border-edge/40 py-2 pr-6 align-top text-ink">{row.key}</td>
                     <td class="border-b border-edge/40 py-2 pr-6 align-top text-ink">{row.value}</td>
-                    <td class="border-b border-edge/40 py-2 align-top text-ink-2">{row.local || "—"}</td>
+                    <td class="border-b border-edge/40 py-2 align-top text-ink-2">{row.local || "Not set"}</td>
                   </tr>
                 {/each}
               </tbody>
@@ -675,10 +673,8 @@
           {/if}
         </div>
       {:else}
-        <div class="grid justify-items-center gap-2 rounded-lg border border-dashed border-edge px-4 py-7 text-center" data-policy-empty>
-          <span class="text-faint"><Icon name="shield-check" size={22} /></span>
-          <p class="text-ink">No team policy</p>
-          <p class="text-sm text-faint">{savedKeys.length ? "Your admins have not published one yet." : "Add your admin’s key to verify one."}</p>
+        <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2" data-policy-empty>
+          <p class="min-w-0 flex-1 text-ink-2"><span class="text-ink">No team policy.</span> <span>{savedKeys.length ? "Your admins have not published one yet." : "Add your admin’s key to verify one."}</span></p>
           {#if !draftKeys.length}
             <Button variant="secondary" size="sm" onclick={addKey}><Icon name="plus" size={14} />Add key</Button>
           {/if}

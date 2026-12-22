@@ -96,7 +96,7 @@
       {/if}
 
       <div class="grid gap-1.5">
-        <div class="flex items-center gap-1" role="group" aria-label="What teammates can do">
+        <div class="seg" role="group" aria-label="What teammates can do">
           {#each LEVELS as l (l.id)}
             <Button icon size="sm" selected={level === l.id} aria-label={l.label} aria-pressed={level === l.id} onclick={() => (level = l.id)} data-share-level={l.id}>
               <span use:tooltip={{ text: l.hint }} class="inline-flex"><Icon name={l.icon} size={15} /></span>

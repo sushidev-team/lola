@@ -32,7 +32,11 @@
   }
   let root: HTMLDivElement;
   let dragging = $state(false);
-  const rows = $derived(sections.map((_, i) => `${closed.includes(i) ? '34px' : `minmax(34px, ${weights[i]}fr)`}${i < sections.length - 1 ? ' 0px' : ''}`).join(' '));
+  // Until a person sizes them, sections take what their rows need and the last open one takes the rest.
+  const untouched = $derived(weights.every(weight => weight === 1));
+  const lastOpen = $derived(sections.reduce((last, _, i) => closed.includes(i) ? last : i, -1));
+  function track(i: number) { return !untouched ? `minmax(34px, ${weights[i]}fr)` : i === lastOpen ? 'minmax(96px, 1fr)' : 'minmax(68px, max-content)'; }
+  const rows = $derived(sections.map((_, i) => `${closed.includes(i) ? '34px' : track(i)}${i < sections.length - 1 ? ' 0px' : ''}`).join(' '));
   let cancelDrag = () => {};
   onDestroy(() => cancelDrag());
 
@@ -109,15 +113,14 @@
   .repo-section.collapsed { grid-template-rows:34px; }
   .section-header { position:relative; min-width:0; }
   .section-controls { position:absolute; right:32px; top:5px; }
-  .repo-section :global(.section-heading) { height:34px; min-width:0; gap:8px; padding:6px 12px; border-block:1px solid var(--color-edge); border-radius:0; background:var(--color-panel); color:var(--color-ink); font-size:13px; font-weight:600; }
-  .repo-section:first-child :global(.section-heading) { border-block-start:0; }
-  .repo-section.collapsed :global(.section-heading) { border-block-end:0; }
-  .repo-section :global(.section-heading:hover) { background:var(--color-sel); }
+  .repo-section :global(.section-heading) { height:34px; min-width:0; gap:8px; padding:6px 12px; border-top:1px solid var(--color-edge); border-radius:0; color:var(--color-ink-2); font-size:12px; font-weight:600; }
+  .repo-section:first-child :global(.section-heading) { border-top-color:transparent; }
+  .repo-section :global(.section-heading:hover) { color:var(--color-ink); }
   .repo-section :global(.section-heading:focus-visible) { outline:2px solid var(--color-accent); outline-offset:-2px; }
-  .repo-section :global(.section-heading > svg:first-child) { color:var(--color-ink-2); }
+  .repo-section :global(.section-heading > svg:first-child) { color:var(--color-faint); }
   .repo-section :global(.git-disclosure-chevron) { margin-left:auto; color:var(--color-faint); }
   .collapsed :global(.git-disclosure-chevron) { transform:rotate(-90deg); }
-  .section-content { min-height:0; overflow:auto; overscroll-behavior:contain; padding-top:4px; }
+  .section-content { min-height:0; overflow:auto; overscroll-behavior:contain; padding-bottom:8px; }
   .section-content[hidden] { display:none; }
   .rail-sections :global(.section-resize) { position:relative; z-index:2; align-self:center; height:8px; min-height:0; width:100%; padding:0; border-radius:0; background:transparent; cursor:row-resize; touch-action:none; }
   .rail-sections :global(.section-resize:disabled) { pointer-events:none; }

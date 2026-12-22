@@ -291,10 +291,12 @@ describe("a pushed source", () => {
   });
 });
 
-// A phone reaches store.svelte.ts through a vite alias, and it has no TalkService.
+// A phone reaches store.svelte.ts through a vite alias. Its shim answers
+// TalkService.Ended; the rest of the Conversation belongs to talk.svelte.ts.
 describe("phone safety", () => {
-  it("store.svelte.ts does not import the service or this file", async () => {
+  it("store.svelte.ts reads ended sessions only and does not import this file", async () => {
     const src = (await import("./store.svelte.ts?raw")).default;
-    expect(src).not.toMatch(/import[^;]*(TalkService|SSHService|talk\.svelte|ssh\.svelte)/);
+    expect(src).not.toMatch(/import[^;]*(SSHService|talk\.svelte|ssh\.svelte)/);
+    expect(new Set(src.match(/TalkService\.\w+/g))).toEqual(new Set(["TalkService.Ended"]));
   });
 });

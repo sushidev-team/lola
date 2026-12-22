@@ -86,8 +86,8 @@
       <Button
         variant="bare"
         size="xs"
-        title="open pull request #{session.prNumber}"
-        class="num h-auto! rounded! px-0! py-0! text-magenta! underline-offset-2 enabled:hover:underline"
+        title="Open pull request #{session.prNumber}"
+        class="num -my-0.5 h-5! min-w-5! rounded! px-0! py-0! text-magenta! underline-offset-2 enabled:hover:underline"
         onclick={open}
       >
         #{session.prNumber}

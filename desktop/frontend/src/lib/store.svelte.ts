@@ -27,7 +27,7 @@ import { legacySortRank, sortRank } from "./theme";
 import { displayName } from "./slug";
 import { confirm } from "./confirm.svelte";
 import { nav } from "./nav.svelte";
-import { SSH_REMOTE_OUTLIVES } from "./ssh";
+import { SSH_REMOTE_OUTLIVES, agentName } from "./ssh";
 
 type AgentKind = "claude" | "codex" | "opencode";
 
@@ -104,6 +104,15 @@ export function dirtyWorktreeRefusal(msg: string): string | null {
     /uncommitted changes\) at (.+?) — rerun with --force/.exec(msg) ??
     /uncommitted changes\) at (\S+)/.exec(msg);
   return m ? m[1] : "";
+}
+
+/**
+ * The refusal of a dirty checkout, said with the session it is about: several run at once, and "the
+ * worktree" names none of them. Null for every other failure, which stays verbatim.
+ */
+export function dirtyCheckoutFlash(msg: string, name: string): { text: string; description: string } | null {
+  if (!/worktree has uncommitted changes|worktree kept \(uncommitted changes\)/.test(msg)) return null;
+  return { text: `${name} has uncommitted changes`, description: "Commit or discard them, then try again." };
 }
 
 class Store {
@@ -578,7 +587,9 @@ class Store {
       const msg = String(err);
       const dir = force || keepWorktree ? null : dirtyWorktreeRefusal(msg);
       if (dir === null) {
-        this.setFlash(msg, "bad");
+        const s = this.sessionById(session);
+        const dirty = dirtyCheckoutFlash(msg, s ? s.issue || s.title || s.id : session);
+        this.setFlash(dirty?.text ?? msg, "bad", dirty ? { description: dirty.description } : {});
         return undefined;
       }
       if (this.noForceKill !== null) {
@@ -1001,7 +1012,8 @@ class Store {
       if (!force && (message.includes("retained worktree changes cannot be verified safely") || message.includes("worktree has uncommitted changes"))) {
         this.askRemoveEndedWorktree(ended, path, followup, true);
       } else {
-        this.setFlash(message, "bad");
+        const dirty = dirtyCheckoutFlash(message, ended.issue || ended.title || ended.id);
+        this.setFlash(dirty?.text ?? message, "bad", dirty ? { description: dirty.description, action: { label: "Open folder", run: () => this.openFolder(path) } } : {});
       }
     }
   }
@@ -1031,14 +1043,36 @@ class Store {
       }
       void this.kill(id, false, keepWorktree, followup?.onRemoved);
     };
+    const goal = !!s?.goalId;
+    const closes = tabsNote.trim();
     confirm.ask({
-      title: worktreePath ? (followup?.branch ? "Remove worktree and branch?" : "Remove worktree?") : direct ? "End session?" : s?.location ? "Close session?" : "Kill session?",
-      subject: worktreePath ? (s?.issue ? `${s.issue}${s.title ? ` — ${s.title}` : ""}` : s?.title || id) : s?.title ? `${label} — ${s.title}` : label,
+      title: worktreePath ? (followup?.branch ? "Remove worktree and branch?" : "Remove worktree?") : direct ? "End session?" : s?.location ? "Close session?" : goal ? "Stop goal worker?" : "Kill session?",
+      subject: s?.title ? (worktreePath && !s.issue ? s.title : `${label} · ${s.title}`) : worktreePath ? s?.issue || id : label,
       body: "",
-      detail: tabsNote + (worktreePath ? `Stops the session and removes its worktree and owned branches.${followup?.branch ? ` Also deletes local branch ${followup.branch} if Git allows it.` : ""} Unpushed commits may be lost. Remote branches are kept.${s?.stack ? ` This removes the entire stack, including: ${(s.apps ?? []).map(app => app.worktree || app.name).join(", ")}.` : ""}` : direct ? "This closes its connections and its agent. The command record stays on disk for 14 days in ~/.lola/state/ssh/." :
-        s?.location ? "Close stops the session and its terminals. The directory and all files are preserved." :
-        "Kill stops its agent and removes the worktree — unpushed work is lost. Stop keeps the worktree so the session can be revived.") + sshNote,
-      confirmLabel: worktreePath ? "Remove" : direct ? "End session" : s?.location ? "Close session" : "Kill",
+      // Worded after killLocked (internal/daemon/kill.go): a dirty worktree is
+      // refused there with its branch, and only a branch lola created is deleted.
+      ...(direct
+        ? { kept: "The command record, for 14 days in ~/.lola/state/ssh/.", detail: `${tabsNote}This closes its connections and its agent.${sshNote}` }
+        : s?.location
+          ? { kept: "The directory and all its files.", detail: `${tabsNote}This stops the session and its terminals.${sshNote}` }
+          : goal
+            ? { kept: "The goal attempt and its files.", detail: `${tabsNote}This stops the worker.${sshNote}` }
+            : {
+                lost: s?.stack
+                  ? "The worktree of every app, and each local branch Lola created for this session."
+                  : "The worktree, and any commits that exist only in it. The local branch goes too if Lola created it for this session.",
+                kept: s?.stack
+                  ? "Remote branches. An app with uncommitted changes, or with commits in no pull request, stays and Lola asks again."
+                  : "Remote branches. If there are uncommitted changes, Lola keeps the worktree and its branch and asks again.",
+                detail: [
+                  closes,
+                  worktreePath && followup?.branch ? `Also deletes local branch ${followup.branch} if Git allows it.` : "",
+                  worktreePath && s?.stack ? `This removes the entire stack, including: ${(s.apps ?? []).map(app => app.worktree || app.name).join(", ")}.` : "",
+                  worktreePath ? "" : "To continue later, stop it instead: the worktree stays and the session can be revived.",
+                  sshNote.trim(),
+                ].filter(Boolean).join(" "),
+              }),
+      confirmLabel: worktreePath ? "Remove worktree" : direct ? "End session" : s?.location ? "Close session" : goal ? "Stop worker" : "Kill session",
       onConfirm: () => remove(),
       alternative: worktreePath ? undefined : { label: s?.location ? "Stop, keep session" : "Stop, keep worktree", onConfirm: () => remove(true) },
     });
@@ -1057,7 +1091,8 @@ class Store {
       title: "Delete worktree with uncommitted changes?",
       subject: dir || label,
       body: "",
-      detail: `${label}'s agent is stopped. The uncommitted changes are lost for good.`,
+      lost: "Every uncommitted change, and any commits that exist only in this worktree. This cannot be undone.",
+      detail: `The agent of ${label} is already stopped. Cancel to keep the files.`,
       confirmLabel: "Delete worktree",
       onConfirm: () => void this.kill(id, true, false, onRemoved),
     });
@@ -1095,11 +1130,9 @@ class Store {
     const label = s ? s.issue || s.id.slice(0, 8) : id;
     const current = s?.agent || "claude";
     confirm.ask({
-      title: "Switch agent?",
-      subject: `${label}: ${current} → ${targetAgent}`,
-      body: "",
-      detail: "The pane is replaced on the same worktree.",
-      confirmLabel: "Switch",
+      title: `Switch ${label} to ${agentName(targetAgent)}?`,
+      body: `${agentName(targetAgent)} replaces ${agentName(current)} in this session and works in the same worktree.`,
+      confirmLabel: `Switch to ${agentName(targetAgent)}`,
       onConfirm: () => void this.switchAgent(id, targetAgent),
     });
   }

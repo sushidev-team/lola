@@ -20,9 +20,9 @@ it("removes only the reviewed selection and keeps per-row failures visible", asy
   await screen.findByText("Unverified");
   const action = screen.getByRole("button", { name: "Remove selected" });
   expect(action).toBeDisabled();
-  await fireEvent.click(screen.getByRole("button", { name: "All" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Select all" }));
   expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(3);
-  await fireEvent.click(screen.getByRole("button", { name: "None" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Clear" }));
   expect(action).toBeDisabled();
   await fireEvent.click(screen.getByRole("checkbox", { name: "/worktrees/0" }));
   await fireEvent.click(screen.getByRole("checkbox", { name: "/worktrees/1" }));

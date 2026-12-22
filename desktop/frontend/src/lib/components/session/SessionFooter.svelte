@@ -10,7 +10,6 @@
   import { talk } from "$lib/talk.svelte";
   import { agentName } from "$lib/ssh";
   import { conversationOffered, elapsedWords, stateGlyph } from "$lib/sessionview";
-  import { waitingQueue } from "$lib/queue";
   import { toMillis } from "$lib/time";
   import Button from "../Button.svelte";
   import StateGlyph from "../StateGlyph.svelte";
@@ -36,7 +35,6 @@
 
   const queued = $derived(view.items.filter((i) => i.human && !i.human.delivered).length);
 
-  const waiting = $derived(waitingQueue(store.rosterSessions).length);
   const offered = $derived(!!session && conversationOffered(session));
   const canRevive = $derived(session?.status === "dead" || session?.status === "session_ended");
 
@@ -51,7 +49,7 @@
       <span class="grid w-4 shrink-0 {working ? 'ssh-pulse motion-reduce:animate-none' : ''}"><StateGlyph label={glyph.label} glyph={glyph.glyph} cls={glyph.cls} mono={glyph.mono} /></span>
       <span class="whitespace-nowrap {glyph.glyph === '◉' ? 'text-orange' : 'text-ink-2'}">{stateWord}{#if clock}{" "}<span class="num">{clock}</span>{/if}</span>
       {#if canStop}
-        <Button variant="danger" size="xs" class="h-5!" title="Stop this turn. The session stays open." onclick={stop}><span aria-hidden="true"><Icon name="square" size={14} /></span> Stop <span class="text-faint">⌘.</span></Button>
+        <Button variant="danger" size="xs" class="h-5!" title="Stop this turn. The session stays open." onclick={stop}><span aria-hidden="true"><Icon name="square" size={10} class="fill-current" /></span> Stop <span class="text-faint">⌘.</span></Button>
       {/if}
       {#if gone && canRevive}
         <Button size="xs" class="h-5!" onclick={() => store.revive(sessionId)}>{session?.location ? "Reopen" : "Revive"}</Button>
@@ -66,9 +64,6 @@
   </div>
 
   <div class="flex items-center gap-1">
-    {#if waiting > 0 && store.alive}
-      <Button size="xs" class="h-5! text-orange!" title="Next session waiting on you" onclick={() => ssh.nextWaiting()}>Waiting <span class="num">{waiting}</span> <span class="text-faint">⌘J</span></Button>
-    {/if}
     {#if session}
       {#if offered}
         <Button size="xs" class="h-5!" onclick={() => session && ssh.leaveTerminal(session)}>Conversation <span class="text-faint">⌘\</span></Button>

@@ -6,5 +6,5 @@ it('bounds saved sizes and protects the conversation width', () => {
   expect(sidebarWidth(10, 1400)).toBe(280);
   expect(sidebarWidth(760, 1000)).toBe(440);
   expect(sidebarWidth(760, 800)).toBe(240);
-  expect(sidebarWidth(NaN, 1400)).toBe(540);
+  expect(sidebarWidth(NaN, 1400)).toBe(480);
 });

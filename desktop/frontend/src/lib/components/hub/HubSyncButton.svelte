@@ -11,7 +11,7 @@
   import { hub } from "$lib/hub.svelte";
   import { hubReason } from "$lib/hubboard";
 
-  let { size = "md" }: { size?: "sm" | "md" } = $props();
+  let { size = "md", compact = false }: { size?: "sm" | "md"; /** An icon with a tooltip, for a view header. */ compact?: boolean } = $props();
 
   const phase = $derived(hub.syncPhase);
   const syncing = $derived(phase === "syncing");
@@ -28,6 +28,12 @@
       <TimeAgo at={beat} prefix="Updated " class="text-faint" />
     {/if}
   </span>
+  {#if compact}
+    {@const word = phase === "synced" ? "Synced" : syncing ? "Syncing…" : "Sync now"}
+    <Button icon {size} aria-label={word} title={word} loading={syncing} disabled={hub.isBusy("join") || hub.isBusy("leave")} onclick={() => void hub.sync()}>
+      {#if phase === "synced"}<span class="text-good"><Icon name="check" size={14} /></span>{:else if !syncing}<Icon name="refresh-cw" size={14} />{/if}
+    </Button>
+  {:else}
   <Button variant="secondary" {size} disabled={syncing || hub.isBusy("join") || hub.isBusy("leave")} aria-busy={syncing} onclick={() => void hub.sync()}>
     {#if phase === "synced"}
       <span class="text-good"><Icon name="check" size={14} /></span> Synced
@@ -36,4 +42,5 @@
       {syncing ? "Syncing…" : "Sync now"}
     {/if}
   </Button>
+  {/if}
 </span>

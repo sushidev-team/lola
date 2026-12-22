@@ -14,9 +14,9 @@
 
 <style>
   .commit-instructions { display:grid; gap:8px; }
-  label { font-size:13px; color:var(--color-ink-2); }
-  textarea { width:100%; resize:vertical; min-height:96px; padding:10px 12px; border:1px solid var(--color-edge); border-radius:6px; color:var(--color-ink); background:var(--color-canvas); font:inherit; font-size:13px; line-height:1.5; }
+  label { font-size:13px; color:var(--color-ink); }
+  textarea { width:100%; resize:vertical; min-height:96px; padding:8px 10px; border:1px solid var(--color-edge); border-radius:6px; color:var(--color-ink); background:var(--color-canvas); font:inherit; font-size:13px; line-height:1.5; }
   textarea::placeholder { color:var(--color-faint); }
   textarea:focus-visible { outline:2px solid var(--color-accent); outline-offset:2px; }
-  p { color:var(--color-ink-2); font-size:12px; line-height:1.5; }
+  p { color:var(--color-faint); font-size:12px; line-height:1.5; }
 </style>

@@ -1,3 +1,10 @@
+<script lang="ts" module>
+  import { SvelteSet } from 'svelte/reactivity';
+  // Commits whose failing checks a person already sent, for the life of the window: the panel remounts
+  // with every session switch and must not offer the same message twice.
+  const ciAsked = new SvelteSet<string>();
+</script>
+
 <script lang="ts">
   import { DaemonService } from '@bindings/desktop';
   import { readPRReadiness } from '$lib/prreadiness';
@@ -16,6 +23,10 @@
   import { untrack } from 'svelte';
   import { slide } from 'svelte/transition';
   import { touchSurface } from '$lib/touchsurface';
+  import { fixRequest } from '$lib/prchecks';
+  import { isAgentless } from '$lib/sessionview';
+  import { agentName } from '$lib/ssh';
+  import { talk } from '$lib/talk.svelte';
 
   // `can` answers whether this client may send a command; a control it may not send is not drawn.
   // `hideMerge` leaves the merge controls to the host (the phone's sticky bar owns the one merge CTA);
@@ -68,12 +79,54 @@
     }
     return Array.from(groups, ([author, items]) => ({ author, items }));
   });
-  const terminal = $derived(current?.state === 'MERGED' || current?.state === 'CLOSED');
+  // The daemon's own delivery fact. A merge is final, so it wins over a GitHub answer that is a minute old.
+  const delivery = $derived(session.stack ? session.apps?.find(a => `${session.id}~${a.name}` === selected?.id)?.delivery : session.delivery);
+  const merged = $derived(current?.state === 'MERGED' || delivery === 'merged');
+  const terminal = $derived(merged || (current ? current.state === 'CLOSED' : delivery === 'closed'));
   const mergeMethod = $derived(current?.mergeMethod ? chosenMethod || current.mergeMethod : '');
   const mergeLabel = $derived(({squash:'Squash and merge',merge:'Merge pull request',rebase:'Rebase and merge'} as Record<string,string>)[mergeMethod]);
   const readyToMerge = $derived(!!mergeLabel && current?.mergeBlocked === '');
-  const canMerge = $derived(!!current && !!mergeLabel && !!current.head && current.state === 'OPEN' && !error && !loading && !merging && !mergeRequested);
-  const mergeHint = $derived(!mergeLabel ? 'Restart the daemon to enable merging.' : error ? 'Refresh GitHub status before merging.' : current?.mergeBlocked ? `Merge pull request… ${current.mergeBlocked}` : mergeLabel);
+  const canMerge = $derived(!!current && !!mergeLabel && !!current.head && current.state === 'OPEN' && !error && !loading && !merging && !mergeRequested && store.alive);
+  const DOWN = 'The daemon is down. Start it to do this.';
+  const mergeHint = $derived(!store.alive ? DOWN : !mergeLabel ? 'Restart the daemon to enable merging.' : error ? 'Refresh GitHub status before merging.' : current?.mergeBlocked ? 'Asks you to confirm first.' : '');
+  // Emphasis only. Merging stays possible, but it does not lead while something is still open.
+  const mergeLeads = $derived(readyToMerge && !!current && !threads.length && current.checks !== 'fail' && current.review !== 'CHANGES_REQUESTED' && current.mergeable !== 'CONFLICTING');
+  const mergeShown = $derived(session.location !== 'ssh' && can('mergePR') && !hideMerge);
+  const blockNote = $derived(mergeShown && mergeLabel ? current?.mergeBlocked ?? '' : '');
+
+  // Failing CI. The daemon's reaction speaks for itself when it already asked this agent. Otherwise a
+  // person can ask, as an ordinary Conversation message with that path's gates and queue. The phone
+  // asks from its checks sheet.
+  const agent = $derived(agentName(session.agent));
+  const ciFailed = $derived(!phone && !terminal && current?.checks === 'fail');
+  const agentGone = $derived(['exited', 'dead'].includes(session.agentState ?? ''));
+  const agentBusy = $derived(['working', 'starting'].includes(session.agentState ?? ''));
+  const retry = $derived(session.stack ? null : /^ci retry (\d+)\/(\d+)$/.exec(session.reacting ?? ''));
+  const alreadyAsked = $derived(!!retry && Number(retry[1]) > 0 && agentBusy);
+  const ciLine = $derived(!ciFailed || isAgentless(session) ? ''
+    : agentGone ? `${agent} exited. Revive it to fix the failing checks.`
+    : alreadyAsked ? `Lola asked ${agent} to fix the failing checks. Attempt ${retry![1]} of ${retry![2]}.`
+    : !session.stack && session.reacting === 'escalated' ? 'Lola stopped retrying. The checks still fail.' : '');
+  const ciRequest = $derived.by(() => {
+    if (!ciFailed || agentGone || alreadyAsked || session.goalId || session.location === 'ssh' || isAgentless(session) || !can('agentSay')) return '';
+    const base = fixRequest(current?.checkList ?? []);
+    if (!base || !session.stack || !selected) return base;
+    return `In the ${JSON.stringify(selected.label.replace(/\s+/g, ' ').trim())} checkout, pull request #${selected.number}. ${base}`;
+  });
+  const ciHead = $derived(`${identity}:${current?.checksHead || current?.head || ''}`);
+  let ciSending = $state(false);
+  let ciNotice = $state<{ head: string; text: string; bad?: boolean }>({ head: '', text: '' });
+  async function askFixCI() {
+    if (!ciRequest || ciSending || !store.alive) return;
+    const head = ciHead;
+    ciSending = true; ciNotice = { head: '', text: '' };
+    try {
+      const sent = await talk.say({ session: session.id, text: ciRequest });
+      ciAsked.add(head);
+      if (!sent.delivered) ciNotice = { head, text: sent.why || `Queued until ${agent} is ready.` };
+    } catch (e) { ciNotice = { head, text: `Not sent. ${String(e).replace(/^Error: /, '')}`, bad: true }; }
+    finally { ciSending = false; }
+  }
   type Signal = { label: string; value: string; icon: IconName; tone: string };
   const signals = $derived.by((): Signal[] => {
     if (!current) return [];
@@ -84,12 +137,14 @@
       { label: 'Comments', value: threads.length ? `${threads.length} unresolved` : 'All resolved', icon: threads.length ? 'message-square-text' : 'check', tone: threads.length ? 'warn' : 'good' },
     ];
   });
+  // Review's column is wide and its actions are full-width rows; the phone sizes its own.
+  const wideAction = $derived(reviewLayout && !phone ? 'w-full! h-[34px]!' : '');
   const everyGreen = $derived(!!current && current.checks === 'pass' && current.review !== 'CHANGES_REQUESTED' && current.mergeable === 'MERGEABLE' && !threads.length);
   const next = $derived.by(() => {
     if (!current || terminal) return '';
     if (current.draft) return 'Draft · mark ready on GitHub when ready for review.';
     if (current.mergeable === 'CONFLICTING') return 'Resolve branch conflicts before merging.';
-    if (current.checks === 'fail') return phone ? '' : 'Fix failing CI checks.';
+    if (current.checks === 'fail') return '';
     if (threads.length) return 'Validate and address the open feedback.';
     if (current.review === 'CHANGES_REQUESTED') return 'Address the requested changes and ask for another review.';
     if (current.checks === 'pending') return '';
@@ -196,11 +251,16 @@
     {#if phone && reviewLayout}<h3 class="phone-section"><Icon name="git-pull-request" size={18} /><span>Pull request <span class="num">#{selected.number}</span></span></h3>
       {#if current?.base}<span class="phone-base"><Icon name="git-branch" size={13}/><span>{current.base}</span></span>{/if}{:else if heading}<h3 class="cv-overview-heading">PR status</h3>{:else}<span class="heading-gap"></span>{/if}
     {#if !phone}<button type="button" class="pr-link" onclick={() => open(current?.url || selected.url)} aria-label="Open pull request {linkLabel}"><Icon name="git-pull-request" size={13} />{linkLabel}<Icon name="external-link" size={11} /></button>{/if}
-    {#if !(phone && error)}<button type="button" class="refresh" disabled={loading} onclick={refresh} aria-label="Refresh PR status" use:tooltip={'Refresh PR status'}><Icon name="refresh-cw" size={13} /></button>{/if}
+    {#if !(phone && error)}<button type="button" class="refresh" disabled={loading || !store.alive} onclick={refresh} aria-label="Refresh PR status" use:tooltip={store.alive ? 'Refresh PR status' : DOWN}><Icon name="refresh-cw" size={13} /></button>{/if}
   </header>
   {#if prs.length > 1}<Tabs ariaLabel="Pull requests by repository" tabs={prs.map(p => ({ id:p.id, label:phone ? p.label : `${p.label} #${p.number}` }))} active={selected.id} onSelect={id => chosen = id} />{/if}
   {#if error}{#if phone}<p class="error error-phone" role="status"><span class="text-subhead text-pill-urgent-soft-fg">Can't reach GitHub.</span><button type="button" class="retry text-subhead text-accent" onclick={refresh} title={error}>Retry</button></p>{:else}<p class="error text-warn" role="status">{current ? 'Status may be outdated. ' : ''}Could not refresh GitHub. <button type="button" onclick={refresh} title={error}>Retry</button></p>{/if}{/if}
-  {#if !current && !error}
+  {#if terminal}
+    <p class="terminal" class:merged>
+      <Icon name={merged ? 'git-merge' : 'circle-minus'} size={15} />
+      <span>{merged ? 'Merged' : 'Closed without merging'}</span>
+    </p>
+  {:else if !current && !error}
     <div role="status" aria-label="Loading PR status">
       <span class="sr-only">Loading PR status…</span>
       <div class="signals" aria-hidden="true">
@@ -211,17 +271,18 @@
       <p class="next"><Skeleton width="52%" height="18px"/></p>
       {#if session.location !== 'ssh' && !hideMerge}<div class="pr-actions loading-actions"><Skeleton height={reviewLayout ? '34px' : '26px'}/><Skeleton height={reviewLayout ? '34px' : '26px'}/></div>{/if}
     </div>
-  {:else if terminal}
-    {@const merged = current?.state === 'MERGED'}
-    <p class="terminal" class:merged>
-      <Icon name={merged ? 'git-merge' : 'circle-minus'} size={15} />
-      <span>{merged ? 'Merged' : 'Closed without merging'}</span>
-    </p>
   {:else if current}
     <div class="signals" aria-label="Merge checks">
-      {#each signals as signal}<div class="signal" data-signal={signal.label.toLowerCase()} use:tooltip={`${signal.label}: ${signal.value}`}><Icon name={signal.icon} size={15} class={`text-${signal.tone} ${signal.icon === 'loader-circle' ? 'merge-spinner' : ''}`} /><span class="signal-label">{signal.label}</span><span class="signal-value text-{signal.tone}">{signal.value}</span></div>{/each}
+      {#each signals as signal}<div class="signal" data-signal={signal.label.toLowerCase()} use:tooltip={`${signal.label}: ${signal.value}`}><Icon name={signal.icon} size={15} class={`text-${signal.tone} ${signal.icon === 'loader-circle' ? 'merge-spinner' : ''}`} /><span class="signal-label">{signal.label}</span><span class="signal-value {phone ? `text-${signal.tone}` : ''}">{signal.value}</span></div>{/each}
     </div>
-    {#if next && next !== 'Validate and address the open feedback.'}<p class="next">{next}</p>{/if}
+    {#if next && next !== 'Validate and address the open feedback.' && !(blockNote && (current.draft || next === blockNote || !(current.mergeable === 'CONFLICTING' || current.review === 'CHANGES_REQUESTED' || current.mergeState === 'BEHIND')))}<p class="next">{next}</p>{/if}
+    {#if ciLine || ciRequest}
+      <div class="ci-fix">
+        {#if ciLine}<p>{ciLine}</p>{/if}
+        {#if ciRequest}<Button variant={ciAsked.has(ciHead) ? 'secondary' : 'primary'} size="xs" class={wideAction} loading={ciSending} disabled={ciAsked.has(ciHead) || !store.alive} title={store.alive ? `Sends ${agent} a message that names the failing checks` : DOWN} onclick={askFixCI}>{#if !ciSending}<Icon name="message-square-text" size={13} />{/if}{ciSending ? 'Sending…' : ciAsked.has(ciHead) ? 'Requested' : 'Ask agent to fix CI'}</Button>{/if}
+        {#if ciNotice.text && ciNotice.head === ciHead}<p class={ciNotice.bad ? "text-bad" : "ci-note"} role="status">{ciNotice.text}</p>{/if}
+      </div>
+    {/if}
     {#if threads.length}
       <div class="reviewers">
         {#each reviewerGroups as group (group.author)}
@@ -246,14 +307,14 @@
         {/each}
       </div>
       {#if session.location !== 'ssh' && can('addressPRFeedback')}
-        <div class="feedback-action"><Button variant="secondary" size="xs" disabled={sending || accepted || !!error} onclick={address} title="Ask the agent to validate findings, fix valid issues, and resolve addressed threads after verification"><Icon name="shield-check" size={13} />{sending ? 'Sending…' : accepted ? 'Requested' : 'Ask agent to address'}</Button></div>
+        <div class="feedback-action"><Button variant={!phone && !ciFailed && !accepted ? 'primary' : 'secondary'} size="xs" class={wideAction} disabled={sending || accepted || !!error || !store.alive} onclick={address} title={store.alive ? "Ask the agent to validate findings, fix valid issues, and resolve addressed threads after verification" : DOWN}><Icon name="shield-check" size={13} />{sending ? 'Sending…' : accepted ? 'Requested' : 'Ask agent to address'}</Button></div>
       {/if}
     {/if}
     {#if session.location !== 'ssh' && (can('mergePR') || can('review')) && !(phone && hideMerge)}
       <div class="pr-actions">
         {#if can('mergePR') && !hideMerge}
-        <div class="merge-split" class:ready={readyToMerge}>
-          <span use:tooltip={mergeHint}><Button class="rounded-r-none!" variant={readyToMerge ? 'primary' : 'secondary'} size="xs" icon={!readyToMerge && !merging && !mergeRequested} disabled={!canMerge} loading={merging} onclick={askMerge} aria-label={merging ? 'Merging…' : mergeRequested ? 'Merge requested' : readyToMerge ? mergeLabel : 'Merge pull request'}>{#if !merging}<Icon name="git-merge" size={13} />{/if}{#if merging}Merging…{:else if mergeRequested}Merge requested{:else if readyToMerge}{mergeLabel}{/if}</Button></span>
+        <div class="merge-split" class:leads={mergeLeads}>
+          <span use:tooltip={mergeHint}><Button class="rounded-r-none!" variant={mergeLeads ? 'primary' : 'secondary'} size="xs" disabled={!canMerge} loading={merging} onclick={askMerge}>{#if !merging}<Icon name="git-merge" size={13} />{/if}{#if merging}Merging…{:else if mergeRequested}Merge requested{:else if mergeLabel}{mergeLabel}{readyToMerge ? '' : '…'}{:else}Merge pull request{/if}</Button></span>
           <span class="merge-method" use:tooltip={'Choose merge method'}>
             <Select aria-label="Merge method" minMenuWidth={220} value={mergeMethod} disabled={!canMerge} onchange={(event) => chooseMergeMethod(event.currentTarget.value)}>
               <option value="squash">Squash and merge</option>
@@ -265,11 +326,12 @@
         {/if}
         {#if !phone && !threads.length && current.review !== 'APPROVED' && can('review')}
           {@const reviewing = !!store.reviewPending[selected.id] || (!session.stack && !!session.reviewRunning)}
-          <Button variant="secondary" size="xs" loading={reviewing} onclick={requestReview}>
+          <Button variant="secondary" size="xs" loading={reviewing} disabled={!store.alive} title={store.alive ? undefined : DOWN} onclick={requestReview}>
             {#if reviewing}Reviewing…{:else}<Icon name="shield-check" size={13} />Request agent review{/if}
           </Button>
         {/if}
       </div>
+      {#if blockNote}<p class="block-note">{blockNote}</p>{/if}
       {#if !mergeLabel && can('mergePR') && !hideMerge}<p class="muted">Restart the daemon to enable merging.</p>{/if}
     {/if}
     {#if session.mergeQueue}<p class="muted">Merge queue · position {session.mergeQueue.position}</p>{/if}
@@ -281,66 +343,60 @@
 
 <style>
   [data-before-merge] { container-type:inline-size; }
-  header { display:flex;align-items:center;gap:8px;margin-bottom:12px; }
+  header { display:flex;align-items:center;gap:8px;margin-bottom:8px; }
   header h3 { margin-right:auto; }
   .pr-link,.refresh { display:inline-flex;align-items:center;gap:4px;color:var(--color-faint);font-size:12px; }
-  .pr-link:hover,.refresh:hover,.more:hover { color:var(--color-accent); }
-  .refresh { padding:3px; } .refresh:disabled { opacity:.4; }
+  .pr-link:hover,.refresh:hover,.more:hover { color:var(--color-ink); }
+  .pr-link,.refresh { min-height:24px; } .refresh { min-width:24px;justify-content:center; } .refresh:disabled { opacity:.4; }
   button:focus-visible { outline:2px solid var(--color-accent);outline-offset:3px;border-radius:3px; }
-  .signals { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px 0;border-top:1px solid var(--color-edge);border-bottom:1px solid var(--color-edge); }
-  .signal { min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px; }
+  .signals { display:grid;grid-template-columns:minmax(0,1fr);gap:4px; }
+  .signal { min-width:0;display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:8px;align-items:center;line-height:20px; }
   @media (prefers-reduced-motion: no-preference) {
     .signal :global(.merge-spinner) { animation:loading-ring 1.4s linear infinite; }
   }
-  .signal-label { white-space:nowrap;font-size:11px;color:var(--color-ink-2); }
-  .signal-value { font-size:10px;line-height:14px;overflow-wrap:normal; }
-  @container (max-width: 330px) {
-    .signals { grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px; }
-    .signal { display:grid;grid-template-columns:16px minmax(0,1fr);gap:3px 6px;align-items:center; }
-    .signal-value { grid-column:2; }
-  }
+  .signal-label { white-space:nowrap;font-size:12px;color:var(--color-ink); }
+  .signal-value { font-size:12px;color:var(--color-ink-2); }
   .next { margin:10px 0;font-size:12px;line-height:18px;color:var(--color-ink-2); }
+  .ci-fix { display:grid;justify-items:start;gap:8px;margin:12px 0;font-size:12px;line-height:18px;color:var(--color-ink-2); }
+  .ci-note { color:var(--color-faint); }
+  .block-note { margin-top:6px;font-size:12px;line-height:18px;color:var(--color-faint); }
   .reviewers { display:grid;gap:16px;margin-top:14px; }
-  .reviewer-heading { color:var(--color-ink-2);font-size:11px;line-height:16px;font-weight:500; }
-  .reviewer-toggle { display:flex;align-items:center;gap:7px;width:100%;padding:3px 0;text-align:left; }
-  .reviewer-toggle:hover { color:var(--color-accent); }
+  .reviewer-heading { color:var(--color-ink-2);font-size:12px;line-height:16px;font-weight:500; }
+  .reviewer-toggle { display:flex;align-items:center;gap:7px;width:100%;min-height:24px;padding:2px 0;text-align:left; }
+  .reviewer-toggle:hover { color:var(--color-ink); }
   .reviewer-toggle[aria-expanded="true"] { margin-bottom:3px; }
   .reviewer-name { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
-  .count { color:var(--color-faint);font-size:10px;font-weight:400;font-variant-numeric:tabular-nums; }
+  .count { color:var(--color-faint);font-size:11px;font-weight:400;font-variant-numeric:tabular-nums; }
   .threads { margin-left:6px;padding-left:13px;border-left:1px solid var(--color-edge); }
   .threads li + li { margin-top:4px; }
   .threads button { display:block;width:100%;text-align:left;padding:6px 0;border-radius:3px; }
   .threads button:hover .preview { color:var(--color-accent); }
   .threads button:hover :global(.thread-link),.threads button:focus-visible :global(.thread-link) { opacity:1; }
-  .thread-context { display:flex;align-items:center;gap:6px;font-size:10px;line-height:15px;color:var(--color-faint);margin-top:4px; }
+  .thread-context { display:flex;align-items:center;gap:6px;font-size:11px;line-height:16px;color:var(--color-faint);margin-top:4px; }
   .path { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
-  .outdated { flex-shrink:0;font-size:9px; }
+  .outdated { flex-shrink:0; }
   :global(.thread-link) { flex-shrink:0;opacity:0; }
   .preview { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-size:12px;line-height:18px; }
-  .more { display:block;font-size:11px;color:var(--color-faint);margin:5px 0 0 20px;padding:3px 0; }
-  .feedback-action { margin-top:14px;padding-top:12px;border-top:1px solid color-mix(in srgb,var(--color-edge) 60%,transparent); }
+  .more { display:block;font-size:11px;color:var(--color-faint);margin:4px 0 0 20px;min-height:24px; }
+  .feedback-action { margin-top:12px; }
   .loading-actions > :global(.skeleton) { flex:1; }
   .pr-actions { display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px; }
   .merge-split { display:inline-flex;align-items:stretch; }
   .merge-method { display:block;width:24px;flex-shrink:0; }
   .merge-method :global(.lola-field) { min-height:24px;height:24px;padding:0;border-radius:0 6px 6px 0;color:transparent; }
   .merge-method :global(.lola-select-caret) { right:5px;color:var(--color-ink); }
-  .merge-split.ready .merge-method :global(.lola-field) { background:var(--color-accent-fill);border-color:transparent;border-left-color:var(--color-edge); }
-  .merge-split.ready .merge-method :global(.lola-field:enabled:hover) { background:var(--color-accent-fill-hover); }
-  .merge-split.ready .merge-method :global(.lola-select-caret) { color:var(--color-accent-ink); }
-  .overlaps { display:flex;align-items:center;gap:6px;margin-top:12px;font-size:10px;line-height:16px;color:var(--color-faint); }
-  .muted,.notice,.error { font-size:11px;line-height:17px;margin-top:8px; } .muted,.notice { color:var(--color-faint); }
+  .merge-split.leads .merge-method :global(.lola-field) { background:var(--color-accent-fill);border-color:transparent;border-left-color:var(--color-edge); }
+  .merge-split.leads .merge-method :global(.lola-field:enabled:hover) { background:var(--color-accent-fill-hover); }
+  .merge-split.leads .merge-method :global(.lola-select-caret) { color:var(--color-accent-ink); }
+  .overlaps { display:flex;align-items:center;gap:6px;margin-top:12px;font-size:12px;line-height:18px;color:var(--color-faint); }
+  .muted,.notice,.error { font-size:12px;line-height:18px;margin-top:8px; } .muted,.notice { color:var(--color-faint); }
   .error button { text-decoration:underline; } .terminal { display:flex;align-items:center;gap:7px;color:var(--color-faint);font-size:12px; }
   .terminal.merged {
-    width:fit-content;
-    gap:5px;
-    padding:3px 10px;
-    border-radius:999px;
-    background:#8250df;
-    color:white;
-    font-weight:600;
-    line-height:18px;
+    color:var(--color-ink);
+    font-weight:500;
+    line-height:20px;
   }
+  .terminal.merged :global(svg) { color:var(--color-magenta); }
   .review-layout .signals { grid-template-columns:minmax(0,1fr); gap:14px; padding:6px 0 16px; border:0; }
   .review-layout .signal { display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:8px; align-items:center; }
   .review-layout .signal-label,.review-layout .signal-value { font-size:12px; line-height:18px; }
@@ -350,13 +406,8 @@
   .review-layout .merge-split { display:flex; }
   .review-layout .merge-split > span:first-child { flex:1; min-width:0; }
   .review-layout .pr-actions :global(button) { min-height:34px; width:100%; font-size:12px; }
-  .review-layout .merge-split.ready :global(button) { background:var(--color-accent); color:var(--color-on-accent); }
-  .review-layout .merge-split.ready :global(button:enabled:hover) { background:color-mix(in srgb,var(--color-accent) 85%,var(--color-ink)); }
   .review-layout .merge-method { width:32px; }
   .review-layout .merge-method :global(.lola-field) { height:34px; }
-  .review-layout .merge-split.ready .merge-method :global(.lola-field) { background:var(--color-accent); border-left-color:color-mix(in srgb,var(--color-on-accent) 20%,transparent); }
-  .review-layout .merge-split.ready .merge-method :global(.lola-field:enabled:hover) { background:color-mix(in srgb,var(--color-accent) 85%,var(--color-ink)); }
-  .review-layout .merge-split.ready .merge-method :global(.lola-select-caret) { color:var(--color-on-accent); }
   .review-layout .merge-method :global(.lola-select-caret) { right:9px; }
   .review-layout .overlaps { font-size:12px; }
   .heading-gap { margin-right:auto; }

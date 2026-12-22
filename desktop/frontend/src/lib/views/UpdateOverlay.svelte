@@ -18,7 +18,6 @@
     if (!updates.checking) void updates.check(true);
   });
 
-
   // Prefer the per-version changelog (current < v <= latest); fall back to the
   // latest release's notes when the intermediate list is empty.
   const notesList = $derived(
@@ -35,18 +34,37 @@
         : [],
   );
 
+  // The few Markdown marks our release notes use, drawn as elements. Anything else stays text.
+  type Line = { kind: "heading" | "item" | "text"; text: string };
+  function noteLines(md: string, version: string): Line[] {
+    return md.split(/\r?\n/).map((raw): Line => {
+      const line = raw.trim()
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+        .replace(/\s*\([0-9a-f]{7,40}\)/g, "")
+        .replace(/(\*\*|__)(.+?)\1/g, "$2")
+        .replace(/`([^`]+)`/g, "$1");
+      const heading = line.match(/^#{1,6}\s+(.*)$/);
+      if (heading) return { kind: "heading", text: heading[1] };
+      const item = line.match(/^[*-]\s+(.*)$/);
+      return item ? { kind: "item", text: item[1] } : { kind: "text", text: line };
+    }).filter((l) => l.text && !(l.kind === "heading" && l.text.replace(/^v/, "").startsWith(version)));
+  }
+
   const pct = $derived(Math.round(updates.progress?.percentage ?? 0));
 </script>
 
-<Modal title="software update" onClose={() => nav.closeOverlay()} width="620px">
+<Modal title="Software update" onClose={() => nav.closeOverlay()} width="620px">
   {#if updates.checking && !updates.info}
-    <div class="text-sm text-faint">checking for updates…</div>
+    <div class="py-6 text-center text-faint" role="status">Checking for updates…</div>
   {:else if updates.error && !updates.info}
-    <div class="text-bad"><Icon name="x" size={14} /> {updates.error}</div>
+    <div class="grid gap-2 py-4" role="alert">
+      <p class="text-ink">Lola could not check for updates.</p>
+      <p class="selectable wrap-anywhere text-sm text-faint">{updates.error}</p>
+    </div>
   {:else if !updates.available}
     <div class="flex flex-col gap-2 py-4 text-center">
-      <span class="text-good"><Icon name="check" size={14} /> you're up to date</span>
-      <span class="num text-sm text-faint">running v{updates.info?.currentVersion || updates.version}</span>
+      <span class="flex items-center justify-center gap-1.5 text-ink"><Icon name="check" size={16} class="text-good" />Lola is up to date</span>
+      <span class="num text-sm text-faint">Version {updates.info?.currentVersion || updates.version}</span>
     </div>
   {:else if !updates.installable}
     <!-- A newer version is out but carries no macOS build yet: the release is
@@ -55,41 +73,40 @@
          version of this screen showed "up to date" here. -->
     <div class="flex flex-col gap-2 py-4 text-center">
       <span class="text-ink">
-        v{updates.info?.latestVersion} is out — no macOS build attached to it yet
+        v{updates.info?.latestVersion} is out, with no macOS build attached yet
       </span>
       <span class="num text-sm text-faint">
-        running v{updates.info?.currentVersion || updates.version} · the .dmg is signed and notarized after the
-        release is published, which takes a few minutes
+        You run v{updates.info?.currentVersion || updates.version}. The build is signed and notarized after the
+        release is published, which takes a few minutes.
       </span>
     </div>
   {:else}
     <div class="flex flex-col gap-3">
       <div class="num flex items-baseline gap-2">
-        <span class="text-sm text-faint">v{updates.info?.currentVersion || updates.version}</span>
-        <span class="text-sm text-faint">→</span>
         <!-- text-xl is the ceiling and brings its own 600: the version you are
              being offered is the one thing this dialog is about. -->
-        <span class="text-xl text-accent-ink">v{updates.info?.latestVersion}</span>
+        <span class="text-xl text-ink">v{updates.info?.latestVersion}</span>
+        <span class="text-sm text-faint">You run v{updates.info?.currentVersion || updates.version}{updates.info?.assetSize ? ` · ${formatDiskBytes(updates.info.assetSize)} download` : ""}</span>
         {#if updates.info?.publishedAt}
           <TimeAgo at={updates.info.publishedAt} hint="Published" class="ml-auto text-sm text-faint" />
         {/if}
       </div>
 
-      {#if updates.info?.assetSize}
-        <div class="num text-sm text-faint">download size: {formatDiskBytes(updates.info.assetSize)}</div>
-      {/if}
-
       {#if notesList.length}
-        <div class="flex max-h-64 flex-col gap-3 overflow-auto rounded border border-edge/70 bg-canvas/40 p-3">
+        <div class="flex flex-col gap-5 border-t border-edge/70 pt-4">
           {#each notesList as r (r.version)}
             <div>
-              <div class="num font-medium text-ink">v{r.version}</div>
+              {#if notesList.length > 1}<h3 class="num mb-2 text-lg text-ink">v{r.version}</h3>{/if}
               {#if r.releaseNotes}
-                <!-- Multi-line prose: `copy` is the only sanctioned line-height
-                     deviation and the only measure constraint in the app. -->
-                <pre class="copy mt-1 font-sans text-sm whitespace-pre-wrap text-faint">{r.releaseNotes}</pre>
+                <div class="copy selectable grid gap-1.5">
+                  {#each noteLines(r.releaseNotes, r.version) as line}
+                    {#if line.kind === "heading"}<h4 class="mt-2 font-medium text-ink first:mt-0">{line.text}</h4>
+                    {:else if line.kind === "item"}<p class="relative pl-4 text-ink-2"><span class="absolute top-[0.6em] left-1 size-1 rounded-full bg-faint" aria-hidden="true"></span>{line.text}</p>
+                    {:else}<p class="text-ink-2">{line.text}</p>{/if}
+                  {/each}
+                </div>
               {:else}
-                <div class="mt-1 text-sm text-faint italic">no release notes</div>
+                <p class="text-sm text-faint">No release notes.</p>
               {/if}
             </div>
           {/each}
@@ -102,18 +119,18 @@
             <div class="h-full bg-accent transition-[width] duration-150" style="width:{pct}%"></div>
           </div>
           <div class="num text-sm text-faint">
-            downloading… {pct}%
+            Downloading… {pct}%
             {#if updates.progress?.totalBytes}
               · {formatDiskBytes(updates.progress.downloadedBytes)} / {formatDiskBytes(updates.progress.totalBytes)}
             {/if}
           </div>
         </div>
       {:else if updates.dmgPath}
-        <div class="text-good"><Icon name="check" size={14} /> downloaded — ready to install</div>
+        <div class="flex items-center gap-1.5 text-ink"><Icon name="check" size={14} class="text-good" />Downloaded and ready to install</div>
       {/if}
 
       {#if updates.error}
-        <div class="text-bad"><Icon name="x" size={14} /> {updates.error}</div>
+        <div class="flex items-start gap-1.5 text-ink" role="alert"><Icon name="circle-x" size={14} class="mt-0.5 text-bad" /><span class="wrap-anywhere">{updates.error}</span></div>
       {/if}
     </div>
   {/if}
@@ -132,16 +149,15 @@
         <span class="num ml-auto text-sm text-faint">v{updates.version}</span>
       {:else if updates.installable}
         {#if updates.installing}
-          <span class="text-faint">installing — the app will restart…</span>
+          <span class="text-faint">Installing. The app will restart.</span>
         {:else if updates.dmgPath}
-          <Button variant="primary" size="md" onclick={() => updates.install()}>Install & restart</Button>
-          <span class="text-sm text-faint">lola will quit and reopen on the new version</span>
+          <span class="text-sm text-faint">Lola quits and reopens on the new version.</span>
+          <Button variant="primary" size="md" class="ml-auto" onclick={() => updates.install()}>Install and restart</Button>
         {:else if updates.downloading}
-          <span class="text-faint">please wait…</span>
+          <span class="text-faint">Downloading…</span>
         {:else}
-          <Button variant="primary" size="md" onclick={() => updates.download()}>Download</Button>
           <Button
-            variant="secondary"
+            class="-ml-3.5"
             size="md"
             onclick={() => {
               void updates.skip();
@@ -149,6 +165,7 @@
             }}>Skip this version</Button
           >
           <Button size="md" class="ml-auto" onclick={() => nav.closeOverlay()}>Later</Button>
+          <Button variant="primary" size="md" onclick={() => updates.download()}>Download</Button>
         {/if}
       {:else}
         <Button variant="secondary" size="md" disabled={updates.checking} onclick={() => updates.check(true)}>

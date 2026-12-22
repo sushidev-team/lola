@@ -106,7 +106,7 @@ describe("SessionMenu", () => {
     sessionMenu.request = { id: 'acme-eng-1', x: 10, y: 10 };
     render(SessionMenu);
     expect(screen.getAllByRole('menuitem').map(item => item.textContent?.trim())).toEqual([
-      'Rename session…', 'Open in Finder', 'Switch to codex', 'Switch to opencode', 'Kill…',
+      'Rename session…', 'Open in Finder', 'Switch to Codex', 'Switch to OpenCode', 'Kill session…',
     ]);
   });
 
@@ -228,7 +228,7 @@ describe("SessionMenu", () => {
   it("routes kill through the shared confirm dialog and closes first", async () => {
     sessionMenu.request = { id: "acme-eng-1", x: 10, y: 10 };
     render(SessionMenu);
-    await fireEvent.click(screen.getByRole("menuitem", { name: "Kill…" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Kill session…" }));
     expect(sessionMenu.request).toBeNull();
     expect(confirm.request?.title).toBe("Kill session?");
   });
@@ -238,16 +238,15 @@ describe("SessionMenu", () => {
     sessionMenu.request = { id: "acme-eng-1", x: 10, y: 10 };
     render(SessionMenu);
 
-    expect(screen.getByRole("menuitem", { name: "Switch to codex" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Switch to opencode" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Switch to claude" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Switch to Codex" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Switch to OpenCode" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Switch to Claude" })).not.toBeInTheDocument();
 
-    await fireEvent.click(screen.getByRole("menuitem", { name: "Switch to codex" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Switch to Codex" }));
     expect(sessionMenu.request).toBeNull();
-    expect(confirm.request?.title).toBe("Switch agent?");
-    expect(confirm.request?.subject).toBe("ENG-1: claude → codex");
-    expect(confirm.request?.detail).toBe("The pane is replaced on the same worktree.");
-    expect(confirm.request?.confirmLabel).toBe("Switch");
+    expect(confirm.request?.title).toBe("Switch ENG-1 to Codex?");
+    expect(confirm.request?.body).toContain("works in the same worktree");
+    expect(confirm.request?.confirmLabel).toBe("Switch to Codex");
   });
 
   it("updates switch agent options when session runs codex", () => {
@@ -255,9 +254,9 @@ describe("SessionMenu", () => {
     sessionMenu.request = { id: "acme-eng-1", x: 10, y: 10 };
     render(SessionMenu);
 
-    expect(screen.getByRole("menuitem", { name: "Switch to claude" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Switch to opencode" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Switch to codex" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Switch to Claude" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Switch to OpenCode" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Switch to Codex" })).not.toBeInTheDocument();
   });
 
   it("omits switch agent options for shell sessions", () => {
@@ -266,6 +265,29 @@ describe("SessionMenu", () => {
     render(SessionMenu);
 
     expect(screen.queryByRole("menuitem", { name: /switch to/i })).not.toBeInTheDocument();
+  });
+
+  it("works from the keyboard: focus moves in, arrows walk, Escape hands focus back", async () => {
+    render(SessionBar, { props: { sessionId: "acme-eng-1" } });
+    render(SessionMenu);
+    const trigger = screen.getByRole("button", { name: "Session actions" });
+    trigger.focus();
+    await fireEvent.click(trigger);
+    const items = screen.getAllByRole("menuitem");
+    expect(items[0]).toHaveFocus();
+    await fireEvent.keyDown(items[0], { key: "ArrowDown" });
+    expect(items[1]).toHaveFocus();
+    await fireEvent.keyDown(items[1], { key: "End" });
+    expect(items.at(-1)).toHaveFocus();
+    await fireEvent.keyDown(items.at(-1)!, { key: "ArrowDown" });
+    expect(items[0]).toHaveFocus();
+    await fireEvent.keyDown(items[0], { key: "ArrowUp" });
+    expect(items.at(-1)).toHaveFocus();
+    await fireEvent.keyDown(items.at(-1)!, { key: "Home" });
+    expect(items[0]).toHaveFocus();
+    await fireEvent.keyDown(items[0], { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(trigger).toHaveFocus();
   });
 
   it("dismisses on a backdrop click", async () => {
@@ -335,6 +357,27 @@ describe("SessionBar hover card", () => {
     store.sessions = [fakeSession({ id: "acme-eng-1", agent: "" })];
     await hover();
     expect(await screen.findByText("Claude")).toBeInTheDocument();
+  });
+
+  it("wears the roster row's mark, and keeps a finish it has not shown yet out of it", () => {
+    store.sessions = [fakeSession({ id: "acme-eng-1", agentState: "idle", delivery: "approved" })];
+    const bar = render(SessionBar, { props: { sessionId: "acme-eng-1" } });
+    expect(screen.getByRole("img", { name: "Approved" }).querySelector('[data-state-badge="approved"]')).not.toBeNull();
+    bar.unmount();
+    store.sessions = [fakeSession({ id: "acme-eng-1", agentState: "idle", delivery: "", agentStateSince: "2026-01-02T00:00:00Z" })];
+    render(SessionBar, { props: { sessionId: "acme-eng-1" } });
+    expect(screen.getByRole("img", { name: "Resting" })).toBeInTheDocument();
+  });
+
+  it("shows the token count beside the menu, and in the hover card when compact", async () => {
+    store.sessions = [fakeSession({ id: "acme-eng-1", usage: { tokens: 5_100_000, todayTokens: 0, totalUsd: 0, todayUsd: 0, level: 0 } })];
+    const wide = render(SessionBar, { props: { sessionId: "acme-eng-1" } });
+    expect(screen.getByText("5.1M tokens")).toBeInTheDocument();
+    wide.unmount();
+    render(SessionBar, { props: { sessionId: "acme-eng-1", compact: true } });
+    expect(screen.queryByText("5.1M tokens")).toBeNull();
+    await fireEvent.pointerEnter(document.querySelector("[data-session-bar] [tabindex='0']")!);
+    expect(await screen.findByText("5.1M tokens")).toBeInTheDocument();
   });
 
   it("names no agent for a shell session", async () => {

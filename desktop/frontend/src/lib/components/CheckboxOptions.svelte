@@ -27,7 +27,7 @@
     {#each stale as id (id)}
       <label class="flex cursor-pointer items-start gap-2 text-bad" title={id}>
         <Checkbox checked onchange={() => onChange((selected ?? []).filter((x) => x !== id))} />
-        <span class="min-w-0 break-words">Unknown {id.slice(0, 8)}… — no longer in Linear, untick to remove</span>
+        <span class="min-w-0 break-words">Unknown ({id.slice(0, 8)}…). No longer in Linear; clear it to remove.</span>
       </label>
     {/each}
     {#each visible as option (option.id)}

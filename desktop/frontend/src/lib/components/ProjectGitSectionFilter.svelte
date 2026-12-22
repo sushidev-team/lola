@@ -90,7 +90,7 @@
 
 <style>
   .filter-trigger { display:block; }
-  .filter-trigger :global(.filter-count) { position:relative; height:24px; min-width:24px; padding:1px 5px; border:1px solid transparent; border-radius:4px; background:var(--color-canvas); color:var(--color-ink-2); font-size:12px; font-weight:500; font-variant-numeric:tabular-nums; }
+  .filter-trigger :global(.filter-count) { position:relative; height:24px; min-width:24px; padding:1px 5px; border:1px solid transparent; border-radius:4px; background:transparent; color:var(--color-ink-2); font-size:12px; font-weight:500; font-variant-numeric:tabular-nums; }
   .filter-icon { position:absolute; inset:0; display:grid; place-items:center; opacity:0; }
   .filter-trigger:hover .count, .filter-trigger:focus-within .count { opacity:0; }
   .filter-trigger:hover .filter-icon, .filter-trigger:focus-within .filter-icon { opacity:1; }

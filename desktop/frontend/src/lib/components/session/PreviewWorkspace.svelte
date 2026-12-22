@@ -12,8 +12,10 @@
   import { isAgentless } from "$lib/sessionview";
   import { displayFor } from "$lib/theme";
   import { store } from "$lib/store.svelte";
+  import { daemonDown, DAEMON_DOWN } from "$lib/daemondown";
   import { devUrlGroups, devUrlLabel, previewServerOrigin } from "$lib/devurl";
   import { previewPlace, readPlaces, resolvePlace, savePlaces, type PreviewPlace, type PreviewPlaces } from "$lib/previewplaces";
+  import Select from "../Select.svelte";
   import Button from "../Button.svelte";
   import Icon from "../Icon.svelte";
   import Modal from "../Modal.svelte";
@@ -489,9 +491,9 @@
                   <header class="flex items-center justify-between gap-2 border-b border-edge px-3 py-2">
                     <h3 class="text-sm font-semibold">{preview.rightPanel === "chat" ? "Quick chat" : "Conversation"}</h3>
                     {#if preview.rightPanel === "conversation" && agents.length > 1}
-                      <select aria-label="Coding agent" value={conversation?.id} onchange={e => chosenAgent = e.currentTarget.value}>
+                      <Select class="min-w-0" aria-label="Coding agent" value={conversation?.id} onchange={e => chosenAgent = e.currentTarget.value}>
                         {#each agents as agent}<option value={agent.id}>{agent.title || agent.id}</option>{/each}
-                      </select>
+                      </Select>
                     {/if}
                     <Button size="xs" icon title="Close sidebar" aria-label="Close chat sidebar" onclick={() => preview.rightPanel = null}><Icon name="x" size={14}/></Button>
                   </header>
@@ -504,7 +506,7 @@
                       <ConversationColumn sessionId={conversation.id} />
                     {/key}
                   {:else if session?.canOpenAgentTab}
-                    <div class="grid place-items-center"><Button size="sm" disabled={ssh.startingAgentTabs.has(session.id)} onclick={() => session && ssh.startAgentTab(session)}>Start coding agent</Button></div>
+                    <div class="grid place-items-center"><Button size="sm" disabled={daemonDown() || ssh.startingAgentTabs.has(session.id)} title={daemonDown() ? DAEMON_DOWN : undefined} onclick={() => session && ssh.startAgentTab(session)}>Start coding agent</Button></div>
                   {:else}
                     <p class="p-3 text-sm text-faint">This session has no coding agent.</p>
                   {/if}
@@ -524,7 +526,7 @@
     {#snippet addressForm()}
       <form onsubmit={goToAddress} class="flex min-w-0 items-center gap-2">
         <Icon name="globe" size={17} class="text-faint" />
-        <input bind:this={addressInput} bind:value={draft} role="combobox" aria-autocomplete="list" aria-expanded={recent.length > 0} aria-controls="preview-recent-list"
+        <input data-initial-focus bind:this={addressInput} bind:value={draft} role="combobox" aria-autocomplete="list" aria-expanded={recent.length > 0} aria-controls="preview-recent-list"
           aria-activedescendant={highlightId} aria-label="Preview address" aria-invalid={!!addressError}
           aria-describedby={addressError ? "preview-address-error" : undefined}
           oninput={() => { addressError = ""; highlighted = undefined; }} type="text" inputmode="url" autocomplete="off" autocapitalize="off"

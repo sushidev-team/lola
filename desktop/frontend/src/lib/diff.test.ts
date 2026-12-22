@@ -147,6 +147,11 @@ describe("intraline highlighting", () => {
     expect(changedSpans("alpha", "beta")).toBeNull();
   });
 
+  it("says nothing when most of the line changed", () => {
+    expect(changedSpans('import { chartPoints } from "./chart";', 'import type { DueDate, Invoice, Period } from "./types";')).toBeNull();
+    expect(changedSpans("const total = sum(rows);", "const total = sum(rows, 2);")).not.toBeNull();
+  });
+
   it("pairs the k-th removal with the k-th addition", () => {
     const rows = parsePatch("@@ -1,2 +1,2 @@\n-let a = 1;\n-keep x\n+let a = 2;\n+keep x\n");
     const m = intralineSpans(rows);

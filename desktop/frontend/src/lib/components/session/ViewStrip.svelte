@@ -7,7 +7,7 @@
   import { nav } from "$lib/nav.svelte";
   import { ssh } from "$lib/ssh.svelte";
   import { OVERVIEW_PANEL, widgetTabLabel } from "$lib/sessionpanels";
-  import { groupOf } from "$lib/docklayout";
+  import { TAB_STRIP_H, groupOf } from "$lib/docklayout";
   import { AGENT, terms } from "$lib/terms.svelte";
   import { reviewWorkspace } from "$lib/reviewworkspace.svelte";
   import { sshNeedsHuman } from "$lib/ssh";
@@ -186,7 +186,6 @@
       node.style.top = `${Math.max(4, Math.min(y, window.innerHeight - height - 4))}px`;
     };
     position();
-    node.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
     window.addEventListener("resize", position);
     return { destroy: () => window.removeEventListener("resize", position) };
   }
@@ -217,6 +216,8 @@
   });
   function portal(node: HTMLDivElement) {
     document.body.appendChild(node);
+    // Moving a node drops its focus, so the menu takes it here and not in placeMenu, which runs first.
+    node.querySelector<HTMLButtonElement>('[role="menu"][tabindex="-1"] button:not(:disabled)')?.focus();
     return { destroy: () => node.remove() };
   }
   function run(fn: () => void) {
@@ -244,7 +245,7 @@
     ondblclick={(e) => { if ("name" in cell) startRename(c.owner, cell.name, e); }}
     onkeydown={(e) => cellKey(e, c)}
   >
-    <Icon name={icon} size={14} class={on ? "text-accent-ink" : ""} />
+    <Icon name={icon} size={14} />
     <span class="max-w-56 truncate">{c.label}</span>
     {#if c.owner === id && cell.kind === "conversation" && waitsElsewhere}<span class="text-orange" aria-label="A card is waiting"><Icon name="circle-alert" size={14} /></span>{/if}
   </button>
@@ -283,8 +284,8 @@
   {/if}
 {/snippet}
 
-<div class="relative z-10 flex h-9 min-w-0 items-stretch gap-1.5 border-b border-edge/60 bg-canvas px-2 select-none" data-view-strip>
-  <div bind:this={tabList} role="tablist" aria-label="Session views" class="scrolling-tabs flex min-w-0 items-stretch gap-0.5 overscroll-x-contain pt-1">
+<div style="height:{TAB_STRIP_H}px" class="relative z-10 flex min-w-0 items-stretch gap-1.5 border-b border-edge/60 bg-canvas px-2 select-none" data-view-strip>
+  <div bind:this={tabList} role="tablist" aria-label="Session views" class="scrolling-tabs flex min-w-0 items-stretch gap-0.5 overscroll-x-contain">
     {#each fixedTabs as c (c.key)}
       <div class="group strip-tab" class:active={activeKey === c.key}>
         {@render tabContent(c, activeKey === c.key)}
@@ -311,7 +312,7 @@
   </div>
 
   <div class="flex shrink-0 items-center">
-    <Button icon size="xs" class={addTrigger ? "bg-accent-fill text-accent-ink!" : ""} aria-label="Add tab" title="Add tab"
+    <Button icon size="xs" class={addTrigger ? "bg-sel text-ink!" : ""} aria-label="Add tab" title="Add tab"
       aria-haspopup="menu" aria-expanded={!!addTrigger} onclick={(e) => (addTrigger = e.currentTarget)}>
       <Icon name="plus" />
     </Button>
@@ -319,7 +320,7 @@
   <div class="ml-auto flex shrink-0 items-center gap-2">
     {#if !overviewVisible && changesOffered(session)}<Button size="xs" onclick={() => reviewWorkspace.open(id)}>Review</Button>{/if}
     {#if sidePanels}
-      <Button icon class={panelButton ? "bg-accent-fill text-accent-ink!" : ""} aria-label="Panels" title="Show or hide panels" aria-haspopup="menu" aria-expanded={!!panelButton} onclick={(e) => (panelButton = e.currentTarget)}>
+      <Button icon class={panelButton ? "bg-sel text-ink!" : ""} aria-label="Panels" title="Show or hide panels" aria-haspopup="menu" aria-expanded={!!panelButton} onclick={(e) => (panelButton = e.currentTarget)}>
         <Icon name="panel-right" />
       </Button>
     {/if}
@@ -377,12 +378,12 @@
     <div bind:this={menuEl} class="fixed z-50 min-w-[10rem] rounded-lg border border-edge bg-panel p-1 shadow-xl" style="left:{tabMenu.x}px;top:{tabMenu.y}px" role="menu">
       <div class="label truncate px-2 pt-1 pb-1.5 text-faint">{tabMenu.tab === AGENT ? "Shell" : terms.labelFor(tabMenu.owner, tabMenu.tab)}</div>
       {#if tabMenu.tab !== AGENT}
-      <MenuItem icon="✎" onclick={() => tabMenu && startRename(tabMenu.owner, tabMenu.tab)}>Rename…</MenuItem>
+      <MenuItem iconName="pencil" onclick={() => tabMenu && startRename(tabMenu.owner, tabMenu.tab)}>Rename…</MenuItem>
       <div class="my-1 h-px bg-edge/60"></div>
       {/if}
       <MenuItem
         variant="danger"
-        icon="×"
+        iconName="x"
         onclick={() => {
           const menu = tabMenu;
           tabMenu = null;
@@ -401,7 +402,7 @@
   <div use:placeMenu={panelButton} class="{menuClass} w-56" role="menu" aria-label="Panels" tabindex="-1" onkeydown={menuKey}>
     {#each availablePanels as panel (panel.id)}
       {@const shown = !!groupOf(view.dock, panel.id) && !view.dockHidden}
-      <MenuItem role="menuitemcheckbox" aria-label={panel.title} aria-checked={shown} icon={shown ? '✓' : ''} title={panel.title} onclick={() => togglePanel(panel.id)}>{panel.label}</MenuItem>
+      <MenuItem role="menuitemcheckbox" aria-label={panel.title} aria-checked={shown} iconName={shown ? 'check' : undefined} title={panel.title} onclick={() => togglePanel(panel.id)}>{panel.label}</MenuItem>
     {/each}
   </div>
 {/if}
@@ -420,11 +421,11 @@
   }
   .strip-tab:hover, .strip-tab:focus-within {
     color: var(--color-ink);
-    background: var(--color-sel);
+    background: color-mix(in srgb, var(--color-sel) 45%, transparent);
   }
   .strip-tab.active {
     color: var(--color-ink);
-    background: var(--color-panel);
+    background: transparent;
     box-shadow: inset 0 -2px var(--color-accent);
   }
   .strip-tab.active :global(button + button) { opacity: 1; }
