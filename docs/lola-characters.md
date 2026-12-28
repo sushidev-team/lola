@@ -61,6 +61,14 @@ Unchanged saves reuse the scene. Changing the name, instructions or manager prov
 
 For new tools, start with the existing stance and add any contact motion in `desk.ts`. Updater uses the overalls rig and a ratchet. The socket remains at (94, −27) and the hand follows a 35-unit handle. Test grip contact throughout the cycle in `character.test.ts`. Check the editor and sidebar together, including a regeneration while a preview is pending.
 
+### Whole-body designs
+
+Open `/lola-baseline.html?forms` to compare mechanical, spectral, winged, aquatic and space designs. This gallery uses fixed combinations and poses. The model selects form, motion, effect and palette independently from the name and brief. Custom art remains available for unusual props and details. A new form should change the outline at 44 px, keep the head attached through the jump and respect reduced motion. Keep the rig, validated choices and provider instructions in sync.
+
+Short responses can omit polygon layers and frame arrays. The daemon expands motion names to validated wrist and spine targets. Explicit frames still work. Two previews can overlap so a stale request need not block the newest draft.
+
+![Whole-body examples at sidebar and editor sizes](lola-forms.png)
+
 ### Accessory baseline
 
 Open `/lola-baseline.html?gear` to review fitted gear in every pose at 44, 72 and 132 px. The examples are fixtures. The model picks independent pieces and colors for each manager. Keep the choices in `work_avatar.go`, the validation in `internal/work/avatar.go` and the drawings in `Accessories.svelte` aligned. A custom badge, handheld item, headpiece or shin can accompany fitted gear. If a fitted and a drawn item occupy the same slot, the fitted item wins. Verify hand contact, clear eyes, boot contrast and hat clearance in the jump.

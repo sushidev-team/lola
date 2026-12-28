@@ -48,12 +48,23 @@
     ["beanie","vest","scroll","#307280","#feb669"],
     ["cap","scarf","book","#4778aa","#ed8574"],
   ];
-  const names = wardrobe ? samples.map(s=>s[0]) : custom ? ["Updater","Docs","Inbox","Auditor","Release lead","Delivery lead"] : outfits;
+  const forms=new URLSearchParams(location.search).has("forms");
+  const bodies=[
+    ["android","signal","#abc7df","#59f5ef"],["spirit","wisps","#dcdcff","#82efe7"],
+    ["fae","leaves","#48b895","#ffdf8a"],["merfolk","bubbles","#5896de","#a9fff5"],
+    ["astronaut","stars","#f9f2d4","#ff8b57"],["android","fire","#fd8e61","#fff5bc"],
+    ["spirit","stars","#92e9ff","#e1a1ff"]
+  ];
+  const names = forms ? bodies.map(s=>s[0]) : wardrobe ? samples.map(s=>s[0]) : custom ? ["Updater","Docs","Inbox","Auditor","Release lead","Delivery lead"] : outfits;
   names.forEach((name,index) => {
     const [hat,outfit,prop,cloth,trim,eyes]=samples[index];
-    const scene=wardrobe ? {gear:{hat,outfit,prop,cloth,trim,eyes},layers:[],frames:[[68,-23,0,0,0,0],[72,-40,8,0,4,6],[66,-35,-5,0,2,-3],[63,-25,0,0,0,0]]} : undefined;
-    const design = wardrobe || custom ? generateCharacter(customKey(name,"",0)) : undefined;
-    const row = wardrobe ? 6 : design?.row ?? index;
+    const scene=wardrobe || forms ? {gear:{hat,outfit,prop,cloth,trim,eyes},layers:[],frames:[[68,-23,0,0,0,0],[72,-40,8,0,4,6],[66,-35,-5,0,2,-3],[63,-25,0,0,0,0]]} : undefined;
+    if(forms) {
+      const [form,effect,cloth,trim]=bodies[index];
+      scene.gear={form,effect,cloth,trim};
+    }
+    const design = forms ? generateCharacter(customKey(name,"",0,String(index))) : wardrobe || custom ? generateCharacter(customKey(name,"",0)) : undefined;
+    const row = forms || wardrobe ? 6 : design?.row ?? index;
     const line = document.body.appendChild(document.createElement("section"));
     line.appendChild(document.createElement("strong")).textContent = name;
     const [a,b] = design?.mechanic ? [0,.7] : times[row] ?? [.25,.75];

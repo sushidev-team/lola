@@ -12,6 +12,9 @@ export type Automation = {
   lastRun?:string;
 };
 export type AvatarGear = {
+  form?:"android"|"spirit"|"fae"|"merfolk"|"astronaut";
+  effect?:"fire"|"stars"|"bubbles"|"signal"|"leaves"|"wisps";
+  motion?:string;
   hat?:string; eyes?:string; outfit?:string; prop?:string; cloth:string; trim:string;
 };
 export type AvatarScene = {

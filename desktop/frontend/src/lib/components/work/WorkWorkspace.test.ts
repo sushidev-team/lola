@@ -75,6 +75,24 @@ describe("Work", () => {
     expect(write).toHaveBeenCalledTimes(1);
   });
 
+  it("shows a newer form while an obsolete preview is still running",async()=>{
+    work.go("settings");
+    const scene=(form:string)=>JSON.stringify({gear:{form,effect:"stars",cloth:"#aaccee",trim:"#ffeedd"},
+      layers:[],frames:[[60,-25,0,0,0,0],[65,-30,10,5,2,4],[70,-32,0,0,0,0]]});
+    let finish!:(value:string)=>void;
+    write.mockReturnValueOnce(new Promise<string>(resolve=>finish=resolve) as ReturnType<typeof DaemonService.WorkChange>).mockResolvedValueOnce(scene("spirit"));
+    const {container}=render(WorkWorkspace);
+    const field=await screen.findByLabelText("Name");
+    await fireEvent.input(field,{target:{value:"Automaton"}});
+    await waitFor(()=>expect(write).toHaveBeenCalledTimes(1),{timeout:4000});
+    await fireEvent.input(field,{target:{value:"Apparition"}});
+    const form=()=>container.querySelector('[data-form="spirit"]');
+    await waitFor(()=>expect(form()).toBeTruthy(),{timeout:4000});
+    finish(scene("android"));
+    await new Promise(resolve=>setTimeout(resolve,0));
+    expect(form()).toBeTruthy();
+  });
+
   it("replaces a pending custom avatar with its saved prop at rest", async () => {
     const custom={...manager,name:"Orchard",instructions:"Harvest"};
     const snapshot=(extra:object)=>parseWork(JSON.stringify({version:2,managers:[{...custom,...extra}]}));

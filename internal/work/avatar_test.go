@@ -30,3 +30,13 @@ func TestAvatarGear(t *testing.T) {
 		t.Fatalf("invalid gear: %+v", scene)
 	}
 }
+
+func TestAvatarCompactForm(t *testing.T) {
+	for _, motion := range []string{"scan", "conjure", "present", "wave", "toss"} {
+		raw := `{"gear":{"form":"spirit","effect":"wisps","motion":"` + motion + `","cloth":"#bbccee","trim":"#ffeded"}}`
+		s := ParseAvatar(raw)
+		if s == nil || s.Gear.Form != "spirit" || s.Gear.Effect != "wisps" || len(s.Frames) < 4 {
+			t.Fatalf("missing compact design for %s", motion)
+		}
+	}
+}

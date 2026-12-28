@@ -66,18 +66,20 @@
   let result = $state.raw<{key:string; scene?:AvatarScene; error?:string}>();
   const preview = $derived(draft && result?.key===draft ? result : undefined);
   const waiting = $derived(!!draft && !preview);
-  let previous = Promise.resolve();
+  const activePreviews = new Set<Promise<void>>();
   $effect(() => {
     const key=draft;
     if (!key) return;
     let stale=false;
-    const timer=setTimeout(()=>{
-      // Coalesce edits made during an active call. Only the latest draft runs.
-      previous=previous.then(async()=>{
-        if (stale) return;
+    const timer=setTimeout(async()=>{
+      // Allow the latest draft to overtake a slow obsolete one, within
+      // the daemon's two-job limit. Coalesce any further edits.
+      if (activePreviews.size>=2) await Promise.race(activePreviews);
+      if (stale) return;
+      const job=(async()=>{
         try {
           const scene=JSON.parse(await DaemonService.WorkChange(key)) as AvatarScene;
-          if (!scene?.frames?.length || (!scene.layers?.length && !scene.gear?.prop)) throw new Error("Missing artwork");
+          if (!scene?.frames?.length || (!scene.layers?.length && !scene.gear)) throw new Error("Missing artwork");
           if (!stale) result={key,scene};
         } catch (error) {
           const reason=String(error);
@@ -87,7 +89,9 @@
             : reason.replace(/^Error: /,"").slice(0,160);
           if (!stale) result={key,error:message};
         }
-      });
+      })();
+      activePreviews.add(job);
+      void job.finally(()=>activePreviews.delete(job));
     },instructions.trim() || avatarBrief.trim() ? 1200 : 700);
     return ()=>{stale=true; clearTimeout(timer);};
   });

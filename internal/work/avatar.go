@@ -13,6 +13,9 @@ type AvatarLayer struct {
 	Points []float64 `json:"points"`
 }
 type AvatarGear struct {
+	Form   string `json:"form,omitempty"`
+	Effect string `json:"effect,omitempty"`
+	Motion string `json:"motion,omitempty"`
 	Hat    string `json:"hat,omitempty"`
 	Eyes   string `json:"eyes,omitempty"`
 	Outfit string `json:"outfit,omitempty"`
@@ -73,11 +76,17 @@ func ParseAvatar(raw string) *AvatarScene {
 		Layers []providerLayer
 		Frames [][]float64
 	}
-	if json.Unmarshal([]byte(raw), &s) != nil || len(s.Layers) > 24 || len(s.Frames) < 3 || len(s.Frames) > 10 {
+	if json.Unmarshal([]byte(raw), &s) != nil || len(s.Layers) > 24 {
 		return nil
 	}
 	if g := s.Gear; g != nil {
 		// Unknown optional accessories should not discard an otherwise valid design.
+		g.Form = choice(g.Form, "android", "spirit", "fae", "merfolk", "astronaut")
+		g.Effect = choice(g.Effect, "fire", "stars", "bubbles", "signal", "leaves", "wisps")
+		g.Motion = choice(g.Motion, "scan", "conjure", "present", "toss", "wave")
+		if len(s.Frames) == 0 {
+			s.Frames = gesture(g.Motion)
+		}
 		g.Hat = choice(g.Hat, "cap", "beret", "tricorn", "crown", "mitre", "toque", "wig", "brim", "beanie", "helmet")
 		g.Eyes = choice(g.Eyes, "glasses", "patch")
 		g.Outfit = choice(g.Outfit, "suit", "robe", "apron", "vest", "scarf", "uniform")
@@ -89,7 +98,7 @@ func ParseAvatar(raw string) *AvatarScene {
 			g.Trim = "#ffd170"
 		}
 	}
-	if len(s.Layers) == 0 && (s.Gear == nil || s.Gear.Prop == "") {
+	if len(s.Frames) < 3 || len(s.Frames) > 10 || (len(s.Layers) == 0 && s.Gear == nil) {
 		return nil
 	}
 	for _, l := range s.Layers {
@@ -132,4 +141,20 @@ func choice(value string, options ...string) string {
 		}
 	}
 	return ""
+}
+
+// Expand compact directions into wrist targets in the shared pelvis space.
+func gesture(motion string) [][]float64 {
+	switch motion {
+	case "scan":
+		return [][]float64{{65, -23, 0, 0, 0, 0}, {71, -44, 8, 0, 5, -8}, {70, -17, 12, 0, 9, 10}, {58, -26, -9, 0, 4, 5}}
+	case "conjure":
+		return [][]float64{{62, -23, 0, 5, 0, 0}, {70, -37, 12, 16, 5, -6}, {65, -43, -8, 26, -3, -12}, {56, -30, -12, 14, 1, 6}}
+	case "toss":
+		return [][]float64{{62, -22, 0, 0, 0, 0}, {58, -15, -6, 0, 6, 6}, {71, -45, 15, 12, -2, -6}, {69, -42, 40, 47, -4, -14}, {68, -37, 10, 10, 0, -6}, {65, -20, 0, 0, 5, 3}}
+	case "wave":
+		return [][]float64{{63, -26, 0, 0, 0, 0}, {69, -47, 16, 0, 2, -7}, {56, -48, -18, 0, -4, 7}, {70, -44, 12, 0, 3, -4}}
+	default:
+		return [][]float64{{65, -23, 0, 0, 0, 0}, {71, -39, 6, 0, 5, -4}, {68, -35, -5, 0, 2, 6}, {58, -26, -4, 0, 0, 2}}
+	}
 }

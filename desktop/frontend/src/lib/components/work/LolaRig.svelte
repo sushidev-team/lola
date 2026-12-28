@@ -3,6 +3,7 @@
   import { prefersReducedMotion } from "svelte/motion";
   import atlas from "./lola-sprites.webp";
   import type { Pose } from "./lola";
+  import Form from "./Form.svelte";
   import Accessories from "./Accessories.svelte";
   import { figure, type Stroke } from "./figure";
   import type { Character } from "./character";
@@ -36,6 +37,10 @@
   const colors = $derived(design?.colors ?? palette[row]);
   const face = $derived(row);
   const gear = $derived(scene?.gear);
+  const floating = $derived(gear?.form==="spirit" || gear?.form==="merfolk" || gear?.form==="fae");
+  let visible = $state(true);
+  const animate = $derived(visible && !paused && sample===undefined);
+  const seed = $derived(design?.seed ?? 0);
   const art = $derived(gear && design
     ? figure(design.seed,6,[gear.cloth,"#20132440","#646180",gear.outfit==="robe" ? "#b28a62" : "#f4dfc5"],gear.trim)
     : design?.body);
@@ -63,7 +68,6 @@
   const card = $derived(sortTicket(elapsed));
   const target = $derived(grip(mechanic ? wrench.hand : drafting ? drawing.hand : card.hand,joints.spine));
   let svg = $state<SVGSVGElement>();
-  let visible = $state(true);
   $effect(() => {
     if (!svg || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(([entry]) => visible = entry.isIntersecting);
@@ -177,7 +181,10 @@
 
 {#snippet arm(angle:number, bend:number, side:number)}
   <g data-joint={side===1 ? "farShoulder" : "shoulder"} transform="translate({side*skeleton.shoulderX} {skeleton.shoulderY}) rotate({angle})">
-    {#if art}{@render paint(art.upper)}{:else}
+    {#if gear?.form==="android"}
+      <rect x="-12" y="-10" width="24" height="42" rx="10" fill={gear.cloth}/>
+      <circle r="8" fill={gear.trim}/>
+    {:else if art}{@render paint(art.upper)}{:else}
       <path d="M0 0V28" stroke={ink} stroke-width="29"/>
       <path d="M0 0V28" stroke={colors[0]} stroke-width="21"/>
       <path d="M-5 0V22" stroke={row===0 ? "white" : colors[1]} stroke-width="4"/>
@@ -211,7 +218,10 @@
           <path d="M-13 -8L-16 -2" stroke="#ff8988" stroke-width="6"/>
         </g>
       {/if}
-      {#if art}{@render paint(art.hand)}{:else}
+      {#if gear?.form==="android" || gear?.form==="spirit"}
+        <circle cy="31" r="11" fill={gear.cloth}/>
+        {#if gear.form==="android"}<path d="M-1 35L7 39" stroke-width="4"/>{/if}
+      {:else if art}{@render paint(art.hand)}{:else}
         <path d="M-8 24Q-12 33 -5 38Q5 43 10 34L10 28L6 24Z" fill={skin}/>
         <path d="M-6 28L-1 29" stroke="#dc906f" stroke-width="3"/>
       {/if}
@@ -229,6 +239,13 @@
     <g transform="translate(0 {skeleton.thigh}) rotate({bend})">
       {#if parts[shin]}
         {@render costume(shin,"translate(0 21) scale(.8 .65625)")}
+      {:else if gear?.form==="android"}
+        <rect x="-13" y="-6" width="26" height="34" rx="8" fill={gear.cloth}/>
+        <circle r="8" fill={gear.trim}/>
+        <g transform="translate(0 24) rotate({-(angle+bend)*.84})">
+          <path d="M-14 -3H13Q27 0 26 16H-15Z" fill={gear.cloth}/>
+          <path d="M-11 10H22" stroke={gear.trim}/>
+        </g>
       {:else}
       {#if art}{@render paint(art.lowerLeg)}{:else}
         <path d="M0 0V24" stroke-width="29"/>
@@ -247,7 +264,7 @@
   </g>
 {/snippet}
 
-<svg bind:this={svg} viewBox="0 0 256 256" width="100%" height="100%" fill="none" stroke={ink} stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<svg data-form={gear?.form} bind:this={svg} viewBox="0 0 256 256" width="100%" height="100%" fill="none" stroke={ink} stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
   <g class:sampled={sample!==undefined} data-joint="pelvis" transform="translate({scene ? 114 : row===0 ? 145 : 128-28*joints.desk} {floor})">
     {#if row === 0 && pose === "working"}
       <g stroke="#90dff7" stroke-width="5" opacity=".8">
@@ -265,14 +282,28 @@
         </g>
       </g>
     {:else if atDesk}{@render desk()}{/if}
+    <g class:float={floating && animate}>
+    {#if gear}
+      <Form {gear} {seed} {animate} part="back"/>
+      <Form {gear} {seed} {animate} part="effect"/>
+    {/if}
+    {#if floating && gear?.form!=="fae"}
+      <g data-joint="hip" transform="translate(-15 0)"/>
+      <g data-joint="farHip" transform="translate(15 0)"/>
+    {:else}
     {@render leg(joints.farHip,joints.farKnee,1)}
     {@render leg(joints.hip,joints.knee,-1)}
     {#if art}{@render paint([art.hips])}{:else}
       <path d="M-28 -10H28V8Q0 15 -28 8Z" fill={colors[2]}/>
     {/if}
+    {/if}
     <g data-joint="spine" transform="rotate({joints.spine})">
       <g class:breathing={pose==="idle" && !paused && sample===undefined}>
         {#if row !== 2 && !atDesk}{@render arm(joints.farShoulder,joints.farElbow,1)}{/if}
+        {#if gear?.form}
+          <Form {gear} {seed} part="body"/>
+          {@render costume("badge","translate(15 -21) scale(.26)")}
+        {:else}
         {#if art}{@render paint(art.torso)}{:else}
           <path d="M-32 0L-29 -40Q-22 -56 0 -56Q26 -56 31 -39L35 0Z" fill={colors[0]}/>
           <path d="M-26 -34L-20 -9L32 -5H-29Z" fill={colors[1]} stroke="none"/>
@@ -303,19 +334,26 @@
           </g>
           <path d="M-21 -48Q0 -35 24 -48L20 -38Q0 -27 -20 -39Z" fill={design.accent} stroke-width="3"/>
         {/if}
+        {/if}
         <g data-joint="neck" transform="translate(0 {skeleton.neckY}) rotate({joints.neck})">
           {#if art}
             {@render paint(art.back)}
+            {#if gear?.form==="android" || gear?.form==="spirit"}
+              <Form {gear} {seed} part="head" happy={pose==="done"}/>
+            {:else}
             {@render paint([art.neck])}
             {@render paint(art.face)}
             {@render paint(pose==="done" ? art.joy : art.eyes)}
             {@render paint([pose==="done" ? art.cheering : art.mouth])}
             {@render paint(art.top)}
             {#if gear}<Accessories {gear} piece="eyes"/>{/if}
-            {#if gear?.hat}
+            {#if gear?.form}
+              <Form {gear} {seed} part="head"/>
+            {:else if gear?.hat}
               <Accessories {gear} piece="hat"/>
             {:else}
               {@render costume("hat","translate(0 -80) scale(1.65 .82)")}
+            {/if}
             {/if}
           {:else}
             <path d="M-10 -8V5L6 11L13 -8" fill={skin}/>
@@ -333,6 +371,7 @@
         {@render arm(joints.shoulder,joints.elbow,-1)}
       </g>
     </g>
+    </g>
   </g>
 </svg>
 
@@ -342,6 +381,8 @@
   .prop { opacity:0; transform:scale(.3); }
   .prop.working { opacity:1; transform:none; }
   @media (prefers-reduced-motion:no-preference) {
+    .float { animation: hover 1.8s ease-in-out infinite alternate; }
+    @keyframes hover { from { transform:translateY(4px) } to { transform:translateY(-8px) } }
     .prop { transition:opacity .1s, transform .15s ease-out; }
     .prop.working { transition-delay:.12s; }
     .working .check { stroke-dasharray:1; animation:tick 1.5s infinite; }
