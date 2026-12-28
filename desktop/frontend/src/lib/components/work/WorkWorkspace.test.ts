@@ -4,6 +4,8 @@ import { DaemonService } from "@bindings/desktop";
 import { nav } from "$lib/nav.svelte";
 import { confirm } from "$lib/confirm.svelte";
 import { managerAllows, parseWork, scopeOf, work } from "$lib/work.svelte";
+import { outfit, outfits } from "./lola";
+import { profiles } from "./profiles";
 import WorkWorkspace from "./WorkWorkspace.svelte";
 
 vi.mock("@bindings/desktop", async importOriginal => ({
@@ -30,6 +32,31 @@ describe("Work", () => {
     work.reset();
     confirm.cancel();
     vi.resetAllMocks();
+  });
+
+  it("matches all six Lola outfits and honors manual choices", () => {
+    expect(profiles.map(p => outfits[outfit(p.name,p.purpose)])).toEqual(profiles.map(p => p.name));
+    expect(outfit("Max","Investigate incidents")).toBe(4);
+    expect(outfit("Delivery","",6)).toBe(5);
+  });
+
+  it("animates work, manager turns and successful replies, then rests", async () => {
+    const { container } = render(WorkWorkspace);
+    await screen.findByLabelText("Message Delivery");
+    const pose = () => container.querySelector("header [data-pose]")?.getAttribute("data-pose");
+    expect(pose()).toBe("idle");
+    function update(busy:boolean, paused=false, replied=false) {
+      const events = replied ? [{id:1,manager:"m1",ticket:"",kind:"reply",text:"Ready",at:new Date().toISOString(),session:""}] : [];
+      work.data = parseWork(JSON.stringify({version:work.data.version+1, managers:[{...manager,busy,paused}],tickets:[root,{...child,state:"running"}],events}));
+    }
+    update(false);
+    await waitFor(() => expect(pose()).toBe("working"));
+    update(true);
+    await waitFor(() => expect(pose()).toBe("thinking"));
+    update(false,false,true);
+    await waitFor(() => expect(pose()).toBe("done"));
+    update(false,true,true);
+    await waitFor(() => expect(pose()).toBe("idle"));
   });
 
   it("asks the selected manager once with just the reviewed message", async () => {
@@ -115,7 +142,7 @@ describe("Work", () => {
     await fireEvent.click(screen.getByText("Create your first ticket"));
     await fireEvent.click(screen.getByText("Delivery"));
     await fireEvent.click(screen.getByLabelText("Customize avatar"));
-    await fireEvent.click(screen.getByLabelText("Mint"));
+    await fireEvent.click(screen.getByLabelText("Choose Quality Lola"));
     await fireEvent.click(screen.getByLabelText(/All projects/));
     await fireEvent.click(screen.getByText("Create manager and continue"));
     await screen.findByText("Create ticket");

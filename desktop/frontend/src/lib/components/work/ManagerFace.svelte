@@ -1,49 +1,68 @@
 <script lang="ts">
-  let { name, instructions = "", avatar = 0, size = 32, animate = false }:
-    {name:string; instructions?:string; avatar?:number; size?:number; animate?:boolean} = $props();
-  const colors = ["#92daec","#ffd093","#c2b2ff","#96e2bf","#ffaead","#ebbae5"];
-  const seed = $derived(Array.from(name.trim().toLowerCase()).reduce((n,c) => (Math.imul(n,31) + c.codePointAt(0)!) >>> 0, 7));
-  function role(text:string) {
-    if (/delivery|coordinate|feature/.test(text)) return 0;
-    if (/release|deploy|ship/.test(text)) return 1;
-    if (/triage|backlog/.test(text)) return 3;
-    if (/bug|debug|incident/.test(text)) return 4;
-    if (/design|architecture/.test(text)) return 5;
-    if (/quality|test|review/.test(text)) return 2;
-    return undefined;
-  }
-  const style = $derived(avatar ? avatar-1 : role(name.toLowerCase()) ?? role(instructions.toLowerCase()) ?? seed%6);
-  const color = $derived(colors[avatar ? style : (style + seed%3)%6]);
+  import { work } from "$lib/work.svelte";
+  import type { WorkManager } from "$lib/work";
+  import { activity, completion, outfit, outfits, poses } from "./lola";
+
+  let { name, instructions = "", avatar = 0, size = 40, manager, preview = false }:
+    {name:string; instructions?:string; avatar?:number; size?:number; manager?: WorkManager; preview?:boolean} = $props();
+  const row = $derived(outfit(name,instructions,avatar));
+  const currentPose = $derived(manager ? activity(manager,work.data) : "idle");
+  const finished = $derived(manager && !manager.paused && !manager.busy ? completion(manager.id,work.data) : 0);
+  let celebrating = $state(false);
+  $effect(() => {
+    const ms = finished + 2400 - Date.now();
+    celebrating = ms > 0 && ms <= 2400;
+    if (ms > 0 && ms <= 2400) {
+      const timer = setTimeout(() => celebrating = false,ms);
+      return () => clearTimeout(timer);
+    }
+  });
+  const pose = $derived(celebrating ? "done" : currentPose);
 </script>
 
-<svg width={size} height={size} viewBox="0 0 56 56" class="shrink-0" class:animate aria-hidden="true" fill={color}>
-  {#if style === 0 || style === 4}
-    <path d="M28 17V8" stroke={color} stroke-width="4"/>
-    <circle cx="28" cy="7" r="4"/>
-  {:else if style === 1 || style === 3}
-    <path d="M8 24Q4 -4 23 14H33Q52 -4 48 24Z"/>
-  {:else}
-    <path d="M24 17Q12 1 27 6L29 11Q44 -3 38 12L33 18Z"/>
-  {/if}
-  <rect x="3" y="12" width="50" height="40" rx={style%2 ? 18 : 14}/>
-  <rect x="8" y="18" width="40" height="28" rx="13" fill="#222439"/>
-  <g class="eyes" fill="#fffdf7">
-    <rect x="17" y="25" width="5" height="8" rx="2.5"/>
-    <rect x="34" y="25" width="5" height="8" rx="2.5"/>
-  </g>
-  <path d="M24 36Q28 41 32 36" fill="none" stroke="#fffdf7" stroke-width="2.2" stroke-linecap="round"/>
-  <path d="M14 35h4m20 0h4" stroke="#ffadad" stroke-width="2.5" stroke-linecap="round"/>
-  {#if style === 2 || style === 4}
-    <g fill="none" stroke="#bce9ff" stroke-width="1.4"><circle cx="19.5" cy="29" r="7"/><circle cx="36.5" cy="29" r="7"/><path d="M26.5 29h3"/></g>
-  {/if}
-  {#if style === 5 || style === 3}
-    <path d="M40 11l4 -6 3 6 6 2 -6 3 -3 6 -4 -6 -5 -3Z" fill="#fff6ac"/>
-  {/if}
-</svg>
+<span class="lola" class:preview class:paused={manager?.paused} aria-hidden="true"
+  data-outfit={outfits[row]} data-pose={pose}
+  style:width={size+"px"} style:height={size+"px"}
+  style:--row={row*20+"%"} style:--column={poses.indexOf(pose)*100/3+"%"}>
+  <span class="sprite"></span>
+</span>
 
 <style>
-  @media (prefers-reduced-motion: no-preference) {
-    .animate .eyes { transform-origin: 28px 29px; animation: blink 5.6s infinite; }
-    @keyframes blink { 0%, 46%, 50%, 100% { transform:scaleY(1) } 48% { transform:scaleY(.08) } }
+  .lola { position:relative; flex:none; display:inline-block; vertical-align:middle; pointer-events:none; }
+  .sprite {
+    position:absolute; inset:0;
+    background: url("./lola-sprites.webp") var(--column) var(--row) / 400% 600% no-repeat;
+    transform-origin:50% 95%;
+  }
+  .paused { opacity:.65; filter:saturate(.6); }
+  @media (prefers-reduced-motion:no-preference) {
+    .preview .sprite, [data-pose="idle"]:not(.paused) .sprite { animation:breathe 4s ease-in-out infinite; }
+    :global(button:is(:hover,:focus-visible)) .preview .sprite { animation:greet 2.8s steps(1) infinite; }
+    [data-pose="working"] .sprite { animation:look 1.8s ease-in-out infinite; }
+    [data-outfit="Delivery"][data-pose="working"] .sprite { animation:stride .48s ease-in-out infinite; }
+    [data-pose="thinking"] .sprite { animation:ponder 2.6s ease-in-out infinite; }
+    [data-pose="done"] .sprite { animation:cheer .82s ease-out; }
+    [data-pose="done"]::before, [data-pose="done"]::after {
+      content:""; position:absolute; top:15%; width:16%; height:18%; background:#ffc34e;
+      clip-path:polygon(50% 0,63% 36%,100% 50%,63% 64%,50% 100%,37% 64%,0 50%,37% 36%);
+      opacity:0; animation:twinkle .85s .1s ease-out 2;
+    }
+    [data-pose="done"]::after { right:0; top:35%; animation-delay:.28s; }
+    @keyframes breathe { 0%,65%,100% {transform:none} 82% {transform:translateY(-2%)} }
+    @keyframes look { 50% {transform:rotate(3deg) translateY(-2%)} }
+    @keyframes stride { 50% {transform:translate(2%,-6%) rotate(-3deg)} }
+    @keyframes ponder { 45%,60% {transform:rotate(-4deg)} }
+    @keyframes greet {
+      0%,90% {background-position-x:0%}
+      12% {background-position-x:33.3333%}
+      40% {background-position-x:66.6667%}
+      65% {background-position-x:100%}
+    }
+    @keyframes cheer {
+      0%,50%,80%,100% {transform:none}
+      24% {transform:translateY(-13%) rotate(-6deg)}
+      66% {transform:translateY(-5%) rotate(3deg)}
+    }
+    @keyframes twinkle { 0% {transform:scale(.3)} 35% {opacity:1} 100% {transform:translateY(-110%) scale(.6) rotate(60deg)} }
   }
 </style>

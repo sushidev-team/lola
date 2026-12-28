@@ -32,7 +32,7 @@
   {#each work.data.managers as m (m.id)}
     <Button block class="h-auto! min-w-0 gap-2! py-2! text-left text-ink! {work.manager?.id === m.id && (work.page === 'chat' || work.page === 'overview') ? 'bg-sel' : ''}"
       onclick={() => { work.go("chat", m.id); close(); }}>
-      <ManagerFace name={m.name} instructions={m.instructions} avatar={m.avatar} animate={!m.paused && work.manager?.id === m.id}/>
+      <ManagerFace name={m.name} instructions={m.instructions} avatar={m.avatar} manager={m} size={44}/>
       <span class="min-w-0">
         <span class="block truncate font-medium">{m.name}</span>
         <span class="block truncate text-sm text-faint">{m.paused ? "Paused · " : ""}{m.id === "lola" ? "Workspace · " : ""}{scopeOf(m)}</span>

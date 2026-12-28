@@ -6,6 +6,7 @@
   import { confirm } from "$lib/confirm.svelte";
   import Button from "../Button.svelte";
   import Icon from "../Icon.svelte";
+  import ManagerFace from "./ManagerFace.svelte";
   import ManagerOverview from "./ManagerOverview.svelte";
   import ManagerEditor from "./ManagerEditor.svelte";
   import TicketEditor from "./TicketEditor.svelte";
@@ -58,6 +59,9 @@
   <header class="flex min-w-0 items-center gap-2 border-b border-edge px-4 py-3" inert={menu || !!(details && overlay)}>
     {#if showMenu}<Button icon aria-label="Managers and tickets" onclick={() => menu = true}><Icon name="menu" /></Button>{/if}
     {#if t && thread}<Button icon title="Back to manager" aria-label="Back to manager" onclick={() => work.go("chat",t.manager)}><Icon name="arrow-left" /></Button>{/if}
+    {#if m && (thread || overview)}
+      <ManagerFace manager={m} name={m.name} instructions={m.instructions} avatar={m.avatar} size={42}/>
+    {/if}
     <div class="mr-auto min-w-0">
       <h1 class="truncate text-xl font-semibold" title={title}>{title}</h1>
       {#if subtitle}<div class="truncate text-sm text-faint" title={subtitle}>{subtitle}</div>{/if}

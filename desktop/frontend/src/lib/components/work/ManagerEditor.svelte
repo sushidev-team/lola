@@ -15,6 +15,7 @@
   const forTicket = untrack(() => work.setupForTicket);
   const seed = untrack(() => work.seed);
   import ManagerFace from "./ManagerFace.svelte";
+  import { outfits } from "./lola";
   import { profiles } from "./profiles";
   let avatar = $state(initial?.avatar ?? 0);
   let selected = $state<(typeof profiles)[number]>();
@@ -84,7 +85,7 @@
       {#each profiles as p}
         <button type="button" class="flex items-center gap-3 rounded-lg border border-edge px-3 py-2 text-left hover:bg-sel aria-pressed:border-accent aria-pressed:bg-sel"
           aria-pressed={selected?.name === p.name} onclick={() => choose(p)}>
-          <ManagerFace name={p.name} instructions={p.purpose} size={36}/>
+          <ManagerFace name={p.name} instructions={p.purpose} size={52} preview/>
           <span><span class="block font-medium">{p.name}</span><span class="block text-sm text-ink-2">{p.hint}</span></span>
         </button>
       {/each}
@@ -93,7 +94,7 @@
   {/if}
   <div class="flex items-end gap-3">
     <button type="button" class="rounded-lg hover:bg-sel" aria-label="Customize avatar" aria-expanded={customizing} onclick={() => customizing = !customizing}>
-      <ManagerFace {name} {instructions} {avatar} size={56} animate/>
+      <ManagerFace {name} {instructions} {avatar} size={72} preview/>
     </button>
     <label class="min-w-0 flex-1">Name<input required maxlength="100" placeholder="Delivery" bind:value={name} /></label>
     <Button variant="secondary" size="md" onclick={() => customizing = !customizing}>Avatar</Button>
@@ -101,12 +102,12 @@
   {#if customizing}
     <div class="flex flex-wrap items-center gap-2">
       <Button selected={!avatar} onclick={() => avatar = 0}>Automatic</Button>
-      {#each ["Sky", "Peach", "Lilac", "Mint", "Coral", "Rose"] as color,i}
-        <button type="button" class="rounded-lg border border-transparent p-1 hover:bg-sel aria-pressed:border-accent" aria-pressed={avatar === i+1} aria-label={color} onclick={() => avatar = i+1}>
-          <ManagerFace {name} avatar={i+1} size={34}/>
+      {#each outfits as outfit,i}
+        <button type="button" class="rounded-lg border border-transparent p-1 hover:bg-sel aria-pressed:border-accent" aria-pressed={avatar === i+1} aria-label={"Choose " + outfit + " Lola"} title={outfit} onclick={() => avatar = i+1}>
+          <ManagerFace {name} avatar={i+1} size={54} preview/>
         </button>
       {/each}
-      <p class="w-full text-sm text-faint">Automatic adapts to the name and instructions on this device.</p>
+      <p class="w-full text-sm text-faint">Automatic matches Lola’s outfit to the name and instructions. Hover or focus to preview her poses.</p>
     </div>
   {/if}
   <label>Standing instructions<textarea rows="3" maxlength="4000" placeholder="What should this manager do?" bind:value={instructions}></textarea></label>
