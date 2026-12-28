@@ -1,0 +1,36 @@
+import {expect, it} from "vitest";
+import { customKey, generateCharacter } from "./character";
+import { createCharacter } from "./characterCache";
+import { grip, ratchet } from "./desk";
+import { stance } from "./rig";
+
+it("keeps stock and pinned avatars and generates stable local designs",async()=>{
+  for(const name of ["","Security","Lola","Release watch"]) expect(customKey(name,"",0)).toBe("");
+  expect(customKey("Updater","",2)).toBe("");
+  const key=customKey("Pip","Review dependency upgrades",0);
+  expect(key).toMatch(/^\d+\/5\/1$/);
+  expect(customKey(" pip ","Maintain repo updates",0)).toBe(key);
+  const job=createCharacter(key);
+  expect(createCharacter(key)).toBe(job);
+  expect(await job).toEqual(generateCharacter(key));
+  expect(generateCharacter(customKey("Docs","",0)).head).not.toBe(5);
+  const plain=generateCharacter(customKey("Pip","",0));
+  const mechanic=generateCharacter(key);
+  expect(plain.colors.slice(0,3)).toEqual(mechanic.colors.slice(0,3));
+  expect(plain.colors[3]).not.toBe(mechanic.colors[3]); // work boots
+});
+
+it("keeps the mechanic's wrist on the handle and the socket on the bolt",()=>{
+  for(let i=0;i<168;i++){
+    const t=i/120;
+    const {hand,angle}=ratchet(t);
+    const {spine}=stance(5,"working",t);
+    const arm=grip(hand,spine);
+    const r=Math.PI/180;
+    const a=spine+arm.angle,b=a+arm.bend;
+    const x=24*Math.cos(spine*r)+38*Math.sin(spine*r)-28*Math.sin(a*r)-31*Math.sin(b*r);
+    const y=24*Math.sin(spine*r)-38*Math.cos(spine*r)+28*Math.cos(a*r)+31*Math.cos(b*r);
+    expect(x+35*Math.cos(angle*r)).toBeCloseTo(94,4);
+    expect(y+35*Math.sin(angle*r)).toBeCloseTo(-27,4);
+  }
+});

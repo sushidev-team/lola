@@ -36,9 +36,10 @@
     </Button>
   {/if}
   {#each work.data.managers as m (m.id)}
+    {@const look = work.previewOutfit?.id === m.id ? work.previewOutfit : m}
     <Button block class="h-auto! min-w-0 gap-2! py-2! text-left text-ink! {work.manager?.id === m.id && (work.page === 'chat' || work.page === 'overview') ? 'bg-sel' : ''}"
       onclick={() => { work.go("chat", m.id); close(); }}>
-      <LolaSprite name={m.name} instructions={m.instructions} avatar={work.previewOutfit?.id === m.id ? work.previewOutfit.avatar : m.avatar} manager={m} size={44}/>
+      <LolaSprite name={look.name} instructions={look.instructions} avatar={look.avatar} manager={m} size={44}/>
       <span class="min-w-0">
         <span class="block truncate font-medium">{m.name}</span>
         <span class="block truncate text-sm text-faint">{m.paused ? "Paused · " : ""}{m.id === "lola" ? "Workspace · " : ""}{scopeOf(m)}</span>

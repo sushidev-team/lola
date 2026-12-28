@@ -42,3 +42,11 @@ From `desktop/frontend`, start `npm run dev` and open `/lola-baseline.html` on t
 - The mint lines connect the actual SVG transforms. The neck and hip midpoint sit on the spine. The shoulder midpoint stays on that line through a lean. Check the yellow markers against the collar, sleeve seams and waistband.
 - Use `skeleton` in `rig.ts` for both rendering and contact calculations. Rotate around the pelvis, with shoulders at (±24, −38), neck at (0, −53) and hips at (±15, 0). Breathe from the waist. Keep the ankle baseline at 224.
 - Keep desk targets in pelvis space. Undo the current spine rotation before solving the arm. Check that the pencil follows the emerging lines and each ticket leaves the hand in the matching tray. Draw supports behind the legs with daylight between supports and shoes. Check both small previews for overlaps.
+
+## Automatic characters
+
+With **Avatar → Automatic**, a custom name starts a local preview after a 450 ms typing pause. **Creating avatar…** and a ring identify a pending design. The editor remains usable. A pinned avatar, a built-in profile name or a blank name bypasses generation. Saving needs no image upload.
+
+`character.ts` maps the name and brief to a base motion, tool and numeric seed. Only these values reach the worker. The seed controls fabric colors, hair choices and a symmetric stitched patch. Job-specific gear may change with the brief. The shared cache holds up to 64 completed designs in memory. A worker error or timeout uses the same generator on the UI thread. Keep the recipe deterministic so a reopened manager matches its previous appearance.
+
+For new tools, start with the existing stance and add any contact motion in `desk.ts`. Updater uses the overalls rig and a ratchet. The socket remains at (94, −27) and the hand follows a 35-unit handle. Test grip contact throughout the cycle in `character.test.ts`. Check the editor and sidebar together, including a manual selection while a preview is pending.

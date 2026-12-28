@@ -1,13 +1,30 @@
 <script lang="ts">
+  import { customKey, type Character } from "./character";
+  import { cachedCharacter, createCharacter } from "./characterCache";
   import LolaRig from "./LolaRig.svelte";
   import { prefersReducedMotion } from "svelte/motion";
   import { work } from "$lib/work.svelte";
   import type { WorkManager } from "$lib/work";
   import { activity, completion, outfit, outfits, poses } from "./lola";
 
-  let { name, instructions = "", avatar = 0, size = 40, manager, preview = false }:
-    {name:string; instructions?:string; avatar?:number; size?:number; manager?: WorkManager; preview?:boolean} = $props();
-  const row = $derived(outfit(name,instructions,avatar));
+  let { name, instructions = "", avatar = 0, size = 40, manager, preview = false, loading = $bindable(false) }:
+    {name:string; instructions?:string; avatar?:number; size?:number; manager?: WorkManager; preview?:boolean; loading?:boolean} = $props();
+  const key = $derived(customKey(name,instructions,avatar));
+  let ready = $state.raw<{key:string; design:Character}>();
+  const design = $derived(key ? ready?.key===key ? ready.design : cachedCharacter(key) : undefined);
+  const generating = $derived(!!key && !design);
+  $effect(()=>{ loading=generating; });
+  const row = $derived(design?.row ?? outfit(name,instructions,avatar));
+  $effect(()=>{
+    const request=key;
+    if (!request || cachedCharacter(request)) return;
+    let cancelled=false;
+    const timer=setTimeout(async()=>{
+      const result=await createCharacter(request);
+      if (!cancelled) ready={key:request,design:result};
+    },preview ? 450 : 0);
+    return ()=>{cancelled=true; clearTimeout(timer);};
+  });
   const currentPose = $derived(manager ? activity(manager,work.data) : "idle");
   const finished = $derived(manager && !manager.paused && !manager.busy ? completion(manager.id,work.data) : 0);
   let celebrating = $state(false);
@@ -52,12 +69,19 @@
 </script>
 
 <span bind:this={element} class="lola" class:paused={manager?.paused} aria-hidden="true"
-  data-outfit={outfits[row]} data-pose={pose}
+  data-outfit={design?.mechanic ? "Mechanic" : outfits[row]} data-generated={!!design} data-pose={pose}
   style:width={size+"px"} style:height={size+"px"}>
-  <LolaRig {row} {pose} paused={manager?.paused}/>
+  <LolaRig {row} {pose} {design} paused={manager?.paused}/>
+  {#if generating}<span class="loading"></span>{/if}
 </span>
 
+
 <style>
+  .loading { position:absolute; right:0; bottom:0; width:32%; aspect-ratio:1; border-radius:50%; background:var(--color-panel,#222334); border:2px solid #78cdda; border-top-color:#fff; box-shadow:0 0 0 2px #191925; }
+  @media (prefers-reduced-motion:no-preference) {
+    .loading { animation:spin .72s linear infinite; }
+    @keyframes spin { to {transform:rotate(360deg)} }
+  }
   .lola { position:relative; flex:none; display:inline-block; vertical-align:middle; pointer-events:none; }
   .paused { opacity:.65; filter:saturate(.6); }
   @media (prefers-reduced-motion:no-preference) {

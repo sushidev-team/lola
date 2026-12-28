@@ -55,7 +55,7 @@ export class WorkStore {
   private retry?: { payload: string; key: string };
   page = $state<Page>("chat");
   managerID = $state("");
-  previewOutfit = $state<{ id:string; avatar:number }>();
+  previewOutfit = $state<{ id:string; avatar:number; name:string; instructions:string }>();
   ticketID = $state("");
   automation = $state<"schedule"|"ci"|"linear"|"security"|"edit">();
   setupForTicket = $state(false);

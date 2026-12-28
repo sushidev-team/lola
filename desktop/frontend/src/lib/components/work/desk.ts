@@ -60,3 +60,11 @@ export function sketch(seconds:number) {
   const tip = {x:mix(x,55,back),y:mix(y,-27,back)-12*Math.sin(Math.PI*back)};
   return {hand:{x:tip.x-21,y:tip.y-7},d,opacity:1-ease((t-3)/.4)};
 }
+
+// Ratchet around a fixed socket. Both the grip and wrench use the same angle.
+export function ratchet(seconds:number) {
+  const turn = seconds * 2 * Math.PI / 1.4;
+  const angle = -12 + 30*Math.cos(turn);
+  const radians=angle*Math.PI/180;
+  return {angle,hand:{x:94-35*Math.cos(radians),y:-27-35*Math.sin(radians)}};
+}

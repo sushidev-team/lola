@@ -42,6 +42,26 @@ describe("Work", () => {
     expect(outfit("Delivery","",6)).toBe(5);
   });
 
+  it("generates a custom avatar, respects a manual choice and restores automatic mode", async () => {
+    work.go("settings");
+    const {container}=render(WorkWorkspace);
+    const field=await screen.findByLabelText("Name");
+    const look=()=>container.querySelector("[aria-label='Customize avatar'] [data-outfit]")?.getAttribute("data-outfit");
+    await fireEvent.input(field,{target:{value:"Technical writer"}});
+    expect(screen.getByText("Creating avatar…")).toBeTruthy();
+    await fireEvent.input(field,{target:{value:"Updater"}});
+    await waitFor(()=>expect(look()).toBe("Mechanic"),{timeout:4000});
+    expect(screen.queryByText("Creating avatar…")).toBeNull();
+    await fireEvent.input(field,{target:{value:"Maintenance bot"}});
+    await fireEvent.click(screen.getByLabelText("Customize avatar"));
+    await fireEvent.click(screen.getByLabelText("Choose Delivery Lola"));
+    expect(screen.queryByText("Creating avatar…")).toBeNull();
+    expect(look()).toBe("Delivery");
+    await fireEvent.click(screen.getByText("Automatic"));
+    await waitFor(()=>expect(look()).toBe("Mechanic"),{timeout:4000});
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it("animates work, manager turns and successful replies, then rests", async () => {
     const { container } = render(WorkWorkspace);
     await screen.findByLabelText("Message Delivery");

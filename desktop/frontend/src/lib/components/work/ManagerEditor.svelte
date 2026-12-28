@@ -17,7 +17,7 @@
   const forTicket = untrack(() => work.setupForTicket);
   const seed = untrack(() => work.seed);
   import LolaSprite from "./LolaSprite.svelte";
-  import { outfit, outfits } from "./lola";
+  import { outfits } from "./lola";
   import { profiles } from "./profiles";
   const preset = untrack(() => work.automation);
   const additional = !!initial && (preset==="security" || preset==="schedule" || preset==="ci");
@@ -31,6 +31,7 @@
   let dependabot = $state(primary === "security" || !!initial?.dependabot);
   let avatar = $state(initial?.avatar ?? 0);
   let selected = $state<(typeof profiles)[number]>();
+  let creatingAvatar = $state(false);
   let customizing = $state(false);
   function choose(p: typeof profiles[number]) {
     if (!name || name === selected?.name) name = p.name;
@@ -44,7 +45,7 @@
   $effect(() => {
     const id = initial?.id ?? (workspace ? "lola" : "");
     if (!id) return;
-    work.previewOutfit = { id, avatar:outfit(name,instructions,avatar)+1 };
+    work.previewOutfit = { id, avatar, name, instructions };
     return () => { work.previewOutfit = undefined; };
   });
   let agent = $state(initial?.agent ?? "");
@@ -137,9 +138,15 @@
   {/if}
   <div class="flex items-end gap-3">
     <button type="button" class="rounded-lg hover:bg-sel" aria-label="Customize avatar" aria-expanded={customizing} onclick={() => customizing = !customizing}>
-      <LolaSprite {name} {instructions} {avatar} size={72} preview/>
+      <LolaSprite {name} {instructions} {avatar} size={72} bind:loading={creatingAvatar} preview/>
     </button>
-    <label class="min-w-0 flex-1">Name<input required maxlength="100" placeholder="Delivery" bind:value={name} /></label>
+    <div class="grid min-w-0 flex-1 gap-1.5">
+      <div class="flex flex-wrap items-center justify-between gap-x-2">
+        <label for="manager-name">Name</label>
+        {#if creatingAvatar}<span role="status" class="text-sm text-accent-ink">Creating avatar…</span>{/if}
+      </div>
+      <input id="manager-name" required maxlength="100" placeholder="Delivery" bind:value={name} />
+    </div>
     <Button variant="secondary" size="md" onclick={() => customizing = !customizing}>Avatar</Button>
   </div>
   {#if customizing}

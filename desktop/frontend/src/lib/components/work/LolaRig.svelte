@@ -3,10 +3,11 @@
   import { prefersReducedMotion } from "svelte/motion";
   import atlas from "./lola-sprites.webp";
   import type { Pose } from "./lola";
-  import { grip, sketch, sortTicket, trays } from "./desk";
+  import type { Character } from "./character";
+  import { grip, ratchet, sketch, sortTicket, trays } from "./desk";
   import { skeleton, reach, stance, step } from "./rig";
 
-  let { row, pose, paused = false, sample }: { row:number; pose:Pose; paused?:boolean; sample?:number } = $props();
+  let { row, pose, paused = false, sample, design }: { design?:Character; row:number; pose:Pose; paused?:boolean; sample?:number } = $props();
   // Neck anchors in the original atlas. Preserve the hair, hats and faces.
   const heads = [[159,120],[145,371],[148,618],[149,866],[144,1132],[141,1380]];
   // Extend the long hairstyles below the neckline, keeping the original
@@ -28,19 +29,22 @@
     ["#565064","#302a42","#383446","#755346"],
     ["#fff9e9","#c2b9ad","#497fb6","#a66838"],
   ];
-  const colors = $derived(palette[row]);
-  const head = $derived(heads[row]);
+  const colors = $derived(design?.colors ?? palette[row]);
+  const face = $derived(design?.head ?? row);
+  const head = $derived(heads[face]);
+  const mechanic = $derived(!!design?.mechanic);
   const skin = "#ffceb0";
   const ink = "#180f1e";
   let joints = $state.raw(untrack(() => stance(row,pose,0)));
   const velocity = stance(0,"idle",0);
   for (const key of Object.keys(velocity) as (keyof typeof velocity)[]) velocity[key] = 0;
   let elapsed = $state(0);
-  const drafting = $derived(row === 5);
-  const atDesk = $derived((drafting || row === 1) && joints.desk > .001);
+  const wrench = $derived(ratchet(elapsed));
+  const drafting = $derived(row === 5 && !mechanic);
+  const atDesk = $derived((drafting || mechanic || row === 1) && joints.desk > .001);
   const drawing = $derived(sketch(elapsed));
   const card = $derived(sortTicket(elapsed));
-  const target = $derived(grip(drafting ? drawing.hand : card.hand,joints.spine));
+  const target = $derived(grip(mechanic ? wrench.hand : drafting ? drawing.hand : card.hand,joints.spine));
   let svg = $state<SVGSVGElement>();
   let visible = $state(true);
   $effect(() => {
@@ -187,7 +191,17 @@
         <path class="trail" d="M-104 -45H-72M-116 -26H-84M-94 -7H-68"/>
       </g>
     {/if}
-    {#if atDesk}{@render desk()}{/if}
+    {#if atDesk && mechanic}
+      <g transform="translate(94 -27)" opacity={joints.desk}>
+        <rect x="-19" y="-19" width="38" height="81" rx="8" fill={colors[2]}/>
+        <path d="M-25 64H25" stroke-width="9"/>
+        <path d="M-25 64H25" stroke="#92a8bd" stroke-width="4"/>
+        <g transform="rotate({wrench.angle})">
+          <path d="M-42 -6H-15A16 16 0 1 1 -15 6H-42Z" fill="#d9e7f2"/>
+          <path d="M-9 0L-5 -8H5L9 0L5 8H-5Z" fill="#899cb3" stroke-width="3"/>
+        </g>
+      </g>
+    {:else if atDesk}{@render desk()}{/if}
     {@render leg(joints.farHip,joints.farKnee,1)}
     {@render leg(joints.hip,joints.knee,-1)}
     <path d="M-28 -10H28V8Q0 15 -28 8Z" fill={colors[2]}/>
@@ -210,12 +224,19 @@
           <path d="M0 -47L8 -35V-3" stroke={row===0 ? "white" : ink} stroke-width="4"/>
           <path d="M-18 -18L-12 -11M21 -18L27 -11" stroke={colors[1]}/>
         {/if}
+        {#if design}
+          <g transform="translate(-10 -28)">
+            <rect x="-3" y="-3" width="21" height="21" rx="5" fill={colors[2]} stroke-width="2"/>
+            <path d={design.emblem} fill={design.accent} stroke="none"/>
+          </g>
+          <path d="M-21 -48Q0 -35 24 -48L20 -38Q0 -27 -20 -39Z" fill={design.accent} stroke-width="3"/>
+        {/if}
         <g data-joint="neck" transform="translate(0 {skeleton.neckY}) rotate({joints.neck})">
           <path d="M-10 -8V5L6 11L13 -8" fill={skin}/>
-          <g transform="translate({-head[0]} {row*256-head[1]})">
-            <clipPath id={clip}><polygon points={hair[row]}/></clipPath>
+          <g transform="translate({-head[0]} {face*256-head[1]})">
+            <clipPath id={clip}><polygon points={hair[face]}/></clipPath>
             <g clip-path={"url(#"+clip+")"}>
-              <image href={atlas} width="1024" height="1536" y={-row*256}/>
+              <image href={atlas} width="1024" height="1536" y={-face*256}/>
             </g>
           </g>
         </g>
