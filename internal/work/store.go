@@ -15,14 +15,15 @@ import (
 )
 
 type Manager struct {
-	WorkerUSD   float64 `json:"workerUSD,omitempty"`
-	Avatar      int     `json:"avatar,omitempty"`
-	AutoPlan    bool    `json:"autoPlan,omitempty"`
-	Dependabot  bool    `json:"dependabot,omitempty"`
-	OnCI        bool    `json:"onCI,omitempty"`
-	OnAttention bool    `json:"onAttention,omitempty"`
-	DailyRuns   int     `json:"dailyRuns,omitempty"`
-	WorkerCap   int     `json:"workerCap,omitempty"`
+	Automations []Automation `json:"automations,omitempty"`
+	WorkerUSD   float64      `json:"workerUSD,omitempty"`
+	Avatar      int          `json:"avatar,omitempty"`
+	AutoPlan    bool         `json:"autoPlan,omitempty"`
+	Dependabot  bool         `json:"dependabot,omitempty"`
+	OnCI        bool         `json:"onCI,omitempty"`
+	OnAttention bool         `json:"onAttention,omitempty"`
+	DailyRuns   int          `json:"dailyRuns,omitempty"`
+	WorkerCap   int          `json:"workerCap,omitempty"`
 	// Daemon-owned counters. Editing settings cannot refill the budget.
 	RunDay           string   `json:"runDay,omitempty"`
 	RunsUsed         int      `json:"runsUsed,omitempty"`
@@ -74,6 +75,8 @@ type Ticket struct {
 }
 
 type Event struct {
+	Run     string `json:"run,omitempty"`
+	Outcome string `json:"outcome,omitempty"`
 	Peer    string `json:"peer,omitempty"`
 	ID      int    `json:"id"`
 	Manager string `json:"manager"`
@@ -96,6 +99,8 @@ type Source struct {
 }
 
 type Turn struct {
+	Report                            string
+	WithAlerts                        bool
 	Sources                           [2]Source
 	Manager, Ticket, Op, Text         string
 	Rev, EventID, DraftRev, TicketRev int

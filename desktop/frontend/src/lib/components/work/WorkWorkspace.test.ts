@@ -213,7 +213,7 @@ describe("Work", () => {
     await fireEvent.click(screen.getByLabelText(/All projects/));
     await fireEvent.click(screen.getByText("Create manager and continue"));
     await screen.findByText("Create ticket");
-    expect(payload().manager.watch).toBe(true);
+    expect(payload().manager.watch).toBe(false);
     expect(payload().manager.avatar).toBe(4);
     expect(payload().manager.interval).toBe(0);
     expect(work.managerID).toBe(manager.id);
@@ -231,6 +231,18 @@ describe("Work", () => {
     await fireEvent.click(screen.getByText("Cancel"));
     expect(work.page).toBe("automations");
     expect(write).not.toHaveBeenCalled();
+  });
+
+  it("adds a separate CI report without replacing the existing schedule", async () => {
+    read.mockResolvedValue(JSON.stringify({version:1, managers:[{...manager,routine:"Morning",reportTimes:["07:00"],dailyRuns:4}],tickets:[]}));
+    work.go("settings",manager.id);
+    work.automation="ci";
+    render(WorkWorkspace);
+    expect(await screen.findByLabelText("Read-only prompt")).toHaveValue("Morning");
+    expect(screen.getByLabelText("Trigger")).toHaveValue("ci");
+    await fireEvent.click(screen.getByText("Save manager"));
+    confirm.accept();
+    expect(payload().manager).toMatchObject({routine:"Morning",reportTimes:["07:00"],automations:[{trigger:"ci",disabled:false}]});
   });
 
   it("respects the closed filter during search", async () => {

@@ -368,7 +368,7 @@ func (d *Daemon) startTurn(ctx context.Context, q work.Turn, c work.Context) {
 				}
 			}
 		}
-		if q.Op == "run" && m != nil && m.Dependabot && !m.Paused && m.Rev == q.Rev {
+		if m != nil && q.UsesAlerts(m) && !m.Paused && m.Rev == q.Rev {
 			c.Dependabot = d.workAlerts(turn, m, c)
 		}
 		var instruction, input string

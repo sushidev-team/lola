@@ -28,7 +28,7 @@ export function scopeOf(m: WorkManager) {
 }
 
 // Match work.Manager.Allows for both explicit projects and stack membership.
-export function managerAllows(m: WorkManager, p: { name: string; stack?: string }) {
+export function managerAllows(m: Pick<WorkManager,"projects"|"all"|"exclude">, p: { name: string; stack?: string }) {
   if (m.exclude.includes(p.name) || (p.stack && m.exclude.includes(p.stack))) return false;
   return m.all || m.projects.includes(p.name) || (!!p.stack && m.projects.includes(p.stack));
 }

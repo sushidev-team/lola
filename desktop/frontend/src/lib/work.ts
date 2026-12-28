@@ -1,7 +1,18 @@
 // The Work RPC returns a versioned JSON snapshot. Keep the desktop and phone
 // projections in sync with internal/work/store.go. The phone omits private
 // prompts, standing instructions and memory.
+export type Automation = {
+  name:string;
+  trigger:"daily"|"weekdays"|"ci"|"attention";
+  at:string;
+  prompt:string;
+  disabled?:boolean;
+  dependabot?:boolean;
+  pending?:boolean;
+  lastRun?:string;
+};
 export type WorkManager = {
+  automations?:Automation[];
   avatar?: number;
   id: string;
   name: string;
@@ -60,6 +71,8 @@ export type WorkTicket = {
 };
 
 export type WorkEvent = {
+  run?:string;
+  outcome?:string;
   peer?: string;
   id: number;
   manager: string;

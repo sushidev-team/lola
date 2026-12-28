@@ -78,9 +78,9 @@
       {#each work.inboxTickets as t (t.id)}<TicketRow ticket={t} />{/each}
     {:else}
       <div class="mb-3 flex flex-wrap items-center gap-2">
-        <div class="flex rounded-lg border border-edge bg-panel p-0.5">
+        <div class="flex items-center gap-1 rounded-lg border border-edge bg-panel p-1">
           {#each tabs as item}
-            <Button selected={tab === item} aria-pressed={tab === item} onclick={() => tab=item}>{item} <span class="num text-sm">{groups[item].length}</span></Button>
+            <Button variant="bare" class={tab===item ? "" : "text-faint! hover:text-ink!"} selected={tab === item} aria-pressed={tab === item} onclick={() => tab=item}>{item} <span class="num text-sm">{groups[item].length}</span></Button>
           {/each}
         </div>
         <input type="search" class="min-w-0 flex-1 rounded-md border border-edge bg-panel px-3 py-1.5" placeholder="Search tickets, labels, projects…" aria-label="Search tickets" bind:value={work.query} />

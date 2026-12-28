@@ -63,9 +63,9 @@ func TestWorkCLI(t *testing.T) {
 	}
 	run("manager", "create", "Release", "--project", "web,api", "--request", "create-1")
 	run("manager", "create", "Release", "--project", "web,api", "--request", "create-1")
-	run("manager", "create", "General", "--all", "--exclude", "api", "--watch=false")
-	if !store.View().Manager("manager-1").Watch || store.View().Manager("manager-2").Watch {
-		t.Fatal("expected watch by default and explicit opt-out")
+	run("manager", "create", "General", "--all", "--exclude", "api", "--watch")
+	if store.View().Manager("manager-1").Watch || !store.View().Manager("manager-2").Watch {
+		t.Fatal("expected local watch only on explicit opt-in")
 	}
 	if got := run("list"); !strings.Contains(got, "web,api") || !strings.Contains(got, "all except api") {
 		t.Fatal(got)

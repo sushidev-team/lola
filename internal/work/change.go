@@ -123,6 +123,7 @@ func (x *Image) Apply(a Change, c Context) error {
 			if m.Paused {
 				x.revokeRetries(m.ID, c.Now)
 			}
+			m.resetReports(c.Now)
 			m.AttentionPending = false
 			m.Rev++
 			m.LastRun = stamp(c.Now)
@@ -476,6 +477,11 @@ func (x *Image) dependency(t *Ticket, c Context) string {
 }
 
 func (x *Image) dropQueue(id string) {
+	for _, q := range x.Queue {
+		if q.Manager == id {
+			x.runState(q, "Cancelled")
+		}
+	}
 	x.Queue = slices.DeleteFunc(x.Queue, func(v Turn) bool { return v.Manager == id })
 	if m := x.Manager(id); m != nil {
 		m.Busy = false
@@ -510,6 +516,10 @@ func (x *Image) saveManager(v Manager, c Context) error {
 	}
 	if (v.OnAttention || v.OnCI) && (!v.Watch || v.Routine == "" || v.DailyRuns == 0) {
 		return errors.New("attention routines need Watch, a prompt and a daily run limit")
+	}
+	v.Automations = slices.Clone(v.Automations)
+	if err := v.validateReports(c.Now); err != nil {
+		return err
 	}
 	v.RunDay, v.RunsUsed, v.AttentionPending = "", 0, false
 	if v.WeekdaysOnly && len(v.ReportTimes) == 0 {

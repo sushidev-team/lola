@@ -282,7 +282,7 @@ func (x *Image) Rename(from, to string, now time.Time) error {
 func (x *Image) watchChanges(c Context, write bool) bool {
 	changed := false
 	for _, m := range x.Managers {
-		if m.Paused || !m.Watch {
+		if m.Paused || !m.listens() {
 			continue
 		}
 		for _, s := range c.Sessions {
@@ -300,6 +300,7 @@ func (x *Image) watchChanges(c Context, write bool) bool {
 					delete(x.Observed, ciKey)
 				} else {
 					x.Observed[ciKey] = s.CIFailure
+					m.signal("ci")
 					if m.OnCI {
 						m.AttentionPending = true
 					}
@@ -322,11 +323,12 @@ func (x *Image) watchChanges(c Context, write bool) bool {
 				continue
 			}
 			x.Observed[key] = want
+			m.signal("attention")
 			if m.OnAttention {
 				m.AttentionPending = true
 			}
 			linked := slices.ContainsFunc(x.Tickets, func(t *Ticket) bool { return t.Manager == m.ID && slices.Contains(t.Sessions, s.ID) })
-			if !linked {
+			if m.Watch && !linked {
 				x.Add(c.Now, m.ID, "", "status", s.Project+" · "+s.Status, s.ID)
 			}
 		}

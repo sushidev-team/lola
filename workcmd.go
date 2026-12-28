@@ -48,7 +48,7 @@ func workCmd() *cobra.Command {
 	create.Flags().StringVar(&m.Agent, "agent", "", "manager provider (claude or codex)")
 	create.Flags().StringVar(&m.Instructions, "instructions", "", "standing instructions")
 	create.Flags().StringVar(&m.Memory, "memory", "", "shared notes")
-	create.Flags().BoolVar(&m.Watch, "watch", true, "report session attention changes without model calls")
+	create.Flags().BoolVar(&m.Watch, "watch", false, "report session attention changes without model calls")
 	create.Flags().BoolVar(&m.AutoPlan, "auto-plan", false, "propose draft steps on new routed Linear issues (requires --daily-runs)")
 	create.Flags().BoolVar(&m.OnCI, "on-ci", false, "report CI failures on tracked PRs (requires --daily-runs and --watch)")
 	create.Flags().BoolVar(&m.OnAttention, "on-attention", false, "run the routine on attention changes (requires --daily-runs and --watch)")

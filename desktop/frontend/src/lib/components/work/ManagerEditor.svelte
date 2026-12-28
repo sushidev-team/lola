@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { reportSchedule } from "$lib/work";
+  import { checks, dayStart, when } from "./calendar";
+  import { type Automation, reportSchedule } from "$lib/work";
   import { untrack } from "svelte";
-  import { work } from "$lib/work.svelte";
+  import { work, managerAllows } from "$lib/work.svelte";
   import { store } from "$lib/store.svelte";
   import { nav } from "$lib/nav.svelte";
   import { confirm } from "$lib/confirm.svelte";
@@ -19,7 +20,15 @@
   import { outfit, outfits } from "./lola";
   import { profiles } from "./profiles";
   const preset = untrack(() => work.automation);
-  let dependabot = $state(preset === "security" || !!initial?.dependabot);
+  const additional = !!initial && (preset==="security" || preset==="schedule" || preset==="ci");
+  const primary = additional ? undefined : preset;
+  let reports = $state<Automation[]>((initial?.automations ?? []).map(a=>({...a,at:a.at || "06:00",disabled:!!a.disabled,dependabot:!!a.dependabot})));
+  function addReport(kind = "schedule") {
+    const profile = profiles.find(p=>p.name===(kind==="security" ? "Security" : kind==="ci" ? "Release watch" : "Delivery"))!;
+    reports.push({disabled:false,name:profile.name+" "+(reports.length+1),trigger:kind==="security" ? "weekdays" : kind==="ci" ? "ci" : "daily",at:"06:00",prompt:profile.routine,dependabot:kind==="security"});
+  }
+  if(additional) addReport(preset);
+  let dependabot = $state(primary === "security" || !!initial?.dependabot);
   let avatar = $state(initial?.avatar ?? 0);
   let selected = $state<(typeof profiles)[number]>();
   let customizing = $state(false);
@@ -45,13 +54,13 @@
   let memory = $state(initial?.memory ?? "");
   let interval = $state(initial?.interval || 1440);
   let routine = $state(initial?.routine ?? "");
-  let watch = $state(preset === "ci" || (initial ? !!initial.watch : !workspace));
-  let autoPlan = $state(preset === "linear" || !!initial?.autoPlan);
-  let attention = $state(preset === "ci" || !!initial?.onAttention || !!initial?.onCI);
-  let eventKind = $state(preset === "ci" || initial?.onCI ? "ci" : "all");
-  let frequency = $state(initial?.interval ? "interval" : initial?.weekdaysOnly || (preset === "security" && !initial?.reportTimes?.length) ? "weekdays" : "daily");
+  let watch = $state(primary === "ci" || !!initial?.watch);
+  let autoPlan = $state(primary === "linear" || !!initial?.autoPlan);
+  let attention = $state(primary === "ci" || !!initial?.onAttention || !!initial?.onCI);
+  let eventKind = $state(primary === "ci" || initial?.onCI ? "ci" : "all");
+  let frequency = $state(initial?.interval ? "interval" : initial?.weekdaysOnly || (primary === "security" && !initial?.reportTimes?.length) ? "weekdays" : "daily");
   let times = $state(initial?.reportTimes?.length ? [...initial.reportTimes] : ["06:00"]);
-  let automatic = $state(preset === "schedule" || preset === "security" || !!initial?.interval || !!initial?.reportTimes?.length);
+  let automatic = $state(primary === "schedule" || primary === "security" || !!initial?.interval || !!initial?.reportTimes?.length);
   const duplicate = $derived(automatic && frequency !== "interval" && new Set(times).size !== times.length);
   const schedule = $derived({
     interval: automatic && frequency === "interval" ? interval : 0,
@@ -62,16 +71,25 @@
   let workerUSD = $state(initial?.workerUSD ?? 0);
   let workerCap = $state(initial?.workerCap ?? 0);
   const onAttention = $derived(watch && attention);
-  if (preset && preset !== "edit") {
+  if (!additional && preset && preset !== "edit") {
     const profile = profiles.find(p => p.name === ({ci:"Release watch",security:"Security",schedule:"Delivery",linear:"Triage"})[preset]);
     if (profile && !initial) choose(profile);
     else if (profile && !initial?.routine && preset !== "linear") routine = profile.routine;
   }
+  const enabled = $derived(reports.filter(a=>!a.disabled));
+  const events = $derived(enabled.filter(a=>a.trigger==="ci" || a.trigger==="attention"));
+  const capped = $derived(onAttention || autoPlan || events.length>0);
+  const paid = $derived(capped || automatic || enabled.length>0);
+  const scoped = $derived(store.projects.filter(p=>managerAllows({projects,all,exclude},p)));
+  const overlap = $derived(work.data.managers.filter(m=>m.id!==initial?.id && !m.paused && (m.watch || m.automations?.some(a=>!a.disabled && ["ci","attention"].includes(a.trigger))) && scoped.some(p=>managerAllows(m,p))));
+  const matching = $derived(store.rosterSessions.filter(s=>scoped.some(p=>p.name===s.project) && (s.delivery==="ci_failed" || work.waiting.some(w=>w.id===s.id))));
+  const now = new Date();
+  const next = $derived(checks(schedule,now,dayStart(now,8)).slice(0,3));
   async function save() {
     const ids = new Set(work.data.managers.map(m => m.id));
     const ok = await work.change({ op: "manager", manager: {
       id: workspace ? "lola" : initial?.id, rev: initial?.rev, avatar, name, instructions, memory, agent, all, watch,
-      workerUSD, workerCap, autoPlan, dependabot, onAttention: onAttention && eventKind === "all", onCI: onAttention && eventKind === "ci", dailyRuns: automatic || onAttention || autoPlan ? dailyRuns : 0,
+      workerUSD, workerCap, autoPlan, dependabot, onAttention: onAttention && eventKind === "all", onCI: onAttention && eventKind === "ci", automations:reports, dailyRuns: paid ? dailyRuns : 0,
       projects: all ? [] : projects, exclude, ...schedule, routine,
     }});
     if (ok && work.page === "settings") {
@@ -83,9 +101,9 @@
   }
   function submit(e: SubmitEvent) {
     e.preventDefault();
-    if (automatic || onAttention || autoPlan) {
-      const triggers = [automatic && reportSchedule(schedule) + (dependabot ? " including unchanged work" : " when work changes"), onAttention && (eventKind === "ci" ? "on CI failures" : "when sessions need attention"), autoPlan && "on new routed Linear issues"].filter(Boolean).join(" and ");
-      confirm.ask({ title: "Confirm automatic triggers?", subject: name, body: "Run " + triggers + ". Each run uses a model call. Reports and draft plans cannot start workers." + (dependabot ? " Reports send scoped Dependabot alert metadata to the manager provider." : ""),
+    if (paid) {
+      const triggers = [automatic && reportSchedule(schedule) + (dependabot ? " including unchanged work" : " when work changes"), onAttention && (eventKind === "ci" ? "on CI failures" : "when sessions need attention"), autoPlan && "on new routed Linear issues", ...enabled.map(a=>a.name+" ("+a.trigger+(["daily","weekdays"].includes(a.trigger) ? " "+a.at : "")+")")].filter(Boolean).join(" and ");
+      confirm.ask({ title: "Confirm automatic triggers?", subject: name, body: "Run " + triggers + ". Each run uses a model call. Reports and draft plans cannot start workers." + (dependabot || enabled.some(a=>a.dependabot) ? " Reports send scoped Dependabot alert metadata to the manager provider." : ""),
         detail: dailyRuns ? "Up to " + dailyRuns + " automatic runs per UTC day." : "No daily limit on scheduled calls.",
         confirmLabel: "Save manager", confirmVariant: "primary", onConfirm: () => void save() });
     } else void save();
@@ -153,12 +171,15 @@
     <label>Memory<textarea rows="2" maxlength="4000" placeholder="Preferences for every conversation" bind:value={memory}></textarea></label>
     <p class="text-sm text-faint">Review memory when changing scope. Leave out credentials and private data.</p>
   </div>
-  <fieldset class="mt-2 border-t border-edge pt-3">
-    <legend class="pr-3 font-medium">Triggers</legend>
+  <details class="mt-2 rounded-lg border border-edge p-3" open={watch}>
+    <summary class="cursor-pointer font-medium">Session notifications
+      <span class="ml-2 text-sm text-faint">{onAttention ? (eventKind==="ci" ? "CI reports" : "Attention reports") : watch ? "Local copy" : "Needs you only"}</span>
+    </summary>
+    <p class="mt-1 mb-3 text-sm text-faint">Lola checks sessions once for the workspace. Needs you shows alerts even when this manager is off.</p>
     <div class="grid min-w-0 grid-cols-1 gap-4">
       <div class="grid gap-1">
         <label class="flex items-center gap-2"><Checkbox bind:checked={watch} /> Watch project sessions</label>
-        <p class="pl-[22px] text-sm text-faint">Record PR failures and questions locally without a model call. {watch ? "" : "Turn this on to enable attention reports."}</p>
+        <p class="pl-[22px] text-sm text-faint">Copy alerts into this conversation without a model call.</p>
         {#if watch}
           <div class="ml-[22px] mt-2 grid gap-1">
             <label class="flex items-center gap-2"><Checkbox bind:checked={attention} /> Run the prompt when sessions need attention</label>
@@ -174,6 +195,11 @@
           </div>
         {/if}
       </div>
+    </div>
+  </details>
+  <fieldset class="mt-2 border-t border-edge pt-3">
+    <legend class="pr-3 font-medium">Automatic actions</legend>
+    <div class="grid gap-4">
       <div class="grid gap-2">
         <label class="flex items-center gap-2"><Checkbox bind:checked={automatic} /> Run the prompt on a schedule</label>
         {#if automatic}
@@ -216,7 +242,7 @@
     </div>
   </fieldset>
   <fieldset class="mt-2 border-t border-edge pt-3">
-    <legend class="pr-3 font-medium">Reports</legend>
+    <legend class="pr-3 font-medium">Default report</legend>
     <div class="grid gap-1.5">
       <label class="flex items-center gap-2"><Checkbox bind:checked={dependabot}/> Include open Dependabot alerts</label>
       <p class="mb-2 pl-[22px] text-sm text-faint">Each report reads up to 10 recent alerts per repository through GitHub CLI, for up to 12 scoped repositories. Package names, alert IDs and severity go to your manager provider.</p>
@@ -224,12 +250,59 @@
       <p class="text-sm text-faint">{automatic || onAttention || dependabot ? "Required for automatic and Dependabot reports." : "Optional. Save a prompt to use Run once in Work details."} Linear plans use the incoming issue separately.</p>
     </div>
   </fieldset>
-  {#if onAttention || automatic || autoPlan}
+  <fieldset class="mt-2 grid gap-3 border-t border-edge pt-3">
+    <legend class="pr-3 font-medium">Independent reports</legend>
+    {#each reports as a,i}
+      <div class="grid gap-3 rounded-lg border border-edge p-3">
+        <div class="flex items-end gap-2">
+          <label class="min-w-0 flex-1">Report name<input required maxlength="80" bind:value={a.name}/></label>
+          <Button onclick={()=>reports.splice(i,1)}>Remove</Button>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <label class="w-48">Trigger
+            <Select bind:value={a.trigger}>
+              <option value="daily">Daily</option><option value="weekdays">Monday to Friday</option>
+              <option value="ci">CI failures</option><option value="attention">Session alerts</option>
+            </Select>
+          </label>
+          {#if a.trigger==="daily" || a.trigger==="weekdays"}
+            <label class="w-36">Local time<input required type="time" bind:value={a.at}/></label>
+          {/if}
+        </div>
+        <label>Report prompt<textarea rows="2" required maxlength="4000" bind:value={a.prompt}></textarea></label>
+        <label class="flex items-center gap-2"><Checkbox bind:checked={a.dependabot}/> Include Dependabot alerts</label>
+        <label class="flex items-center gap-2"><Checkbox bind:checked={a.disabled}/> Pause this report</label>
+      </div>
+    {/each}
+    {#if reports.length<8}<Button class="justify-self-start" variant="secondary" onclick={()=>addReport()}>+ Add report</Button>{/if}
+    {#if reports.length>8}<p role="alert">Remove a report to stay within the eight-report limit.</p>{/if}
+  </fieldset>
+  {#if paid || watch}
+    <section class="grid gap-2 rounded-lg border border-edge bg-panel p-3 text-sm text-ink-2">
+      <h3 class="font-medium text-ink">Preview · {scoped.length} projects</h3>
+      {#if automatic && next.length}<p>Default report · {next.map(when).join(" · ")}</p>{/if}
+      {#each enabled as a}
+        {@const timed = a.trigger==="daily" || a.trigger==="weekdays"}
+        <p>{a.name} · {timed ? checks({interval:0,weekdaysOnly:a.trigger==="weekdays",reportTimes:[a.at]},now,dayStart(now,8)).slice(0,3).map(when).join(" · ") : (a.trigger==="ci" ? "New CI failures" : "New session alerts")}</p>
+      {/each}
+      {#if watch || events.length}
+        <p>{matching.length} current session alerts · {matching.filter(s=>s.delivery==="ci_failed").length} CI failures</p>
+        {#each matching.slice(0,5) as session}
+          <p class="truncate">{session.title || session.id} · {session.delivery==="ci_failed" ? "CI failure" : "Needs attention"}</p>
+        {/each}
+        {#if overlap.length}<p class="text-orange">Also watching these projects: {overlap.map(m=>m.name).join(", ")}. Session checks are shared. Each enabled report can use a separate model call.</p>{/if}
+      {/if}
+      {#if events.length + Number(onAttention)>1}<p class="text-orange">More than one report can respond to the same alert. Each uses a model call.</p>{/if}
+      {#if autoPlan}<p>Draft plans for new routed Linear issues only.</p>{/if}
+      <p>Estimated checks only. This preview makes no model calls and starts no workers.</p>
+    </section>
+  {/if}
+  {#if paid}
     <fieldset class="mt-2 border-t border-edge pt-3">
       <legend class="pr-3 font-medium">Run limits</legend>
       <div class="grid gap-1.5">
-        <label>Automatic runs per UTC day<input type="number" min={onAttention || autoPlan ? 1 : 0} max="96" required bind:value={dailyRuns} /></label>
-        <p class="text-sm text-faint">Reports and Linear plans share this limit, including failed attempts. Manual runs are excluded. {onAttention || autoPlan ? "Choose 1–96 runs." : "Use 0 for no daily limit."}</p>
+        <label>Automatic runs per UTC day<input type="number" min={capped ? 1 : 0} max="96" required bind:value={dailyRuns} /></label>
+        <p class="text-sm text-faint">Reports and Linear plans share this limit, including failed attempts. Manual runs are excluded. {capped ? "Choose 1–96 runs." : "Use 0 for no daily limit."}</p>
       </div>
     </fieldset>
   {/if}
@@ -245,7 +318,7 @@
     </div>
   </fieldset>
   <div class="flex flex-wrap items-center gap-2 border-t border-edge pt-4">
-    <Button type="submit" variant="primary" size="md" loading={work.saving === "manager"} disabled={duplicate || !!work.saving || !name.trim() || (!all && !projects.length) || ((automatic || onAttention || dependabot) && !routine.trim())}>{initial ? "Save manager" : forTicket ? "Create manager and continue" : "Create manager"}</Button>
+    <Button type="submit" variant="primary" size="md" loading={work.saving === "manager"} disabled={reports.length>8 || duplicate || !!work.saving || !name.trim() || (!all && !projects.length) || ((automatic || onAttention || dependabot) && !routine.trim())}>{initial ? "Save manager" : forTicket ? "Create manager and continue" : "Create manager"}</Button>
     <Button onclick={() => preset ? work.go("automations") : forTicket ? work.go("tickets") : work.go("chat", initial?.id)}>Cancel</Button>
     {#if initial && !workspace && !work.data.tickets.some(t => t.manager === initial.id)}
       <Button variant="danger" class="ml-auto" onclick={remove}>Remove manager</Button>
