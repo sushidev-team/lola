@@ -57,17 +57,21 @@ func (d *Daemon) authorizeGoal(ctx context.Context, a goal.Authorization) (goal.
 }
 
 func (d *Daemon) controlGoal(ctx context.Context, a goal.ControlRequest) (goal.Goal, error) {
-	// Cancel the owned job before waiting for a publication effect's lock. Its
-	// durable intent handles an ambiguous remote outcome; pause need not wait
-	// for a network timeout. Validate the revision/action against a copy first.
-	if a.Action == "pause" || a.Action == "cancel" {
-		if snapshot, ok := d.goals.Get(a.ID); ok && a.Revision != 0 && snapshot.Revision == a.Revision {
-			if err := snapshot.Control(a.Action, a.Reason, time.Now().UTC()); err == nil {
-				d.cancelGoalVerification(a.ID)
+	// Commit steering before waking cancellation callbacks when possible.
+	// An interrupted planner records its usage even on error. If cancelled
+	// before acquiring a free lock, that write can invalidate this request's
+	// own reviewed revision. A blocked publication may already hold the
+	// lock, so interrupt that job before waiting for its durable receipt.
+	if !d.goalMu.TryLock() {
+		if a.Action == "pause" || a.Action == "cancel" {
+			if snapshot, ok := d.goals.Get(a.ID); ok && a.Revision != 0 && snapshot.Revision == a.Revision {
+				if err := snapshot.Control(a.Action, a.Reason, time.Now().UTC()); err == nil {
+					d.cancelGoalVerification(a.ID)
+				}
 			}
 		}
+		d.goalMu.Lock()
 	}
-	d.goalMu.Lock()
 	defer d.goalMu.Unlock()
 	g, ok := d.goals.Get(a.ID)
 	if !ok {

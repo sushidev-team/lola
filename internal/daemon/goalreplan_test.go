@@ -323,3 +323,22 @@ func TestCompletedCoordinatorWithNoWorkerBudgetProducesVisibleHold(t *testing.T)
 		t.Fatal("budget hold is not visible")
 	}
 }
+
+// A cancelled coordinator can immediately report usage. The cancellation
+// callback must see the saved decision when no publication holds goalMu.
+func TestGoalPauseCommitsBeforeCoordinatorCancellation(t *testing.T) {
+	d, _, g, _, _ := goalReplanFixture(t)
+	observed := ""
+	d.goalJobs = map[string]context.CancelFunc{g.ID: func() {
+		if observed == "" {
+			current, _ := d.goals.Get(g.ID)
+			observed = string(current.State)
+		}
+	}}
+	if _, err := d.controlGoal(t.Context(), goal.ControlRequest{ID: g.ID, Revision: g.Revision, Action: "pause"}); err != nil {
+		t.Fatal(err)
+	}
+	if observed != "paused" {
+		t.Fatalf("coordinator woke in %q before pause was saved", observed)
+	}
+}
