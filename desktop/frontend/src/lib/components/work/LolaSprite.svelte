@@ -4,19 +4,19 @@
   import LolaRig from "./LolaRig.svelte";
   import { prefersReducedMotion } from "svelte/motion";
   import { work } from "$lib/work.svelte";
-  import type { WorkManager } from "$lib/work";
+  import type { AvatarScene, WorkManager } from "$lib/work";
   import { activity, completion, outfit, outfits, poses } from "./lola";
 
-  let { name, instructions = "", avatar = 0, size = 40, manager, source, variant, preview = false, loading = $bindable(false) }:
-    {name:string; instructions?:string; avatar?:number; size?:number; manager?: WorkManager; source?: WorkManager; variant?:string; preview?:boolean; loading?:boolean} = $props();
+  let { name, instructions = "", avatar = 0, size = 40, manager, source, variant, draftScene, pending=false, preview = false, loading = $bindable(false) }:
+    {name:string; instructions?:string; avatar?:number; size?:number; manager?: WorkManager; source?: WorkManager; variant?:string; draftScene?:AvatarScene; pending?:boolean; preview?:boolean; loading?:boolean} = $props();
   const origin = $derived(source ?? manager);
   const recipe = $derived(variant ?? origin?.avatarVariant ?? "");
   const key = $derived(customKey(name,instructions,avatar,recipe));
   let ready = $state.raw<{key:string; design:Character}>();
   const design = $derived(key ? ready?.key===key ? ready.design : cachedCharacter(key) : undefined);
   const saved = $derived(key && recipe===(origin?.avatarVariant ?? "") && origin?.name===name.trim() && (origin.instructions || "")===instructions ? origin : undefined);
-  const scene = $derived(design && saved?.scene);
-  const generating = $derived(!!key && (!design || saved?.avatarStatus==="running" || (saved?.avatarStatus==="queued" && !saved.paused)));
+  const scene = $derived(design && (draftScene ?? saved?.scene));
+  const generating = $derived(!!key && (pending || !design || saved?.avatarStatus==="running" || (saved?.avatarStatus==="queued" && !saved.paused)));
   $effect(()=>{ loading=generating; });
   const row = $derived(scene ? 6 : design?.row ?? (key ? 0 : outfit(name,instructions,avatar)));
   $effect(()=>{

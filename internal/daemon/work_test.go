@@ -477,6 +477,11 @@ func TestWorkAvatar(t *testing.T) {
 	m.Name = "Orchard"
 	m.Instructions = "Harvest"
 	m.AvatarBrief = "Cotton apron"
+	before := d.workStore.View().Version
+	preview := workRequest(d, work.Change{Op: "previewAvatar", Manager: m})
+	if !preview.OK || work.ParseAvatar(string(preview.Data)) == nil || calls != 1 || before != d.workStore.View().Version {
+		t.Fatalf("preview failed: %v", preview)
+	}
 	if save(m).AvatarStatus != "queued" {
 		t.Fatal("missing job")
 	}

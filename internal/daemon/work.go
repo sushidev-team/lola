@@ -40,6 +40,20 @@ func (d *Daemon) handleWork(ctx context.Context, req protocol.Request) protocol.
 		if len(req.Args) > 128<<10 || json.Unmarshal(req.Args, &a) != nil {
 			return protocol.Response{Error: "invalid Work action"}
 		}
+		if a.Op == "previewAvatar" {
+			m := a.Manager
+			m.Name = strings.TrimSpace(m.Name)
+			if m.Name == "" || len(m.Name) > 400 || len(m.Instructions) > 16000 || len(m.AvatarBrief) > 2000 || len(m.AvatarVariant) > 64 || (m.Agent != "" && m.Agent != "claude" && m.Agent != "codex") {
+				return protocol.Response{Error: "Invalid avatar request"}
+			}
+			turn, cancel := context.WithTimeout(ctx, 60*time.Second)
+			defer cancel()
+			scene, err := d.drawAvatar(turn, &m)
+			if err != nil {
+				return protocol.Response{Error: err.Error()}
+			}
+			return dataResponse(scene)
+		}
 		if a.Op == "sync" {
 			v, err := d.syncWork(ctx, a)
 			if err != nil {

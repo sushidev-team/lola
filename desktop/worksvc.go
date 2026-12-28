@@ -15,6 +15,11 @@ func (s *DaemonService) Work() (string, error) {
 // WorkChange queues model turns and launches. A successful response means durable acceptance.
 func (s *DaemonService) WorkChange(payload string) (string, error) {
 	var raw json.RawMessage
-	err := call(protocol.Request{Cmd: "workChange", Args: json.RawMessage(payload)}, shortTimeout, &raw)
+	var action struct{ Op string }
+	timeout := shortTimeout
+	if json.Unmarshal([]byte(payload), &action) == nil && action.Op == "previewAvatar" {
+		timeout = longTimeout
+	}
+	err := call(protocol.Request{Cmd: "workChange", Args: json.RawMessage(payload)}, timeout, &raw)
 	return string(raw), err
 }

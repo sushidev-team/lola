@@ -48,18 +48,31 @@ describe("Work", () => {
     const field=await screen.findByLabelText("Name");
     const look=()=>container.querySelector("[aria-label='Customize avatar'] [data-outfit]")?.getAttribute("data-outfit");
     await fireEvent.input(field,{target:{value:"Technical writer"}});
-    expect(screen.getByText("Creating avatar…")).toBeTruthy();
+    expect(screen.getByText(/Creating avatar/)).toBeTruthy();
     await fireEvent.input(field,{target:{value:"Updater"}});
     await waitFor(()=>expect(look()).toBe("Mechanic"),{timeout:4000});
     expect(container.querySelector("[data-generated=true] image")).toBeNull();
-    expect(screen.queryByText("Creating avatar…")).toBeNull();
+    expect(screen.getByText(/1 model call/)).toBeTruthy();
     await fireEvent.input(field,{target:{value:"Maintenance bot"}});
     await fireEvent.click(screen.getByLabelText("Customize avatar"));
     expect(screen.queryByText("Automatic")).toBeNull();
     await fireEvent.click(screen.getByText("Regenerate"));
     await waitFor(()=>expect(look()).toBe("Custom"),{timeout:4000});
-    expect(screen.getByText("New design on save")).toBeTruthy();
+    expect(screen.getByText(/1 model call/)).toBeTruthy();
     expect(write).not.toHaveBeenCalled();
+  });
+
+  it("renders a provider design before save and sends only the design fields",async()=>{
+    work.go("settings");
+    write.mockResolvedValue(JSON.stringify({layers:[{part:"hat",fill:"#aabbcc",points:[-30,30,0,-30,30,30]}],
+      frames:[[60,-25,0,0,0,0],[65,-30,10,5,2,4],[70,-32,0,0,0,0]]}));
+    const {container}=render(WorkWorkspace);
+    const field=await screen.findByLabelText("Name");
+    await fireEvent.input(field,{target:{value:"Sketch"}});
+    await fireEvent.input(field,{target:{value:"Sketch artist"}});
+    await waitFor(()=>expect(container.querySelector('[data-costume="hat"]')).toBeTruthy(),{timeout:5000});
+    expect(payload()).toEqual({op:"previewAvatar",manager:{name:"Sketch artist",instructions:"",avatarBrief:"",avatarVariant:"",agent:""}});
+    expect(write).toHaveBeenCalledTimes(1);
   });
 
   it("replaces a pending custom avatar with its saved prop at rest", async () => {

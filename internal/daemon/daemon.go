@@ -106,6 +106,7 @@ type Daemon struct {
 	workWake     chan struct{}
 	workActive   sync.Map
 	workTurns    sync.Map
+	avatarCache  avatarCache
 	log          *log.Logger
 	home         string
 

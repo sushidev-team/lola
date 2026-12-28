@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { DaemonService } from "@bindings/desktop";
+  import type { AvatarScene } from "$lib/work";
   import { checks, dayStart, when } from "./calendar";
   import { type Automation, reportSchedule } from "$lib/work";
   import { untrack } from "svelte";
@@ -58,6 +60,32 @@
   const saved = $derived(work.data.managers.find(m=>m.id===initial?.id));
   const avatarSource = $derived(saved && (saved.avatarBrief || "")===avatarBrief && (saved.avatarVariant || "")===variant && saved.name===name.trim() && (saved.instructions || "")===instructions && (saved.agent || "")===agent ? saved : undefined);
   const createAvatar = $derived(!!customKey(name,instructions,avatar,variant) && !avatarSource?.scene && (!avatarSource?.avatarStatus || avatarSource.avatarStatus==="failed"));
+  const draft = $derived(createAvatar && !initial?.paused && !avatarSource
+    ? JSON.stringify({op:"previewAvatar",manager:{name:name.trim(),instructions,avatarBrief,avatarVariant:variant,agent}})
+    : "");
+  let result = $state.raw<{key:string; scene?:AvatarScene; error?:string}>();
+  const preview = $derived(draft && result?.key===draft ? result : undefined);
+  const waiting = $derived(!!draft && !preview);
+  let previous = Promise.resolve();
+  $effect(() => {
+    const key=draft;
+    if (!key) return;
+    let stale=false;
+    const timer=setTimeout(()=>{
+      // Coalesce edits made during an active call. Only the latest draft runs.
+      previous=previous.then(async()=>{
+        if (stale) return;
+        try {
+          const scene=JSON.parse(await DaemonService.WorkChange(key)) as AvatarScene;
+          if (!scene?.frames?.length || !scene.layers?.length) throw new Error("Missing artwork");
+          if (!stale) result={key,scene};
+        } catch (error) {
+          if (!stale) result={key,error:String(error)};
+        }
+      });
+    },1200);
+    return ()=>{stale=true; clearTimeout(timer);};
+  });
   let projects = $state(initial?.projects.slice() ?? seed.projects?.slice() ?? [...nav.scopeNames]);
   let exclude = $state(initial?.exclude.slice() ?? []);
   let all = $state(initial?.all ?? false);
@@ -147,14 +175,19 @@
   {/if}
   <div class="flex items-end gap-3">
     <button type="button" class="rounded-lg hover:bg-sel" aria-label="Customize avatar" aria-expanded={customizing} onclick={() => customizing = !customizing}>
-      <LolaSprite {name} {instructions} {avatar} {variant} source={avatarSource} size={72} bind:loading={creatingAvatar} preview/>
+      <LolaSprite {name} {instructions} {avatar} {variant} source={avatarSource} draftScene={preview?.scene} pending={waiting} size={72} bind:loading={creatingAvatar} preview/>
     </button>
     <div class="grid min-w-0 flex-1 gap-1.5">
       <div class="flex flex-wrap items-center justify-between gap-x-2">
         <label for="manager-name">Name</label>
-        {#if creatingAvatar}<span role="status" class="text-sm text-accent-ink">Creating avatar…</span>
-        {:else if createAvatar}
-          <span class="cursor-help text-sm text-faint" title="One model call sends the name, standing instructions and avatar preferences to the manager provider.">{avatarSource?.avatarStatus==="failed" ? "Save to retry" : variant!==initial?.avatarVariant && variant ? "New design on save" : "Generated on save"}</span>
+        {#if waiting}
+          <span role="status" class="text-sm text-accent-ink" title="After a typing pause, the manager provider receives your draft name, instructions and appearance preferences.">Creating avatar… · 1 model call</span>
+        {:else if preview?.error}
+          <button type="button" class="text-sm text-orange" title={preview.error} onclick={regenerate}>Preview failed · Retry</button>
+        {:else if creatingAvatar}
+          <span role="status" class="text-sm text-accent-ink">Creating avatar…</span>
+        {:else if createAvatar && !preview}
+          <span class="text-sm text-faint">{initial?.paused ? "Generates on resume" : "Generate on save"}</span>
         {/if}
       </div>
       <input id="manager-name" required maxlength="100" placeholder="Delivery" bind:value={name} />
@@ -167,7 +200,7 @@
         <textarea rows="2" maxlength="500" placeholder="Optional outfit, accessories or signature gesture" bind:value={avatarBrief} oninput={() => { if (!variant || variant===initial?.avatarVariant) regenerate(); }}></textarea>
       </label>
       <div class="flex items-center justify-between gap-2">
-        <span class="text-sm text-faint">Changes apply when you save.</span>
+        <span class="text-sm text-faint">Each new preview uses one model call.</span>
         <Button variant="secondary" disabled={!name.trim()} onclick={regenerate}>Regenerate</Button>
       </div>
     </div>
