@@ -42,7 +42,7 @@
   function submit(e: SubmitEvent) {
     e.preventDefault();
     if (automatic && (interval !== initial?.interval || routine !== initial.routine || all !== initial.all || projects.join() !== initial.projects.join() || exclude.join() !== initial.exclude.join())) {
-      confirm.ask({ title: "Schedule this routine?", subject: name, body: "Each run uses a model call, even when nothing has changed.",
+      confirm.ask({ title: "Schedule this routine?", subject: name, body: "Each run uses a model call. Automatic runs skip unchanged projects, tickets and sessions.",
         detail: "Repeat every " + interval + " minutes while this manager and daemon are running.",
         confirmLabel: "Save schedule", confirmVariant: "primary", onConfirm: () => void save() });
     } else void save();
@@ -86,7 +86,7 @@
     <label class="flex items-center gap-2"><Checkbox bind:checked={automatic} /> Run on a schedule</label>
     {#if automatic}
       <label>Repeat every (minutes)<input type="number" min="15" max="10080" required bind:value={interval} /></label>
-      <p class="text-sm text-faint">Each scheduled check uses a model call. Pause the manager to suspend its schedule.</p>
+      <p class="text-sm text-faint">Automatic checks use a model call only on the first run or after changes. Pause the manager to suspend its schedule.</p>
     {/if}
   </fieldset>
   <div class="flex items-center gap-2">

@@ -5,9 +5,28 @@ import (
 	"time"
 )
 
+// GoalScope includes every repository the planner can read, even if its
+// reviewed output eventually only assigns work to a subset of the stack.
+type GoalScope struct {
+	Project
+	Members []Project
+}
+
+func (s GoalScope) AllowedBy(m *Manager) bool {
+	if m == nil || !m.Allows(s.Project) || (s.IsStack && len(s.Members) == 0) {
+		return false
+	}
+	for _, member := range s.Members {
+		if member.Stack != s.ID || !m.Allows(member) {
+			return false
+		}
+	}
+	return true
+}
+
 // CheckHandoff is read-only. Recheck it under the store lock on acceptance.
 // Only a standalone idle root may transfer execution to a Goal.
-func (x *Image) CheckHandoff(id string, revision int, project Project) error {
+func (x *Image) CheckHandoff(id string, revision int, project GoalScope) error {
 	t := x.Ticket(id)
 	if t == nil || revision <= 0 || t.Rev != revision {
 		return stale
@@ -19,7 +38,7 @@ func (x *Image) CheckHandoff(id string, revision int, project Project) error {
 		return errors.New("handoff requires a single owning goal project")
 	}
 	m := x.Manager(t.Manager)
-	if m == nil || m.Paused || !m.Allows(project) {
+	if !project.AllowedBy(m) || m.Paused {
 		return errors.New("handoff requires an active manager with access to the project")
 	}
 	return nil
@@ -27,7 +46,7 @@ func (x *Image) CheckHandoff(id string, revision int, project Project) error {
 
 // Handoff is internal to Goal acceptance. There is deliberately no command
 // that lets a client create a goal reference or bypass the reviewed proposal.
-func (x *Image) Handoff(id string, revision int, project Project, goalID string, now time.Time) error {
+func (x *Image) Handoff(id string, revision int, project GoalScope, goalID string, now time.Time) error {
 	t := x.Ticket(id)
 	if goalID == "" {
 		return errors.New("missing goal identity")

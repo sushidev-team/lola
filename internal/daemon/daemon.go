@@ -99,14 +99,15 @@ type worker struct {
 }
 
 type Daemon struct {
-	cleanup    worktreeInventory
-	workStore  *work.Store
-	workErr    error
-	workWake   chan struct{}
-	workActive sync.Map
-	workTurns  sync.Map
-	log        *log.Logger
-	home       string
+	cleanup      worktreeInventory
+	workReadOnly bool
+	workStore    *work.Store
+	workErr      error
+	workWake     chan struct{}
+	workActive   sync.Map
+	workTurns    sync.Map
+	log          *log.Logger
+	home         string
 
 	// spend is the usage ledger, per-session spend cache and [load] sample
 	// (usage.go). Its own lock; never held while taking mu.
@@ -689,6 +690,7 @@ func newDaemon(cfg *config.Config, lin linear.API, logger *log.Logger, home stri
 		ckptLocks:  map[string]*sync.Mutex{},
 		agent:      newLinearAgentRuntime(),
 	}
+	d.workReadOnly = os.Getenv("LOLA_WORK_READ_ONLY") == "1"
 	d.workWake = make(chan struct{}, 1)
 	d.workStore, d.workErr = work.Open(filepath.Join(home, "state", "work.json"))
 	if d.workErr != nil {
@@ -1096,7 +1098,7 @@ func Run(ctx context.Context) error {
 	d.startTimeline()
 	d.wg.Add(1)
 	go d.goalLoop(ctx)
-	if d.workStore != nil {
+	if d.workStore != nil && !d.workReadOnly {
 		d.wg.Add(1)
 		go d.workLoop(ctx)
 	}

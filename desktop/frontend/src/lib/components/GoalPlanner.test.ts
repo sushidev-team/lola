@@ -40,7 +40,7 @@ describe("GoalPlanner",()=>{
   expect(api.GoalPropose.mock.calls[0][0]).toMatchObject({tracker:"local",milestone_name:""});
  });
  it("transfers only the reviewed ticket revision with an explicit local plan",async()=>{
-  const ticket = {id:"LOL-42",rev:9,projects:["nori"],title:"Invitations",brief:"Invite a colleague",criteria:"Recipient accepts",state:"draft",parent:"",link:"",attempts:0,sessions:[],after:[]} as WorkTicket;
+  const ticket: WorkTicket = {manager:"manager-1",priority:0,labels:[],reason:"",evidence:"",agent:"",limit:4,created:"",updated:"",id:"LOL-42",rev:9,projects:["nori"],title:"Invitations",brief:"Invite a colleague",criteria:"Recipient accepts",state:"draft",parent:"",link:"",attempts:0,sessions:[],after:[]};
   const accepted=vi.fn();
   const proposal=sample();
   Object.assign(proposal.input.request,{tracker:"local",ticket_id:ticket.id,ticket_revision:ticket.rev});

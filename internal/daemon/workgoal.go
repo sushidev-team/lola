@@ -9,17 +9,26 @@ import (
 	"github.com/sushidev-team/lola/internal/work"
 )
 
-func (d *Daemon) goalTicketProject(project string) (work.Project, error) {
+func (d *Daemon) goalTicketProject(project string) (work.GoalScope, error) {
+	if d.workReadOnly {
+		return work.GoalScope{}, errors.New("Work is read-only")
+	}
 	if d.workStore == nil {
-		return work.Project{}, errors.New("ticket store unavailable")
+		return work.GoalScope{}, errors.New("ticket store unavailable")
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	p := d.cfg.ProjectByName(project)
 	if p == nil || p.InStack() || !p.GoalMode || !p.Sandboxed() {
-		return work.Project{}, errors.New("handoff requires a configured Docker goal project")
+		return work.GoalScope{}, errors.New("handoff requires a configured Docker goal project")
 	}
-	return workProject(d.cfg, *p), nil
+	scope := work.GoalScope{Project: workProject(d.cfg, *p)}
+	if p.IsStack() {
+		for _, member := range d.cfg.StackMembers(project) {
+			scope.Members = append(scope.Members, workProject(d.cfg, member))
+		}
+	}
+	return scope, nil
 }
 
 func (d *Daemon) checkGoalTicket(r goalplan.Request) error {
@@ -84,7 +93,7 @@ func (d *Daemon) checkGoalOwner(g goal.Goal) error {
 		return errors.New("local Goal ticket ownership changed")
 	}
 	m := x.Manager(t.Manager)
-	if m == nil || !m.Allows(p) {
+	if !p.AllowedBy(m) {
 		return errors.New("goal project outside manager scope")
 	}
 	return nil

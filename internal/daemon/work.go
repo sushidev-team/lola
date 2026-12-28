@@ -31,6 +31,9 @@ func (d *Daemon) handleWork(ctx context.Context, req protocol.Request) protocol.
 		return dataResponse(d.workStore.View().Public())
 	}
 	if req.Cmd == "workChange" {
+		if d.workReadOnly {
+			return protocol.Response{Error: "Work is read-only. Check LOLA_WORK_READ_ONLY on the daemon host."}
+		}
 		var a work.Change
 		if len(req.Args) > 128<<10 || json.Unmarshal(req.Args, &a) != nil {
 			return protocol.Response{Error: "invalid Work action"}
@@ -220,14 +223,20 @@ func (d *Daemon) workPass(ctx context.Context) {
 				if cur == nil || !work.Due(cur, c.Now) || cur.Rev != m.Rev {
 					return work.Unchanged
 				}
-				return x.Enqueue(work.Change{Op: "run", ManagerID: m.ID}, c)
+				return x.Schedule(cur, c)
 			})
 			if err != nil && !errors.Is(err, work.Unchanged) {
 				d.logf("", "Work schedule: %v", err)
 			}
 		}
 	}
+	// Do not dispatch a burst of simultaneous paid turns after downtime.
+	active := 0
+	d.workTurns.Range(func(_, _ any) bool { active++; return true })
 	for _, q := range d.workStore.View().Queue {
+		if active >= 2 {
+			break
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -238,6 +247,7 @@ func (d *Daemon) workPass(ctx context.Context) {
 			continue
 		}
 		d.startTurn(ctx, q, c)
+		active++
 	}
 	ready := slices.Clone(d.workStore.View().Tickets)
 	slices.SortStableFunc(ready, func(a, b *work.Ticket) int { return b.Priority - a.Priority })

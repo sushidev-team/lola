@@ -223,3 +223,35 @@ func TestDuplicatePlanResetsGrantsAndRemapsPrerequisites(t *testing.T) {
 		t.Fatalf("base changed: %v", err)
 	}
 }
+
+func TestScheduledTurnSkipsUnchangedScope(t *testing.T) {
+	s, c := example(t)
+	tick := func(want int) {
+		t.Helper()
+		c.Now = c.Now.Add(24 * time.Hour)
+		if err := s.Update(func(x *Image) error { return x.Schedule(x.Managers[0], c) }); err != nil {
+			t.Fatal(err)
+		}
+		if len(s.View().Queue) != want {
+			t.Fatalf("queued %d turns, expected %d", len(s.View().Queue), want)
+		}
+		if want > 0 {
+			q := s.View().Queue[0]
+			if err := s.Update(func(x *Image) error {
+				if err := x.BeginTurn(q); err != nil {
+					return err
+				}
+				return x.FinishTurn(q, c, "Status report", nil)
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	tick(1)
+	tick(0)
+	c.Sessions["hidden"] = Session{ID: "hidden", Project: "private", Status: "error"}
+	tick(0)
+	c.Sessions["new"] = Session{ID: "new", Project: "server", Status: "waiting"}
+	tick(1)
+	tick(0)
+}

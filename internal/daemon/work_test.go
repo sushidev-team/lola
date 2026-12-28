@@ -152,3 +152,14 @@ func TestWorkBadProposalIsAtomic(t *testing.T) {
 		t.Fatal("invalid plan executed or partially retained", v)
 	}
 }
+
+func TestWorkReadOnlyPreservesHistory(t *testing.T) {
+	d, _, _ := workFixture(t)
+	d.workReadOnly = true
+	if r := workRequest(d, work.Change{Op: "ticket", Ticket: fixtureTicket(), Request: "edit"}); r.OK || !strings.Contains(r.Error, "read-only") {
+		t.Fatalf("accepted edit %v", r)
+	}
+	if r := d.handle(context.Background(), protocol.Request{Cmd: "work"}); !r.OK || !strings.Contains(string(r.Data), "Delivery") {
+		t.Fatalf("history unavailable: %v", r)
+	}
+}

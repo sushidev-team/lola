@@ -103,3 +103,15 @@ func TestLocalGoalHandoffExcludesNativeExecution(t *testing.T) {
 		})
 	}
 }
+
+func TestLocalGoalScopeRespectsExcludedStackMembers(t *testing.T) {
+	scope := work.GoalScope{Project: work.Project{ID: "app", IsStack: true}, Members: []work.Project{{ID: "api", Stack: "app"}, {ID: "frontend", Stack: "app"}}}
+	manager := &work.Manager{ID: "manager", Projects: []string{"app"}, Exclude: []string{"frontend"}}
+	if scope.AllowedBy(manager) {
+		t.Fatal("planner would have access to an excluded stack member")
+	}
+	manager.Exclude = nil
+	if !scope.AllowedBy(manager) {
+		t.Fatal("rejected permitted stack scope")
+	}
+}

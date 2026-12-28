@@ -1,6 +1,7 @@
 package work
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -65,6 +66,41 @@ func Due(m *Manager, now time.Time) bool {
 	}
 	last, err := time.Parse(time.RFC3339Nano, m.LastRun)
 	return err == nil && !now.Before(last.Add(time.Duration(m.Interval)*time.Minute))
+}
+
+// Schedule coalesces missed intervals and skips identical observations. A
+// manual run always bypasses the digest. Never include conversation replies
+// in the key or a routine would continually trigger itself.
+func (x *Image) Schedule(m *Manager, c Context) error {
+	if !Due(m, c.Now) {
+		return Unchanged
+	}
+	var facts []string
+	for _, p := range c.Projects {
+		if m.Allows(p) {
+			facts = append(facts, "p:"+p.ID+":"+p.Fingerprint)
+		}
+	}
+	for _, s := range c.Sessions {
+		if m.Allows(c.Projects[s.Project]) {
+			facts = append(facts, "s:"+s.Project+":"+s.ID+":"+s.Status)
+		}
+	}
+	for _, t := range x.Tickets {
+		if t.Manager == m.ID && inScope(m, t, c) {
+			facts = append(facts, fmt.Sprintf("t:%s:%d", t.ID, t.Rev))
+		}
+	}
+	sort.Strings(facts)
+	raw, _ := json.Marshal([]any{m.Rev, facts})
+	current := fmt.Sprintf("%x", sha256.Sum256(raw))
+	key := "routine:" + m.ID
+	if x.Observed[key] == current {
+		m.LastRun = stamp(c.Now)
+		return nil
+	}
+	x.Observed[key] = current
+	return x.Enqueue(Change{Op: "run", ManagerID: m.ID}, c)
 }
 
 // Recover only after runtime adoption. An ambiguous launch blocks and never
@@ -169,7 +205,7 @@ func (x *Image) Prompt(q Turn, c Context) (string, string, error) {
 				continue
 			}
 		}
-		if e.Kind == "user" && e.ID >= q.EventID {
+		if e.Kind == "user" && q.EventID > 0 && e.ID >= q.EventID {
 			continue
 		}
 		if e.Kind == "user" || e.Kind == "reply" || e.Kind == "question" {
@@ -188,6 +224,9 @@ func (x *Image) Prompt(q Turn, c Context) (string, string, error) {
 			instruction += "Revise the selected draft in place. Return exactly one complete step. "
 		}
 		return instruction + `Return only a JSON object {"title":"outcome","criteria":"acceptance","steps":[{"project":"exact project ID","title":"task","brief":"complete instructions","criteria":"verification","after":[]}]} with 1 to 4 steps. after is an array of one-based earlier step numbers. Each worker needs a self-contained brief. Or return {"question":"one clarification"} if essential information is missing.`, string(b), err
+	}
+	if q.Op == "run" {
+		return common + "Summarize changes and outstanding decisions from the current observations. Group related items by project. Mark unknowns and do not claim to have inspected repository files.", string(b), err
 	}
 	return common + "Answer the latest request concisely from available evidence. Mark unknowns and ask a single question if needed. Draft plans only when asked.", string(b), err
 }
