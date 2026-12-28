@@ -223,6 +223,7 @@ type Daemon struct {
 	// prForBranch returns full PR state for branch in repo ("owner/name") or
 	// (nil, nil) when the branch has no PR; the observer's seam over
 	// scm.Client. Overridable in tests.
+	dependabot  func(context.Context, string) string
 	prForBranch func(ctx context.Context, repo, branch string) (*scm.PR, error)
 
 	// requiredChecks returns the status-check names the active rulesets require
@@ -766,6 +767,7 @@ func newDaemon(cfg *config.Config, lin linear.API, logger *log.Logger, home stri
 	d.openPR = d.ghOpenPR
 	scmc := &scm.Client{}
 	d.prForBranch = scmc.PRForBranch
+	d.dependabot = scmc.Dependabot
 	d.listOpenPRs = scmc.ListOpenPRs
 	d.prReadiness = scmc.Readiness
 	d.prsCache = newPRCache()

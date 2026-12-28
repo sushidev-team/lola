@@ -368,6 +368,9 @@ func (d *Daemon) startTurn(ctx context.Context, q work.Turn, c work.Context) {
 				}
 			}
 		}
+		if q.Op == "run" && m != nil && m.Dependabot && !m.Paused && m.Rev == q.Rev {
+			c.Dependabot = d.workAlerts(turn, m, c)
+		}
 		var instruction, input string
 		if err == nil {
 			instruction, input, err = snapshot.Prompt(q, c)
@@ -545,4 +548,38 @@ func (d *Daemon) tryWorkLaunch(ctx context.Context, t *work.Ticket, c work.Conte
 func workSessionName(title string) string {
 	name := []rune(strings.Join(strings.Fields(title), " "))
 	return string(name[:min(100, len(name))])
+}
+
+// Fetch only during a report turn. Copy repository identities under the config
+// lock and release it before running gh. Bound total time and provider input.
+func (d *Daemon) workAlerts(ctx context.Context, m *work.Manager, c work.Context) map[string]string {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	repos := map[string]string{}
+	d.mu.Lock()
+	for _, p := range d.cfg.Projects {
+		if scope, ok := c.Projects[p.Name]; ok && !scope.IsStack && m.Allows(scope) && scope == workProject(d.cfg, p) && p.Repo != "" {
+			repos[p.Name] = p.Repo
+		}
+	}
+	d.mu.Unlock()
+	var ids []string
+	for id := range repos {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	results := map[string]string{}
+	seen := map[string]string{}
+	for _, id := range ids {
+		repo := repos[id]
+		if _, ok := seen[repo]; !ok {
+			if len(seen) >= 12 || ctx.Err() != nil {
+				results[id] = "Skipped due to report limits."
+				continue
+			}
+			seen[repo] = d.dependabot(ctx, repo)
+		}
+		results[id] = seen[repo]
+	}
+	return results
 }

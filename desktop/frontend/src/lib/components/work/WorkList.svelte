@@ -2,20 +2,32 @@
   import { work, projectNames } from "$lib/work.svelte";
   import { store } from "$lib/store.svelte";
   import Button from "../Button.svelte";
+  import Select from "../Select.svelte";
   import Icon from "../Icon.svelte";
   import TicketRow from "./TicketRow.svelte";
   let { phone, openSession }: { phone: boolean; openSession: (id:string) => void } = $props();
 
   const inbox = $derived(work.page === "inbox");
   let limit = $state(100);
-  let finished = $state(false);
+  let tab = $state<"Active"|"Closed"|"All">("Active");
+  let owner = $state("");
+  let sort = $state("priority");
+  const groups = $derived({
+    Active: work.roots.filter(t => !["done","cancelled"].includes(t.state)),
+    Closed: work.roots.filter(t => ["done","cancelled"].includes(t.state)),
+    All: work.roots,
+  });
+  const tabs = ["Active","Closed","All"] as const;
   const matches = $derived.by(() => {
     const q = work.query.trim().toLowerCase();
     const ids = new Set<string>();
     for (const t of work.data.tickets) {
       if (!q || [t.title, t.id, projectNames(t.projects), t.labels.join(" "), t.state, t.link, work.data.managers.find(m => m.id === t.manager)?.name].join(" ").toLowerCase().includes(q)) ids.add(t.parent || t.id);
     }
-    return work.roots.filter(t => ids.has(t.id) && (finished || !["done","cancelled"].includes(t.state)));
+    const rows = groups[tab].filter(t => ids.has(t.id) && (!owner || t.manager === owner));
+    if (sort === "created") rows.sort((a,b) => b.created.localeCompare(a.created));
+    if (sort === "recent") rows.sort((a,b) => b.updated.localeCompare(a.updated));
+    return rows;
   });
 </script>
 
@@ -66,8 +78,27 @@
       {#each work.inboxTickets as t (t.id)}<TicketRow ticket={t} />{/each}
     {:else}
       <div class="mb-3 flex flex-wrap items-center gap-2">
+        <div class="flex rounded-lg border border-edge bg-panel p-0.5">
+          {#each tabs as item}
+            <Button selected={tab === item} aria-pressed={tab === item} onclick={() => tab=item}>{item} <span class="num text-sm">{groups[item].length}</span></Button>
+          {/each}
+        </div>
         <input type="search" class="min-w-0 flex-1 rounded-md border border-edge bg-panel px-3 py-1.5" placeholder="Search tickets, labels, projects…" aria-label="Search tickets" bind:value={work.query} />
-        <Button selected={finished} onclick={() => finished = !finished}>{finished ? "Hide closed" : "Show closed"}</Button>
+      </div>
+      <div class="mb-3 flex flex-wrap items-center gap-2">
+        <div class="w-44">
+          <Select aria-label="Filter by manager" bind:value={owner}>
+            <option value="">All managers</option>
+            {#each work.data.managers as m}<option value={m.id}>{m.name}</option>{/each}
+          </Select>
+        </div>
+        <div class="ml-auto w-40">
+          <Select aria-label="Sort tickets" bind:value={sort}>
+            <option value="priority">Priority first</option>
+            <option value="recent">Recently updated</option>
+            <option value="created">Newest first</option>
+          </Select>
+        </div>
       </div>
       {#each matches.slice(0, limit) as t (t.id)}
         <div class="border-b border-edge py-1">
@@ -77,7 +108,7 @@
           </div>
         </div>
       {:else}
-        <p class="py-4 text-ink-2">{work.query.trim() ? "No matching tickets." : "No open tickets."}</p>
+        <p class="py-4 text-ink-2">{work.query.trim() || owner ? "No matching tickets." : tab === "Closed" ? "No closed tickets." : "No open tickets."}</p>
       {/each}
       {#if matches.length > limit}
         <Button class="mt-3" onclick={() => limit += 100}>Show more ({matches.length - limit} remaining)</Button>

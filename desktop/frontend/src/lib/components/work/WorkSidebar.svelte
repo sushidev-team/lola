@@ -9,6 +9,9 @@
 </script>
 
 <nav class="min-h-0 overflow-y-auto p-3" aria-label="Work">
+  {#if !phone}
+    <Button block size="md" variant="primary" class="mb-3 justify-center!" disabled={!work.loaded} onclick={() => { work.newTicket(); close(); }}><Icon name="plus"/>New ticket</Button>
+  {/if}
   <Button block selected={work.page === "inbox"} onclick={() => { work.go("inbox"); close(); }}>
     <Icon name="inbox" />Needs you
     {#if work.count}<span class="num ml-auto text-orange">{work.count}</span>{/if}
@@ -17,6 +20,9 @@
     <Icon name="list" />Tickets
     {#if work.data.tickets.length}<span class="num ml-auto text-faint">{work.data.tickets.length}</span>{/if}
   </Button>
+  {#if !phone}
+    <Button block selected={work.page === "automations"} onclick={() => { work.go("automations"); close(); }}><Icon name="clock"/>Automations</Button>
+  {/if}
   <div class="mt-5 flex items-center justify-between pl-2">
     <h2 class="label text-faint">Managers</h2>
     {#if !phone}

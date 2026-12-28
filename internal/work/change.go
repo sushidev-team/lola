@@ -42,6 +42,7 @@ type Session struct {
 	Live, Attention, HoldsSlot                     bool
 }
 type Context struct {
+	Dependabot     map[string]string
 	WorkerSpend    map[string]float64
 	ContextCommits map[string]string
 	Evidence       map[string]map[string]string
@@ -500,6 +501,9 @@ func (x *Image) saveManager(v Manager, c Context) error {
 	}
 	if v.AutoPlan && v.DailyRuns == 0 {
 		return errors.New("automatic Linear planning needs a daily run limit")
+	}
+	if v.Dependabot && v.Routine == "" {
+		return errors.New("Dependabot reports require a prompt")
 	}
 	if v.OnAttention && v.OnCI {
 		return errors.New("choose all attention alerts or CI failures only")

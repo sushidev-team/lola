@@ -4,7 +4,7 @@ import { store } from "./store.svelte";
 import { nav } from "./nav.svelte";
 import type { WorkChange, WorkEvent, WorkManager, WorkSnapshot, WorkTicket } from "./work";
 
-type Page = "overview" | "chat" | "tickets" | "inbox" | "ticket" | "settings" | "edit";
+type Page = "automations" | "overview" | "chat" | "tickets" | "inbox" | "ticket" | "settings" | "edit";
 type Action = Omit<WorkChange, "request">;
 type Seed = Pick<Partial<WorkTicket>, "title" | "brief" | "criteria" | "projects" | "link" | "parent" | "manager">;
 const empty = (): WorkSnapshot => ({ managers: [], tickets: [], events: [], version: 0 });
@@ -57,6 +57,7 @@ export class WorkStore {
   managerID = $state("");
   previewOutfit = $state<{ id:string; avatar:number }>();
   ticketID = $state("");
+  automation = $state<"schedule"|"ci"|"linear"|"security"|"edit">();
   setupForTicket = $state(false);
   seed = $state<Seed>({});
   draft = $state<Record<string, { text: string; rev: number; ticketRev?: number; recipient?: string; recipientRev?: number }>>({});
@@ -94,6 +95,7 @@ export class WorkStore {
   key = $derived([this.page, this.manager?.id, this.ticketID].join("/"));
 
   go(page: Page, manager = "", ticket = "") {
+    this.automation = undefined;
     this.page = page;
     this.ticketID = ticket;
     this.managerID = manager;

@@ -174,3 +174,18 @@ func TestWorkspaceManagerProtected(t *testing.T) {
 		t.Fatal("cannot pause")
 	}
 }
+
+func TestDependabotOnlyInScopedReports(t *testing.T) {
+	s, c := example(t)
+	m := *s.View().Managers[0]
+	m.Dependabot = true
+	mustChange(t, s, c, Change{Op: "manager", Manager: m})
+	x := s.View()
+	c.Dependabot = map[string]string{"server": "INCLUDED", "private": "EXCLUDED"}
+	for _, op := range []string{"run", "chat"} {
+		_, body, err := x.Prompt(Turn{Op: op, Manager: m.ID, Rev: x.Manager(m.ID).Rev}, c)
+		if err != nil || strings.Contains(body, "EXCLUDED") || strings.Contains(body, "INCLUDED") != (op == "run") {
+			t.Fatalf("%s %v %s", op, err, body)
+		}
+	}
+}

@@ -220,13 +220,26 @@ describe("Work", () => {
     expect(write).toHaveBeenCalledTimes(1);
   });
 
+  it("previews a weekday Dependabot automation before enabling it", async () => {
+    work.go("automations");
+    render(WorkWorkspace);
+    await fireEvent.click(await screen.findByText("Review Dependabot alerts"));
+    expect(screen.getByLabelText("Name")).toHaveValue("Security");
+    expect(screen.getByLabelText("Include open Dependabot alerts")).toBeChecked();
+    expect(screen.getByLabelText("Repeat")).toHaveValue("weekdays");
+    expect(screen.getByLabelText("At")).toHaveValue("06:00");
+    await fireEvent.click(screen.getByText("Cancel"));
+    expect(work.page).toBe("automations");
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it("respects the closed filter during search", async () => {
     read.mockResolvedValue(JSON.stringify({version:1, managers:[manager], tickets:[{...root,state:"done"}]}));
     work.go("tickets");
     render(WorkWorkspace);
     await fireEvent.input(await screen.findByLabelText("Search tickets"), {target:{value:"sign-in"}});
     expect(screen.getByText("No matching tickets.")).toBeTruthy();
-    await fireEvent.click(screen.getByText("Show closed"));
+    await fireEvent.click(screen.getByRole("button",{name:/Closed 1/}));
     expect(screen.getByText(root.title)).toBeTruthy();
   });
 

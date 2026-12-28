@@ -12,6 +12,7 @@ export type WorkManager = {
   watch: boolean;
   autoPlan?: boolean;
   onAttention?: boolean;
+  dependabot?: boolean;
   onCI?: boolean;
   reportTimes?: string[];
   weekdaysOnly?: boolean;

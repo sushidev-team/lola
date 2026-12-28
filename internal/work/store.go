@@ -18,6 +18,7 @@ type Manager struct {
 	WorkerUSD   float64 `json:"workerUSD,omitempty"`
 	Avatar      int     `json:"avatar,omitempty"`
 	AutoPlan    bool    `json:"autoPlan,omitempty"`
+	Dependabot  bool    `json:"dependabot,omitempty"`
 	OnCI        bool    `json:"onCI,omitempty"`
 	OnAttention bool    `json:"onAttention,omitempty"`
 	DailyRuns   int     `json:"dailyRuns,omitempty"`

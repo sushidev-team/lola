@@ -12,6 +12,7 @@
   import ManagerEditor from "./ManagerEditor.svelte";
   import TicketEditor from "./TicketEditor.svelte";
   import TicketRow from "./TicketRow.svelte";
+  import Automations from "./Automations.svelte";
   import WorkList from "./WorkList.svelte";
   import WorkSidebar from "./WorkSidebar.svelte";
   import WorkThread from "./WorkThread.svelte";
@@ -34,7 +35,7 @@
   const thread = $derived(chat || work.page === "ticket");
   const showMenu = $derived(phone || !nav.sidebarOpen);
   const subtitle = $derived(m && thread ? (t ? m.name + " · " + t.id : scopeOf(m)) : "");
-  const title = $derived(work.page === "settings" ? work.managerID ? "Manager settings" : "New manager"
+  const title = $derived(work.page === "automations" ? "Automations" : work.page === "settings" ? work.managerID ? "Manager settings" : "New manager"
     : work.page === "edit" ? t ? "Edit " + t.id : work.seed.parent ? "Add subtask" : "New ticket"
     : work.page === "tickets" ? "Tickets" : work.page === "inbox" ? "Needs you" : t?.title || m?.name || "Managers");
   const items = $derived(work.roots.filter(v => v.manager === m?.id && !["done","cancelled"].includes(v.state)));
@@ -92,6 +93,8 @@
     <div inert={menu || !!(details && overlay)} class="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
       {#if !work.loaded}
         <p class="px-4 py-6 text-faint" role="status">{work.readError ? "Refresh to reconnect to Work." : "Loading work…"}</p>
+      {:else if work.page === "automations" && !phone}
+        <Automations />
       {:else if work.page === "settings" && !phone}
         <div class="overflow-y-auto"><div class="max-w-[650px] px-4 py-6">{#key work.seed}<ManagerEditor />{/key}</div></div>
       {:else if work.page === "edit" && !phone && work.data.managers.length}
@@ -150,7 +153,7 @@
         {/if}
         {#if !phone && (m.routine || m.autoPlan)}
           <h3 class="mt-4 border-t border-edge pt-4 font-medium">Triggers</h3>
-          <p class="mt-1 text-sm text-faint">{m.paused ? "Paused" : [m.onAttention && "On attention", m.onCI && "On CI failure", m.autoPlan && "Plan routed Linear issues", reportSchedule(m)].filter(Boolean).join(" · ") || "On demand"}</p>
+          <p class="mt-1 text-sm text-faint">{m.paused ? "Paused" : [m.onAttention && "On attention", m.onCI && "On CI failure", m.dependabot && "Dependabot", m.autoPlan && "Plan routed Linear issues", reportSchedule(m)].filter(Boolean).join(" · ") || "On demand"}</p>
           {#if m.dailyRuns}
             <p class="mt-1 text-sm text-ink-2">{m.runDay === new Date().toISOString().slice(0,10) ? m.runsUsed ?? 0 : 0} of {m.dailyRuns} automatic runs used today (UTC)</p>
           {/if}

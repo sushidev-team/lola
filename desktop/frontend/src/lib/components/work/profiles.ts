@@ -5,7 +5,7 @@ export const profiles = [
     routine: "Which tracked PRs put the next release at risk? Group related failures and suggest the next decision.",
   },
   {
-    name: "Security", hint: "Track reported CVEs and remediation", suggestion: "Review supplied findings on weekdays. Lola has no live advisory feed or automatic repository scan.",
+    name: "Security", hint: "Track reported CVEs and remediation", suggestion: "Enable Dependabot under Reports to include open GitHub alerts. Choose a weekday schedule for recurring reviews.",
     purpose: "Track reported security findings across projects. Use supplied advisories, dependency versions and scan reports. Distinguish confirmed exposure from unknowns. Never infer that a project is safe from missing findings.",
     routine: "Group reported CVEs by dependency and affected project. Cite the available evidence, identify missing or stale scans and prioritize outstanding upgrades and verification.",
   },

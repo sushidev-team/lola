@@ -198,7 +198,7 @@ func (x *Image) Schedule(m *Manager, c Context) error {
 	sort.Strings(facts)
 	raw, _ := json.Marshal([]any{m.Rev, facts})
 	current := fmt.Sprintf("%x", sha256.Sum256(raw))
-	if !triggered && x.Observed[key] == current {
+	if !triggered && !m.Dependabot && x.Observed[key] == current {
 		m.LastRun = stamp(c.Now)
 		return nil
 	}
@@ -343,6 +343,15 @@ func (x *Image) Prompt(q Turn, c Context) (string, string, error) {
 	}
 	sort.Strings(facts)
 	facts = facts[:min(120, len(facts))]
+	if q.Op == "run" && m.Dependabot {
+		for _, id := range ids {
+			result := c.Dependabot[id]
+			if result == "" {
+				result = "Unavailable. Coverage unknown."
+			}
+			facts = append(facts, "Dependabot "+id+": "+result)
+		}
+	}
 	var history []string
 	for _, e := range slices.Backward(x.Events) {
 		if e.Manager != m.ID {

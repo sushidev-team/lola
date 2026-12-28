@@ -18,6 +18,8 @@
   import LolaSprite from "./LolaSprite.svelte";
   import { outfit, outfits } from "./lola";
   import { profiles } from "./profiles";
+  const preset = untrack(() => work.automation);
+  let dependabot = $state(preset === "security" || !!initial?.dependabot);
   let avatar = $state(initial?.avatar ?? 0);
   let selected = $state<(typeof profiles)[number]>();
   let customizing = $state(false);
@@ -43,13 +45,13 @@
   let memory = $state(initial?.memory ?? "");
   let interval = $state(initial?.interval || 1440);
   let routine = $state(initial?.routine ?? "");
-  let watch = $state(initial ? !!initial.watch : !workspace);
-  let autoPlan = $state(!!initial?.autoPlan);
-  let attention = $state(!!initial?.onAttention || !!initial?.onCI);
-  let eventKind = $state(initial?.onCI ? "ci" : "all");
-  let frequency = $state(initial?.interval ? "interval" : initial?.weekdaysOnly ? "weekdays" : "daily");
+  let watch = $state(preset === "ci" || (initial ? !!initial.watch : !workspace));
+  let autoPlan = $state(preset === "linear" || !!initial?.autoPlan);
+  let attention = $state(preset === "ci" || !!initial?.onAttention || !!initial?.onCI);
+  let eventKind = $state(preset === "ci" || initial?.onCI ? "ci" : "all");
+  let frequency = $state(initial?.interval ? "interval" : initial?.weekdaysOnly || (preset === "security" && !initial?.reportTimes?.length) ? "weekdays" : "daily");
   let times = $state(initial?.reportTimes?.length ? [...initial.reportTimes] : ["06:00"]);
-  let automatic = $state(!!initial?.interval || !!initial?.reportTimes?.length);
+  let automatic = $state(preset === "schedule" || preset === "security" || !!initial?.interval || !!initial?.reportTimes?.length);
   const duplicate = $derived(automatic && frequency !== "interval" && new Set(times).size !== times.length);
   const schedule = $derived({
     interval: automatic && frequency === "interval" ? interval : 0,
@@ -60,24 +62,30 @@
   let workerUSD = $state(initial?.workerUSD ?? 0);
   let workerCap = $state(initial?.workerCap ?? 0);
   const onAttention = $derived(watch && attention);
+  if (preset && preset !== "edit") {
+    const profile = profiles.find(p => p.name === ({ci:"Release watch",security:"Security",schedule:"Delivery",linear:"Triage"})[preset]);
+    if (profile && !initial) choose(profile);
+    else if (profile && !initial?.routine && preset !== "linear") routine = profile.routine;
+  }
   async function save() {
     const ids = new Set(work.data.managers.map(m => m.id));
     const ok = await work.change({ op: "manager", manager: {
       id: workspace ? "lola" : initial?.id, rev: initial?.rev, avatar, name, instructions, memory, agent, all, watch,
-      workerUSD, workerCap, autoPlan, onAttention: onAttention && eventKind === "all", onCI: onAttention && eventKind === "ci", dailyRuns: automatic || onAttention || autoPlan ? dailyRuns : 0,
+      workerUSD, workerCap, autoPlan, dependabot, onAttention: onAttention && eventKind === "all", onCI: onAttention && eventKind === "ci", dailyRuns: automatic || onAttention || autoPlan ? dailyRuns : 0,
       projects: all ? [] : projects, exclude, ...schedule, routine,
     }});
     if (ok && work.page === "settings") {
       const id = initial?.id ?? work.data.managers.find(m => !ids.has(m.id))?.id;
-      if (forTicket) work.create({ ...seed, manager:id });
+      if (preset) work.go("automations");
+      else if (forTicket) work.create({ ...seed, manager:id });
       else work.go("chat", id);
     }
   }
   function submit(e: SubmitEvent) {
     e.preventDefault();
     if (automatic || onAttention || autoPlan) {
-      const triggers = [automatic && reportSchedule(schedule) + " when work changes", onAttention && (eventKind === "ci" ? "on CI failures" : "when sessions need attention"), autoPlan && "on new routed Linear issues"].filter(Boolean).join(" and ");
-      confirm.ask({ title: "Confirm automatic triggers?", subject: name, body: "Run " + triggers + ". Each run uses a model call. Reports and draft plans cannot start workers.",
+      const triggers = [automatic && reportSchedule(schedule) + (dependabot ? " including unchanged work" : " when work changes"), onAttention && (eventKind === "ci" ? "on CI failures" : "when sessions need attention"), autoPlan && "on new routed Linear issues"].filter(Boolean).join(" and ");
+      confirm.ask({ title: "Confirm automatic triggers?", subject: name, body: "Run " + triggers + ". Each run uses a model call. Reports and draft plans cannot start workers." + (dependabot ? " Reports send scoped Dependabot alert metadata to the manager provider." : ""),
         detail: dailyRuns ? "Up to " + dailyRuns + " automatic runs per UTC day." : "No daily limit on scheduled calls.",
         confirmLabel: "Save manager", confirmVariant: "primary", onConfirm: () => void save() });
     } else void save();
@@ -197,7 +205,7 @@
                 </div>
               {/if}
             </div>
-            <p class="text-sm text-faint">{frequency === "interval" ? "15 minutes to 7 days." : "Local time on the computer running Lola."} Checks use a model call on the first run or when work changes.</p>
+            <p class="text-sm text-faint">{frequency === "interval" ? "15 minutes to 7 days." : "Local time on the computer running Lola."} {dependabot ? "Dependabot reports use a model call at every scheduled check." : "Checks use a model call on the first run or when work changes."}</p>
           </div>
         {/if}
       </div>
@@ -210,8 +218,10 @@
   <fieldset class="mt-2 border-t border-edge pt-3">
     <legend class="pr-3 font-medium">Reports</legend>
     <div class="grid gap-1.5">
-      <label>Read-only prompt<textarea required={automatic || onAttention} rows="2" maxlength="4000" placeholder="Summarize changes that need my attention." bind:value={routine}></textarea></label>
-      <p class="text-sm text-faint">{automatic || onAttention ? "Required for scheduled and attention reports." : "Optional. Save a prompt to use Run once in Work details."} Linear plans use the incoming issue separately.</p>
+      <label class="flex items-center gap-2"><Checkbox bind:checked={dependabot}/> Include open Dependabot alerts</label>
+      <p class="mb-2 pl-[22px] text-sm text-faint">Each report reads up to 10 recent alerts per repository through GitHub CLI, for up to 12 scoped repositories. Package names, alert IDs and severity go to your manager provider.</p>
+      <label>Read-only prompt<textarea required={automatic || onAttention || dependabot} rows="2" maxlength="4000" placeholder="Summarize changes that need my attention." bind:value={routine}></textarea></label>
+      <p class="text-sm text-faint">{automatic || onAttention || dependabot ? "Required for automatic and Dependabot reports." : "Optional. Save a prompt to use Run once in Work details."} Linear plans use the incoming issue separately.</p>
     </div>
   </fieldset>
   {#if onAttention || automatic || autoPlan}
@@ -235,8 +245,8 @@
     </div>
   </fieldset>
   <div class="flex flex-wrap items-center gap-2 border-t border-edge pt-4">
-    <Button type="submit" variant="primary" size="md" loading={work.saving === "manager"} disabled={duplicate || !!work.saving || !name.trim() || (!all && !projects.length) || ((automatic || onAttention) && !routine.trim())}>{initial ? "Save manager" : forTicket ? "Create manager and continue" : "Create manager"}</Button>
-    <Button onclick={() => forTicket ? work.go("tickets") : work.go("chat", initial?.id)}>Cancel</Button>
+    <Button type="submit" variant="primary" size="md" loading={work.saving === "manager"} disabled={duplicate || !!work.saving || !name.trim() || (!all && !projects.length) || ((automatic || onAttention || dependabot) && !routine.trim())}>{initial ? "Save manager" : forTicket ? "Create manager and continue" : "Create manager"}</Button>
+    <Button onclick={() => preset ? work.go("automations") : forTicket ? work.go("tickets") : work.go("chat", initial?.id)}>Cancel</Button>
     {#if initial && !workspace && !work.data.tickets.some(t => t.manager === initial.id)}
       <Button variant="danger" class="ml-auto" onclick={remove}>Remove manager</Button>
     {/if}
