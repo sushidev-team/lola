@@ -124,7 +124,7 @@
     {:else}
       <p class="text-prose text-ink-2">Choose a starting point or write your own brief. You can ask for a plan before starting any work.</p>
     {/if}
-    <div class="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))]">
+    <div class="grid auto-rows-fr gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))]">
       {#each profiles as p}
         <button type="button" class="flex items-center gap-3 rounded-lg border border-edge px-3 py-2 text-left hover:bg-sel aria-pressed:border-accent aria-pressed:bg-sel"
           aria-pressed={selected?.name === p.name} onclick={() => choose(p)}>
