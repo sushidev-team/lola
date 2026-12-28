@@ -11,8 +11,12 @@ export type Automation = {
   pending?:boolean;
   lastRun?:string;
 };
+export type AvatarGear = {
+  hat?:string; eyes?:string; outfit?:string; prop?:string; cloth:string; trim:string;
+};
 export type AvatarScene = {
-  layers: {part?: "hat"|"face"|"torso"|"leftShin"|"rightShin"|"prop"; fill:string; points:number[]}[];
+  gear?:AvatarGear;
+  layers: {part?: "badge"|"hat"|"face"|"torso"|"leftShin"|"rightShin"|"prop"; fill:string; points:number[]}[];
   frames: number[][];
 };
 

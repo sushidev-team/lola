@@ -23,3 +23,10 @@ func TestAvatarValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestAvatarGear(t *testing.T) {
+	scene := ParseAvatar(`{"gear":{"hat":"beret","eyes":"unknown","prop":"book","cloth":"url(external)","trim":"#f2cd88"},"layers":[],"frames":[[60,-25,0,0,0,0],[65,-30,10,5,2,4],[70,-32,0,0,0,0]]}`)
+	if scene == nil || scene.Gear == nil || scene.Gear.Hat != "beret" || scene.Gear.Eyes != "" || scene.Gear.Cloth != "#45547c" || scene.Gear.Trim != "#f2cd88" {
+		t.Fatalf("invalid gear: %+v", scene)
+	}
+}

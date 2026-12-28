@@ -82,12 +82,12 @@ describe("Work", () => {
     read.mockResolvedValue(JSON.stringify(work.data));
     const {container}=render(WorkSidebar);
     await waitFor(()=>expect(container.querySelector(".loading")).toBeTruthy());
-    work.data=snapshot({scene:{layers:["prop","hat","face","leftShin","torso"].map(part=>({part,fill:"#ffaa33",points:[0,-30,30,30,-30,30]})),
+    work.data=snapshot({scene:{gear:{hat:"brim",eyes:"patch",outfit:"vest",cloth:"#002233",trim:"#ffaa33"},layers:["prop","hat","face","leftShin","torso"].map(part=>({part,fill:"#ffaa33",points:[0,-30,30,30,-30,30]})),
       frames:[[60,-25,0,0,0,0],[65,-30,10,5,2,4],[70,-32,0,0,0,0]]}});
     await waitFor(()=>expect(container.querySelector('[data-pose="idle"] polygon[fill="#ffaa33"]')).toBeTruthy());
     expect(container.querySelector(".loading")).toBeNull();
     expect(container.querySelectorAll("[data-costume]")).toHaveLength(5);
-    expect(container.querySelector('[data-joint="neck"] [data-costume="face"]')).toBeTruthy();
+    expect(container.querySelector('[data-joint="neck"] [data-costume="eyes"]')).toBeTruthy();
     expect(container.querySelector('[data-joint="hip"] [data-costume="leftShin"]')).toBeTruthy();
   });
 

@@ -2,6 +2,7 @@ import { figure } from "./figure";
 import { role, outfits } from "./lola";
 
 export type Character = {
+  seed:number;
   row:number;
   body:ReturnType<typeof figure>;
   colors:string[];
@@ -41,5 +42,5 @@ export function generateCharacter(key:string):Character {
     if(seed & (1<<(y*3+Math.min(x,4-x)))) emblem+="M"+(x*3)+" "+(y*3)+"h3v3h-3Z";
   }
   const trim=`hsl(${accent} 85% 72%)`;
-  return {row,body:figure(seed,row,colors,trim),colors,accent:trim,emblem,mechanic};
+  return {seed,row,body:figure(seed,row,colors,trim),colors,accent:trim,emblem,mechanic};
 }

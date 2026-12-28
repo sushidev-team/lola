@@ -12,7 +12,17 @@ type AvatarLayer struct {
 	Fill   string    `json:"fill"`
 	Points []float64 `json:"points"`
 }
+type AvatarGear struct {
+	Hat    string `json:"hat,omitempty"`
+	Eyes   string `json:"eyes,omitempty"`
+	Outfit string `json:"outfit,omitempty"`
+	Prop   string `json:"prop,omitempty"`
+	Cloth  string `json:"cloth,omitempty"`
+	Trim   string `json:"trim,omitempty"`
+}
+
 type AvatarScene struct {
+	Gear   *AvatarGear   `json:"gear,omitempty"`
 	Layers []AvatarLayer `json:"layers"`
 	Frames [][]float64   `json:"frames"`
 }
@@ -59,15 +69,32 @@ func ParseAvatar(raw string) *AvatarScene {
 	raw = strings.TrimPrefix(raw, "\x60\x60\x60json")
 	raw = strings.Trim(raw, "\x60 \r\n\t")
 	var s struct {
+		Gear   *AvatarGear
 		Layers []providerLayer
 		Frames [][]float64
 	}
-	if json.Unmarshal([]byte(raw), &s) != nil || len(s.Layers) < 1 || len(s.Layers) > 24 || len(s.Frames) < 3 || len(s.Frames) > 10 {
+	if json.Unmarshal([]byte(raw), &s) != nil || len(s.Layers) > 24 || len(s.Frames) < 3 || len(s.Frames) > 10 {
+		return nil
+	}
+	if g := s.Gear; g != nil {
+		// Unknown optional accessories should not discard an otherwise valid design.
+		g.Hat = choice(g.Hat, "cap", "beret", "tricorn", "crown", "mitre", "toque", "wig", "brim", "beanie", "helmet")
+		g.Eyes = choice(g.Eyes, "glasses", "patch")
+		g.Outfit = choice(g.Outfit, "suit", "robe", "apron", "vest", "scarf", "uniform")
+		g.Prop = choice(g.Prop, "book", "staff", "scales", "scroll", "lens", "wand", "sword")
+		if !avatarFill.MatchString(g.Cloth) {
+			g.Cloth = "#45547c"
+		}
+		if !avatarFill.MatchString(g.Trim) {
+			g.Trim = "#ffd170"
+		}
+	}
+	if len(s.Layers) == 0 && (s.Gear == nil || s.Gear.Prop == "") {
 		return nil
 	}
 	for _, l := range s.Layers {
 		switch l.Part {
-		case "", "prop", "hat", "face", "torso", "leftShin", "rightShin":
+		case "", "badge", "prop", "hat", "face", "torso", "leftShin", "rightShin":
 		default:
 			return nil
 		}
@@ -91,9 +118,18 @@ func ParseAvatar(raw string) *AvatarScene {
 			}
 		}
 	}
-	scene := &AvatarScene{Frames: s.Frames}
+	scene := &AvatarScene{Gear: s.Gear, Frames: s.Frames}
 	for _, l := range s.Layers {
 		scene.Layers = append(scene.Layers, AvatarLayer(l))
 	}
 	return scene
+}
+
+func choice(value string, options ...string) string {
+	for _, option := range options {
+		if value == option {
+			return value
+		}
+	}
+	return ""
 }

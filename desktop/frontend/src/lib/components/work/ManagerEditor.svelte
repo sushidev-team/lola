@@ -77,7 +77,7 @@
         if (stale) return;
         try {
           const scene=JSON.parse(await DaemonService.WorkChange(key)) as AvatarScene;
-          if (!scene?.frames?.length || !scene.layers?.length) throw new Error("Missing artwork");
+          if (!scene?.frames?.length || (!scene.layers?.length && !scene.gear?.prop)) throw new Error("Missing artwork");
           if (!stale) result={key,scene};
         } catch (error) {
           const reason=String(error);

@@ -51,7 +51,7 @@ After a 700 ms pause (1.2 seconds with instructions or appearance preferences), 
 
 Artwork uses the configured draft profile. With profiles disabled, Claude uses Haiku and Codex uses low reasoning effort. Compact polygon tuples expand into the same validated stored layers.
 
-Layers use coordinates from −32 to 32. Attach hats and facial details to the neck, clothing to the torso and replacement lower legs to the knee joint. Eyes align at (0,0) and (22,0) in face coordinates. A replacement shin includes the foot and reaches the floor at y=32. Untagged layers belong to the hand prop for compatibility. Keep new subjects in model output without adding name-specific cases.
+Layers use coordinates from −32 to 32. Attach hats and facial details to the neck, clothing to the torso and replacement lower legs to the knee joint. Use fitted glasses or a patch for eyewear. Arbitrary face polygons are ignored, including on older designs, to keep the expression legible. A replacement shin includes the foot and reaches the floor at y=32. Untagged layers belong to the hand prop for compatibility. Keep new subjects in model output without adding name-specific cases.
 
  The local generator still draws the character.The daemon stores validated polygon layers and a loop of wrist targets, rotation, lift, spine and neck angles. The first frame holds the prop at rest. The working pose eases through the frames over 2.8 seconds and uses the same wrist solver as the desk scenes. Check the palm anchor, outline and visibility at sidebar size. Paused and reduced-motion views use the resting frame.
 
@@ -60,6 +60,12 @@ Unchanged saves reuse the scene. Changing the name, instructions or manager prov
 `character.ts` maps the name and brief to a base motion, tool and numeric seed. Only these values reach the worker. The worker calls `figure.ts` to draw the complete character as layers of vector paths. The seed varies the silhouette, hair, face, eyes, smile, clothing cut, limbs, hands and footwear. The generated head uses no atlas image. The standing brief influences the job and action, while the name keeps the character recognizable. The same joint anchors, motion curves and work props connect stock and procedural characters. Job-specific gear may change with the brief. The shared cache holds up to 64 completed designs in memory. A worker error or timeout uses the same generator on the UI thread. Keep the recipe deterministic so a reopened manager matches its previous appearance.
 
 For new tools, start with the existing stance and add any contact motion in `desk.ts`. Updater uses the overalls rig and a ratchet. The socket remains at (94, −27) and the hand follows a 35-unit handle. Test grip contact throughout the cycle in `character.test.ts`. Check the editor and sidebar together, including a regeneration while a preview is pending.
+
+### Accessory baseline
+
+Open `/lola-baseline.html?gear` to review fitted gear in every pose at 44, 72 and 132 px. The examples are fixtures. The model picks independent pieces and colors for each manager. Keep the choices in `work_avatar.go`, the validation in `internal/work/avatar.go` and the drawings in `Accessories.svelte` aligned. A custom badge, handheld item, headpiece or shin can accompany fitted gear. If a fitted and a drawn item occupy the same slot, the fitted item wins. Verify hand contact, clear eyes, boot contrast and hat clearance in the jump.
+
+![Fitted Lola accessories in motion and at sidebar size](lola-accessories.png)
 
 ### Generated character baseline
 

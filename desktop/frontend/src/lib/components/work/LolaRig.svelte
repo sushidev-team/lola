@@ -3,7 +3,8 @@
   import { prefersReducedMotion } from "svelte/motion";
   import atlas from "./lola-sprites.webp";
   import type { Pose } from "./lola";
-  import type { Stroke } from "./figure";
+  import Accessories from "./Accessories.svelte";
+  import { figure, type Stroke } from "./figure";
   import type { Character } from "./character";
   import { grip, ratchet, sketch, sortTicket, trays } from "./desk";
   import { skeleton, reach, stance, step } from "./rig";
@@ -34,7 +35,10 @@
   ];
   const colors = $derived(design?.colors ?? palette[row]);
   const face = $derived(row);
-  const art = $derived(design?.body);
+  const gear = $derived(scene?.gear);
+  const art = $derived(gear && design
+    ? figure(design.seed,6,[gear.cloth,"#20132440","#646180",gear.outfit==="robe" ? "#b28a62" : "#f4dfc5"],gear.trim)
+    : design?.body);
   const head = $derived(heads[face]);
   const mechanic = $derived(!scene && !!design?.mechanic);
   const skin = "#ffceb0";
@@ -189,7 +193,11 @@
         <g transform="translate(0 {skeleton.forearm}) rotate({-angle-bend-joints.spine})">
           {#if scene && frame}
             <g transform="translate(0 {-30-frame[3]}) rotate({frame[2]})" opacity={pose==="idle" || pose==="working" ? 1 : 0}>
-              {@render costume("prop","")}
+              {#if gear?.prop}
+                <Accessories {gear} piece="prop"/>
+              {:else}
+                {@render costume("prop","translate(0 0)")}
+              {/if}
             </g>
           {:else}
             <g class="prop" class:working={pose === "working"}>{@render tool()}</g>
@@ -283,7 +291,10 @@
             <path d="M-18 -18L-12 -11M21 -18L27 -11" stroke={colors[1]}/>
           {/if}
         {/if}
-        {#if parts.torso}
+        {#if gear}
+          <Accessories {gear} piece="outfit"/>
+          {@render costume("badge","translate(15 -21) scale(.26)")}
+        {:else if parts.torso}
           {@render costume("torso","translate(0 -23) scale(1 .8)")}
         {:else if design}
           <g transform="translate(-10 -28)">
@@ -300,8 +311,12 @@
             {@render paint(pose==="done" ? art.joy : art.eyes)}
             {@render paint([pose==="done" ? art.cheering : art.mouth])}
             {@render paint(art.top)}
-            {@render costume("face","translate(0 -31) scale(1.2 .85)")}
-            {@render costume("hat","translate(0 -80) scale(1.65 .82)")}
+            {#if gear}<Accessories {gear} piece="eyes"/>{/if}
+            {#if gear?.hat}
+              <Accessories {gear} piece="hat"/>
+            {:else}
+              {@render costume("hat","translate(0 -80) scale(1.65 .82)")}
+            {/if}
           {:else}
             <path d="M-10 -8V5L6 11L13 -8" fill={skin}/>
             <g transform="translate({-head[0]} {face*256-head[1]})">

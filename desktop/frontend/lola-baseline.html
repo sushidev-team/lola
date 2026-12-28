@@ -35,17 +35,32 @@
   const times = [[.1,.43],[.38,2.32],[.4,1.57],[.05,.49],[.4,1.66],[.68,2.5]];
   import { customKey, generateCharacter } from "./src/lib/components/work/character.ts";
   const custom = new URLSearchParams(location.search).has("custom");
-  const names = custom ? ["Updater","Docs","Inbox","Auditor","Release lead","Delivery lead"] : outfits;
+  const wardrobe = new URLSearchParams(location.search).has("gear");
+  const samples = [
+    ["mitre","robe","staff","#fff5de","#e0a13c"],
+    ["wig","suit","scales","#364262","#d95665"],
+    ["tricorn","vest","sword","#393048","#f4b94c","patch"],
+    ["toque","apron","book","#8db9be","#fff9da"],
+    ["beret","scarf","lens","#895685","#ffac72","glasses"],
+    ["crown","robe","wand","#90394f","#ffd277"],
+    ["brim","suit","scroll","#536598","#9ddaba"],
+    ["helmet","uniform","book","#e8ab45","#ffde8e"],
+    ["beanie","vest","scroll","#307280","#feb669"],
+    ["cap","scarf","book","#4778aa","#ed8574"],
+  ];
+  const names = wardrobe ? samples.map(s=>s[0]) : custom ? ["Updater","Docs","Inbox","Auditor","Release lead","Delivery lead"] : outfits;
   names.forEach((name,index) => {
-    const design = custom ? generateCharacter(customKey(name,"",0)) : undefined;
-    const row = design?.row ?? index;
+    const [hat,outfit,prop,cloth,trim,eyes]=samples[index];
+    const scene=wardrobe ? {gear:{hat,outfit,prop,cloth,trim,eyes},layers:[],frames:[[68,-23,0,0,0,0],[72,-40,8,0,4,6],[66,-35,-5,0,2,-3],[63,-25,0,0,0,0]]} : undefined;
+    const design = wardrobe || custom ? generateCharacter(customKey(name,"",0)) : undefined;
+    const row = wardrobe ? 6 : design?.row ?? index;
     const line = document.body.appendChild(document.createElement("section"));
     line.appendChild(document.createElement("strong")).textContent = name;
     const [a,b] = design?.mechanic ? [0,.7] : times[row] ?? [.25,.75];
     function frame(pose,sample,size=132) {
       const target = line.appendChild(document.createElement("div"));
       target.style.width = target.style.height = size+"px";
-      mount(LolaRig,{target,props:{row,pose,sample,design}});
+      mount(LolaRig,{target,props:{row,pose,sample,design,scene}});
       flushSync();
       return target.querySelector("svg");
     }
