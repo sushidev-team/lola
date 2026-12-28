@@ -34,7 +34,8 @@
     }
     function greet() {
       reset();
-      timers = [100, 1050, 2150, 3500].map((ms,i) => setTimeout(() => frame = (i+1)%4,ms));
+      const end = row === 1 || row === 5 ? 3250 : 1050;
+      timers = [100, end, end+1100, end+2450].map((ms,i) => setTimeout(() => frame = (i+1)%4,ms));
     }
     button.addEventListener("pointerenter", greet);
     button.addEventListener("pointerleave", reset);

@@ -12,18 +12,18 @@ Start with the six characters in [the sprite atlas](../desktop/frontend/src/lib/
 | Manager | Working gesture | Cue at small sizes |
 | --- | --- | --- |
 | Delivery | Sprint to the right | Speed lines trail to the left |
-| Triage | Fan a stack of tickets | Offset cards |
+| Triage | Pick up and file tickets in matching trays | Coral and blue trays |
 | Release watch | Raise a release flag | Checked pennant |
 | Quality | Nod and tick a checklist | Large checkmark |
 | Debugging | Crouch and sweep a magnifier | Round lens with a glint |
-| Architecture | Lift and strike with a hammer | Broad hammer head |
+| Architecture | Sketch a house on a drawing board | White lines on blue |
 
 ## Rig and timing
 
-1. Keep the shared idle breathing, thinking tilt and completion hop. Put the unique action in the working branch of `stance` in `rig.ts`. Use elapsed seconds, periodic functions and a clear preparation, action and recovery. Let the motion settle back into a balanced pose. The editor previews about one second of work, so show the defining action early.
+1. Keep the shared idle breathing, thinking tilt and completion hop. Put the unique action in the working branch of `stance` in `rig.ts`. Use elapsed seconds, periodic functions and a clear preparation, action and recovery. Let the motion settle back into a balanced pose. The editor previews about one second of work by default. Allow time for longer sequences such as sorting both colors or finishing the house.
 2. The hip is the origin. Positive rotation swings a downward limb left. Elbow angles are relative to shoulders and knee angles relative to hips. Keep angles continuous across loop boundaries. During a right-facing run, extend the planted leg as the foot travels left relative to the body. Fold the knee while the foot returns right. Swing the opposite arm forward.
 3. Return target angles. Let `step` carry joint velocity across interruptions. The neck follows the torso with a softer spring. Use `reach` for floor contact and `lift` only for intentional flight. Keep a single rig mounted throughout the transition.
-4. In `LolaRig.svelte`, attach tools at the wrist inside the forearm transform, before the hand is drawn. Counter-rotate by the sum of spine, shoulder and elbow angles for upright objects. Let tools such as the hammer rotate with the wrist. Check front-to-back drawing order, especially near the face.
+4. In `LolaRig.svelte`, attach tools at the wrist inside the forearm transform, before the hand is drawn. Counter-rotate by the sum of spine, shoulder and elbow angles for upright objects. For contact with a surface, use the shared timeline and two-bone grip solver in `desk.ts`. Keep the wrist between 3 and 59 units from the shoulder. Drive both pencil and stroke from one point. When placing an object, separate its position from the hand after release. Check front-to-back drawing order, especially near the face.
 5. Keep secondary effects inside the reduced-motion media query. Give reduced-motion users a legible still pose. Paused and offscreen characters should consume no animation frames. Activity comes from `lola.ts`. A hover preview must never trigger actual work.
 
 ## Adding a role

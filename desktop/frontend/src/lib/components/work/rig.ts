@@ -3,7 +3,7 @@ import type { Pose } from "./lola";
 // Angles are in degrees from the downward axis. Elbows and knees rotate
 // relative to the upper limb. Keep angles unwrapped through a gesture.
 export type Joints = {
-  spine:number; neck:number; lift:number;
+  desk:number; spine:number; neck:number; lift:number;
   shoulder:number; elbow:number; farShoulder:number; farElbow:number;
   hip:number; knee:number; farHip:number; farKnee:number;
 };
@@ -11,7 +11,7 @@ export type Joints = {
 export function stance(role:number, pose:Pose, seconds:number): Joints {
   const phase = seconds * Math.PI * 2;
   const sway = Math.sin(phase * .45);
-  const j = { spine:0, neck:0, lift:0, shoulder:36, elbow:-82,
+  const j = { desk:0, spine:0, neck:0, lift:0, shoulder:36, elbow:-82,
     farShoulder:-36, farElbow:82, hip:17, knee:3, farHip:-12, farKnee:3 };
   if (role === 3) Object.assign(j,{shoulder:-8,elbow:-32,farShoulder:8,farElbow:32});
   if (pose === "idle") return j;
@@ -37,8 +37,8 @@ export function stance(role:number, pose:Pose, seconds:number): Joints {
         hip:-20+52*swing,knee:12+80*Math.max(0,recovery),
         farHip:-20-52*swing,farKnee:12+80*Math.max(0,-recovery)};
     }
-    case 1: // Fan the queue of incoming tickets.
-      return {...j, neck:5*sway, farShoulder:-38, farElbow:-55+18*sway};
+    case 1: // Sort the incoming queue into two trays.
+      return {...j, desk:1, neck:7+5*Math.cos(phase/2.96), shoulder:15, elbow:-66};
     case 2: // Raise the release flag.
       return {...j, neck:-6+4*sway, farShoulder:-55-12*sway, farElbow:-60-8*sway};
     case 3: // Read the checklist and nod.
@@ -46,11 +46,8 @@ export function stance(role:number, pose:Pose, seconds:number): Joints {
     case 4: // Sweep a magnifier over the ground.
       return {...j, spine:25+5*sway, neck:-11, shoulder:36, elbow:-43,
         farShoulder:-42, farElbow:-31+21*sway, hip:5, knee:62, farHip:-58, farKnee:65};
-    case 5: { // Lift the hammer slowly, then drive it down.
-      const strike = ((1+Math.sin(phase))/2)**3;
-      return {...j, spine:7+9*strike, neck:-6, shoulder:12, elbow:-30,
-        farShoulder:-48+25*strike, farElbow:-78+43*strike};
-    }
+    case 5: // Draft a house on the easel.
+      return {...j, desk:1, neck:8+4*sway, shoulder:18, elbow:-58};
     default: return j;
   }
 }

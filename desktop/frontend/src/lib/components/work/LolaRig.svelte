@@ -3,6 +3,7 @@
   import { prefersReducedMotion } from "svelte/motion";
   import atlas from "./lola-sprites.webp";
   import type { Pose } from "./lola";
+  import { grip, sketch, sortTicket, trays } from "./desk";
   import { reach, stance, step } from "./rig";
 
   let { row, pose, paused = false }: { row:number; pose:Pose; paused?:boolean } = $props();
@@ -34,6 +35,12 @@
   let joints = $state.raw(untrack(() => stance(row,pose,0)));
   const velocity = stance(0,"idle",0);
   for (const key of Object.keys(velocity) as (keyof typeof velocity)[]) velocity[key] = 0;
+  let elapsed = $state(0);
+  const drafting = $derived(row === 5);
+  const atDesk = $derived((drafting || row === 1) && joints.desk > .001);
+  const drawing = $derived(sketch(elapsed));
+  const card = $derived(sortTicket(elapsed));
+  const target = $derived(grip(drafting ? drawing.hand : card.hand));
   let svg = $state<SVGSVGElement>();
   let visible = $state(true);
   $effect(() => {
@@ -46,6 +53,7 @@
     const role = row, action = pose;
     const body = {...untrack(() => joints)};
     if (!visible || paused || prefersReducedMotion.current || typeof requestAnimationFrame === "undefined") {
+      elapsed = role === 5 ? 2.5 : .48;
       joints = stance(role,action,0);
       for (const k of Object.keys(velocity) as (keyof typeof velocity)[]) velocity[k] = 0;
       return;
@@ -56,6 +64,7 @@
     function tick(now:number) {
       const dt = Math.max(0,Math.min(.06,(now-last)/1000));
       last = now;
+      if (action === "working" && (role === 1 || role === 5)) elapsed = Math.max(0,(now-start)/1000-.18);
       const moving = step(body,velocity,stance(role,action,(now-start)/1000),dt);
       joints = {...body};
       if (moving || action !== "idle") id = requestAnimationFrame(tick);
@@ -67,14 +76,7 @@
 </script>
 
 {#snippet tool()}
-  {#if row === 1}
-    <rect x="-7" y="-35" width="39" height="29" rx="4" fill="#95def4" transform="rotate(-21)"/>
-    <rect x="-5" y="-31" width="39" height="29" rx="4" fill="#ffce71" transform="rotate(-7)"/>
-    <g class="ticket">
-      <rect x="-4" y="-24" width="39" height="28" rx="4" fill="#fff5df"/>
-      <path d="M7 -15H25M7 -7H18" stroke="#c15069"/>
-    </g>
-  {:else if row === 2}
+  {#if row === 2}
     <path d="M0 10V-60" stroke-width="8"/>
     <path d="M0 10V-60" stroke="#f8d689" stroke-width="3"/>
     <path d="M2 -58Q12 -64 23 -57T45 -55L39 -28Q27 -25 19 -31T2 -30Z" fill="#50dc9a"/>
@@ -89,12 +91,42 @@
     <path d="M0 0L17 -19" stroke="#f8c575" stroke-width="5"/>
     <circle cx="27" cy="-29" r="20" fill="#94e0f6" fill-opacity=".85" stroke-width="6"/>
     <path d="M15 -29Q16 -39 26 -41" stroke="white"/>
-  {:else if row === 5}
-    <path d="M0 8V-37" stroke-width="12"/>
-    <path d="M0 8V-37" stroke="#d08a50" stroke-width="5"/>
-    <path d="M-20 -33Q-15 -51 3 -51H20V-31H4L-1 -39Z" fill="#a9bbd4"/>
-    <path d="M5 -46H15" stroke="white" stroke-width="3"/>
   {/if}
+{/snippet}
+
+{#snippet ticket(x:number,y:number,index:number)}
+  <g transform="translate({x} {y})">
+    <rect x="-4" y="-13" width="38" height="25" rx="4" fill="#fff8e6"/>
+    <path d="M3 -6H26" stroke={index ? "#2685bd" : "#dc534b"} stroke-width="6"/>
+    <path d="M9 4H23" stroke="#675f77" stroke-width="3"/>
+  </g>
+{/snippet}
+
+{#snippet desk()}
+  <g opacity={Math.min(1,joints.desk*1.25)}>
+    {#if drafting}
+      <path d="M51 53L76 -68L106 53" stroke-width="10"/>
+      <path d="M51 53L76 -68L106 53" stroke="#d99045" stroke-width="5"/>
+      <rect x="36" y="-64" width="84" height="72" rx="4" fill="#d9934b"/>
+      <rect x="42" y="-58" width="72" height="60" rx="2" fill="#265b95" stroke-width="2"/>
+      <path d="M46 -28H110M76 -55V-1M46 -14H110M46 -42H110M59 -55V-1M93 -55V-1" stroke="#5487bc" stroke-width="1.5"/>
+      <path d={drawing.d} stroke="#fffde3" stroke-width="4" opacity={drawing.opacity}/>
+      <rect x="65" y="-66" width="23" height="10" rx="3" fill="#eee7da"/>
+    {:else}
+      <path d="M66 -32V9M109 -32V9" stroke="#8c93af" stroke-width="5"/>
+      <rect x="27" y="5" width="90" height="9" rx="3" fill="#bb8156"/>
+      <path d="M34 14V54M108 14V54" stroke-width="9"/>
+      <path d="M34 14V54M108 14V54" stroke="#bb8156" stroke-width="5"/>
+      {@render ticket(33,-5,1-card.tray)}
+      {@render ticket(card.x,card.y,card.tray)}
+      {#each trays as y,i}
+        {#if i !== card.tray}
+          <g opacity={card.previousOpacity}>{@render ticket(70,y,i)}</g>
+        {/if}
+        <path d="M64 {y+3}v12h47v-12Z" fill={i ? "#67bfe7" : "#fc8876"}/>
+      {/each}
+    {/if}
+  </g>
 {/snippet}
 
 {#snippet arm(angle:number, bend:number, side:number)}
@@ -107,9 +139,16 @@
       <path d="M0 0V23" stroke={row===5 ? skin : colors[0]} stroke-width="18"/>
       <path d="M-5 0V17" stroke={row===0 ? "white" : colors[1]} stroke-width="3"/>
       <path d="M-8 20H8" stroke={colors[1]} stroke-width="5"/>
-      {#if side === 1 && row !== 0}
-        <g transform="translate(0 31) rotate({row === 5 ? 102 : -angle-bend-joints.spine})">
+      {#if side === 1 && row !== 0 && row !== 1 && row !== 5}
+        <g transform="translate(0 31) rotate({-angle-bend-joints.spine})">
           <g class="prop" class:working={pose === "working"}>{@render tool()}</g>
+        </g>
+      {/if}
+      {#if side === 1 && drafting && atDesk}
+        <g transform="translate(0 31) rotate({-angle-bend-joints.spine})" opacity={joints.desk}>
+          <path d="M-14 -10L12 -1L21 7L9 8L-18 0Z" fill="#ffce55" stroke-width="3"/>
+          <path d="M11 0L21 7L9 7Z" fill="#fff4dd" stroke-width="2"/>
+          <path d="M-13 -8L-16 -2" stroke="#ff8988" stroke-width="6"/>
         </g>
       {/if}
       <path d="M-8 24Q-12 33 -5 38Q5 43 10 34L10 28L6 24Z" fill={skin}/>
@@ -136,7 +175,7 @@
 {/snippet}
 
 <svg bind:this={svg} viewBox="0 0 256 256" width="100%" height="100%" fill="none" stroke={ink} stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
-  <g transform="translate({row===0 ? 145 : 128} {floor})">
+  <g transform="translate({row===0 ? 145 : 128-28*joints.desk} {floor})">
     {#if row === 0 && pose === "working"}
       <g stroke="#90dff7" stroke-width="5" opacity=".8">
         <path class="trail" d="M-104 -45H-72M-116 -26H-84M-94 -7H-68"/>
@@ -145,9 +184,10 @@
     {@render leg(joints.farHip,joints.farKnee,1)}
     {@render leg(joints.hip,joints.knee,-1)}
     <path d="M-28 -10H28V8Q0 15 -28 8Z" fill={colors[2]}/>
+    {#if atDesk}{@render desk()}{/if}
     <g transform="rotate({joints.spine})">
       <g class:breathing={pose==="idle" && !paused}>
-        {#if row !== 2}{@render arm(joints.farShoulder,joints.farElbow,1)}{/if}
+        {#if row !== 2 && !atDesk}{@render arm(joints.farShoulder,joints.farElbow,1)}{/if}
         <path d="M-32 0L-29 -40Q-22 -56 0 -56Q26 -56 31 -39L35 0Z" fill={colors[0]}/>
         <path d="M-26 -34L-20 -9L32 -5H-29Z" fill={colors[1]} stroke="none"/>
         {#if row===5}
@@ -173,7 +213,9 @@
             </g>
           </g>
         </g>
-        {#if row === 2}{@render arm(joints.farShoulder,joints.farElbow,1)}{/if}
+        {#if atDesk}
+          {@render arm(joints.farShoulder+(target.angle-joints.farShoulder)*joints.desk, joints.farElbow+(target.bend-joints.farElbow)*joints.desk,1)}
+        {:else if row === 2}{@render arm(joints.farShoulder,joints.farElbow,1)}{/if}
         {@render arm(joints.shoulder,joints.elbow,-1)}
       </g>
     </g>
@@ -187,10 +229,8 @@
   @media (prefers-reduced-motion:no-preference) {
     .prop { transition:opacity .1s, transform .15s ease-out; }
     .prop.working { transition-delay:.12s; }
-    .working .ticket { animation:sort 1.5s ease-in-out infinite; }
     .working .check { stroke-dasharray:1; animation:tick 1.5s infinite; }
     .trail { animation:dash .68s linear infinite; }
-    @keyframes sort { 50% { transform:translate(6px,-6px) rotate(16deg); } }
     @keyframes tick { 0%,12% { stroke-dashoffset:1 } 50%,90% { stroke-dashoffset:0 } 100% { stroke-dashoffset:-1 } }
     @keyframes dash { from { transform:translateX(10px); opacity:0 } 25% { opacity:1 } to { transform:translateX(-22px); opacity:0 } }
     .breathing { animation:inhale 3.2s ease-in-out infinite; }
