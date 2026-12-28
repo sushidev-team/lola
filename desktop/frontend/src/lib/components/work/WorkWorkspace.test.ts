@@ -51,6 +51,7 @@ describe("Work", () => {
     expect(screen.getByText("Creating avatar…")).toBeTruthy();
     await fireEvent.input(field,{target:{value:"Updater"}});
     await waitFor(()=>expect(look()).toBe("Mechanic"),{timeout:4000});
+    expect(container.querySelector("[data-generated=true] image")).toBeNull();
     expect(screen.queryByText("Creating avatar…")).toBeNull();
     await fireEvent.input(field,{target:{value:"Maintenance bot"}});
     await fireEvent.click(screen.getByLabelText("Customize avatar"));

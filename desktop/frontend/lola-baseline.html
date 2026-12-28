@@ -33,14 +33,19 @@
   }
 
   const times = [[.1,.43],[.38,2.32],[.4,1.57],[.05,.49],[.4,1.66],[.68,2.5]];
-  outfits.forEach((name,row) => {
+  import { customKey, generateCharacter } from "./src/lib/components/work/character.ts";
+  const custom = new URLSearchParams(location.search).has("custom");
+  const names = custom ? ["Updater","Docs","Inbox","Auditor","Release lead","Delivery lead"] : outfits;
+  names.forEach((name,index) => {
+    const design = custom ? generateCharacter(customKey(name,"",0)) : undefined;
+    const row = design?.row ?? index;
     const line = document.body.appendChild(document.createElement("section"));
     line.appendChild(document.createElement("strong")).textContent = name;
-    const [a,b] = times[row] ?? [.25,.75];
+    const [a,b] = design?.mechanic ? [0,.7] : times[row] ?? [.25,.75];
     function frame(pose,sample,size=132) {
       const target = line.appendChild(document.createElement("div"));
       target.style.width = target.style.height = size+"px";
-      mount(LolaRig,{target,props:{row,pose,sample}});
+      mount(LolaRig,{target,props:{row,pose,sample,design}});
       flushSync();
       return target.querySelector("svg");
     }

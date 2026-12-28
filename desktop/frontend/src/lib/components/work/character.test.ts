@@ -13,7 +13,12 @@ it("keeps stock and pinned avatars and generates stable local designs",async()=>
   const job=createCharacter(key);
   expect(createCharacter(key)).toBe(job);
   expect(await job).toEqual(generateCharacter(key));
-  expect(generateCharacter(customKey("Docs","",0)).head).not.toBe(5);
+  // Hold the job fixed and compare geometry alone across names.
+  const bodies=Array.from({length:12},(_,i)=>generateCharacter(customKey("Updater "+i,"",0)).body);
+  for(const part of ["back","face","top","torso","upper","lower","hand","upperLeg","lowerLeg","foot"] as const) {
+    const paths=bodies.map(body=>[body[part]].flat().map(p=>p.d).join(" "));
+    expect(new Set(paths).size,part).toBeGreaterThan(1);
+  }
   const plain=generateCharacter(customKey("Pip","",0));
   const mechanic=generateCharacter(key);
   expect(plain.colors.slice(0,3)).toEqual(mechanic.colors.slice(0,3));

@@ -3,6 +3,7 @@
   import { prefersReducedMotion } from "svelte/motion";
   import atlas from "./lola-sprites.webp";
   import type { Pose } from "./lola";
+  import type { Stroke } from "./figure";
   import type { Character } from "./character";
   import { grip, ratchet, sketch, sortTicket, trays } from "./desk";
   import { skeleton, reach, stance, step } from "./rig";
@@ -30,7 +31,8 @@
     ["#fff9e9","#c2b9ad","#497fb6","#a66838"],
   ];
   const colors = $derived(design?.colors ?? palette[row]);
-  const face = $derived(design?.head ?? row);
+  const face = $derived(row);
+  const art = $derived(design?.body);
   const head = $derived(heads[face]);
   const mechanic = $derived(!!design?.mechanic);
   const skin = "#ffceb0";
@@ -84,6 +86,12 @@
   });
   const floor = $derived(skeleton.ankleY-Math.max(reach(joints.hip,joints.knee),reach(joints.farHip,joints.farKnee))-joints.lift);
 </script>
+
+{#snippet paint(paths:Stroke[])}
+  {#each paths as path}
+    <path d={path.d} fill={path.fill} stroke={path.stroke} stroke-width={path.width}/>
+  {/each}
+{/snippet}
 
 {#snippet tool()}
   {#if row === 2}
@@ -141,14 +149,18 @@
 
 {#snippet arm(angle:number, bend:number, side:number)}
   <g data-joint={side===1 ? "farShoulder" : "shoulder"} transform="translate({side*skeleton.shoulderX} {skeleton.shoulderY}) rotate({angle})">
-    <path d="M0 0V28" stroke={ink} stroke-width="29"/>
-    <path d="M0 0V28" stroke={colors[0]} stroke-width="21"/>
-    <path d="M-5 0V22" stroke={row===0 ? "white" : colors[1]} stroke-width="4"/>
+    {#if art}{@render paint(art.upper)}{:else}
+      <path d="M0 0V28" stroke={ink} stroke-width="29"/>
+      <path d="M0 0V28" stroke={colors[0]} stroke-width="21"/>
+      <path d="M-5 0V22" stroke={row===0 ? "white" : colors[1]} stroke-width="4"/>
+    {/if}
     <g transform="translate(0 {skeleton.upperArm}) rotate({bend})">
-      <path d="M0 0V23" stroke={ink} stroke-width="26"/>
-      <path d="M0 0V23" stroke={row===5 ? skin : colors[0]} stroke-width="18"/>
-      <path d="M-5 0V17" stroke={row===0 ? "white" : colors[1]} stroke-width="3"/>
-      <path d="M-8 20H8" stroke={colors[1]} stroke-width="5"/>
+      {#if art}{@render paint(art.lower)}{:else}
+        <path d="M0 0V23" stroke={ink} stroke-width="26"/>
+        <path d="M0 0V23" stroke={row===5 ? skin : colors[0]} stroke-width="18"/>
+        <path d="M-5 0V17" stroke={row===0 ? "white" : colors[1]} stroke-width="3"/>
+        <path d="M-8 20H8" stroke={colors[1]} stroke-width="5"/>
+      {/if}
       {#if side === 1 && row !== 0 && row !== 1 && row !== 5}
         <g transform="translate(0 {skeleton.forearm}) rotate({-angle-bend-joints.spine})">
           <g class="prop" class:working={pose === "working"}>{@render tool()}</g>
@@ -161,26 +173,34 @@
           <path d="M-13 -8L-16 -2" stroke="#ff8988" stroke-width="6"/>
         </g>
       {/if}
-      <path d="M-8 24Q-12 33 -5 38Q5 43 10 34L10 28L6 24Z" fill={skin}/>
-      <path d="M-6 28L-1 29" stroke="#dc906f" stroke-width="3"/>
+      {#if art}{@render paint(art.hand)}{:else}
+        <path d="M-8 24Q-12 33 -5 38Q5 43 10 34L10 28L6 24Z" fill={skin}/>
+        <path d="M-6 28L-1 29" stroke="#dc906f" stroke-width="3"/>
+      {/if}
     </g>
   </g>
 {/snippet}
 
 {#snippet leg(angle:number,bend:number,side:number)}
   <g data-joint={side===1 ? "farHip" : "hip"} transform="translate({side*skeleton.hipX} 0) rotate({angle})">
-    <path d="M0 0V26" stroke-width="31"/>
-    <path d="M0 0V26" stroke={row===0 ? skin : colors[2]} stroke-width="23"/>
+    {#if art}{@render paint([art.upperLeg])}{:else}
+      <path d="M0 0V26" stroke-width="31"/>
+      <path d="M0 0V26" stroke={row===0 ? skin : colors[2]} stroke-width="23"/>
+    {/if}
     <g transform="translate(0 {skeleton.thigh}) rotate({bend})">
-      <path d="M0 0V24" stroke-width="29"/>
-      <path d="M0 0V24" stroke={row===0 ? skin : colors[2]} stroke-width="21"/>
-      <path d="M-8 1V18" stroke="#170e32" opacity=".22" stroke-width="5"/>
+      {#if art}{@render paint(art.lowerLeg)}{:else}
+        <path d="M0 0V24" stroke-width="29"/>
+        <path d="M0 0V24" stroke={row===0 ? skin : colors[2]} stroke-width="21"/>
+        <path d="M-8 1V18" stroke="#170e32" opacity=".22" stroke-width="5"/>
+      {/if}
       <g transform="translate(0 {skeleton.shin}) rotate({-(angle+bend)*.84})">
-        <path d="M-14 -6H12L14 3Q30 3 30 18H-15Z" fill={colors[3]}/>
-        <path d="M-13 12H27M3 0H13M4 5H15" stroke-width="3" opacity=".5"/>
+        {#if art}{@render paint(art.foot)}{:else}
+          <path d="M-14 -6H12L14 3Q30 3 30 18H-15Z" fill={colors[3]}/>
+          <path d="M-13 12H27M3 0H13M4 5H15" stroke-width="3" opacity=".5"/>
+        {/if}
       </g>
     </g>
-    {#if row===0}<path d="M-15 -6H14V17H-15Z" fill={colors[2]}/>{/if}
+    {#if !art && row===0}<path d="M-15 -6H14V17H-15Z" fill={colors[2]}/>{/if}
   </g>
 {/snippet}
 
@@ -204,25 +224,29 @@
     {:else if atDesk}{@render desk()}{/if}
     {@render leg(joints.farHip,joints.farKnee,1)}
     {@render leg(joints.hip,joints.knee,-1)}
-    <path d="M-28 -10H28V8Q0 15 -28 8Z" fill={colors[2]}/>
+    {#if art}{@render paint([art.hips])}{:else}
+      <path d="M-28 -10H28V8Q0 15 -28 8Z" fill={colors[2]}/>
+    {/if}
     <g data-joint="spine" transform="rotate({joints.spine})">
       <g class:breathing={pose==="idle" && !paused && sample===undefined}>
         {#if row !== 2 && !atDesk}{@render arm(joints.farShoulder,joints.farElbow,1)}{/if}
-        <path d="M-32 0L-29 -40Q-22 -56 0 -56Q26 -56 31 -39L35 0Z" fill={colors[0]}/>
-        <path d="M-26 -34L-20 -9L32 -5H-29Z" fill={colors[1]} stroke="none"/>
-        {#if row===5}
-          <path d="M-24 -47L-16 -23H18L24 -47L31 -41L26 -19L33 0H-30L-25 -21L-31 -40Z" fill={colors[2]}/>
-          <path d="M-9 -16H11V-6H-9Z" stroke-width="2"/>
-        {:else if row===1}
-          <path d="M-18 -9L-12 -22H14L21 -9Z" stroke={colors[1]}/>
-          <path d="M-10 -45V-29M11 -45V-29" stroke-width="3"/>
-        {:else if row===3 || row===4}
-          <path d="M-34 19L-29 -32L-9 -48L0 -7L-4 23ZM34 14L30 -35L17 -48L8 -8L12 19Z" fill={colors[0]}/>
-          <path d="M-8 -47H16L9 -6H0Z" fill={row===3 ? "#518cb3" : "#282338"}/>
-          <path d="M-14 -44L-21 -31L-8 -24L-16 -19L0 -7" stroke={colors[1]} stroke-width="3"/>
-        {:else}
-          <path d="M0 -47L8 -35V-3" stroke={row===0 ? "white" : ink} stroke-width="4"/>
-          <path d="M-18 -18L-12 -11M21 -18L27 -11" stroke={colors[1]}/>
+        {#if art}{@render paint(art.torso)}{:else}
+          <path d="M-32 0L-29 -40Q-22 -56 0 -56Q26 -56 31 -39L35 0Z" fill={colors[0]}/>
+          <path d="M-26 -34L-20 -9L32 -5H-29Z" fill={colors[1]} stroke="none"/>
+          {#if row===5}
+            <path d="M-24 -47L-16 -23H18L24 -47L31 -41L26 -19L33 0H-30L-25 -21L-31 -40Z" fill={colors[2]}/>
+            <path d="M-9 -16H11V-6H-9Z" stroke-width="2"/>
+          {:else if row===1}
+            <path d="M-18 -9L-12 -22H14L21 -9Z" stroke={colors[1]}/>
+            <path d="M-10 -45V-29M11 -45V-29" stroke-width="3"/>
+          {:else if row===3 || row===4}
+            <path d="M-34 19L-29 -32L-9 -48L0 -7L-4 23ZM34 14L30 -35L17 -48L8 -8L12 19Z" fill={colors[0]}/>
+            <path d="M-8 -47H16L9 -6H0Z" fill={row===3 ? "#518cb3" : "#282338"}/>
+            <path d="M-14 -44L-21 -31L-8 -24L-16 -19L0 -7" stroke={colors[1]} stroke-width="3"/>
+          {:else}
+            <path d="M0 -47L8 -35V-3" stroke={row===0 ? "white" : ink} stroke-width="4"/>
+            <path d="M-18 -18L-12 -11M21 -18L27 -11" stroke={colors[1]}/>
+          {/if}
         {/if}
         {#if design}
           <g transform="translate(-10 -28)">
@@ -232,13 +256,22 @@
           <path d="M-21 -48Q0 -35 24 -48L20 -38Q0 -27 -20 -39Z" fill={design.accent} stroke-width="3"/>
         {/if}
         <g data-joint="neck" transform="translate(0 {skeleton.neckY}) rotate({joints.neck})">
-          <path d="M-10 -8V5L6 11L13 -8" fill={skin}/>
-          <g transform="translate({-head[0]} {face*256-head[1]})">
-            <clipPath id={clip}><polygon points={hair[face]}/></clipPath>
-            <g clip-path={"url(#"+clip+")"}>
-              <image href={atlas} width="1024" height="1536" y={-face*256}/>
+          {#if art}
+            {@render paint(art.back)}
+            {@render paint([art.neck])}
+            {@render paint(art.face)}
+            {@render paint(pose==="done" ? art.joy : art.eyes)}
+            {@render paint([pose==="done" ? art.cheering : art.mouth])}
+            {@render paint(art.top)}
+          {:else}
+            <path d="M-10 -8V5L6 11L13 -8" fill={skin}/>
+            <g transform="translate({-head[0]} {face*256-head[1]})">
+              <clipPath id={clip}><polygon points={hair[face]}/></clipPath>
+              <g clip-path={"url(#"+clip+")"}>
+                <image href={atlas} width="1024" height="1536" y={-face*256}/>
+              </g>
             </g>
-          </g>
+          {/if}
         </g>
         {#if atDesk}
           {@render arm(joints.farShoulder+(target.angle-joints.farShoulder)*joints.desk, joints.farElbow+(target.bend-joints.farElbow)*joints.desk,1)}

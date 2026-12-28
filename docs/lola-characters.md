@@ -47,6 +47,12 @@ From `desktop/frontend`, start `npm run dev` and open `/lola-baseline.html` on t
 
 With **Avatar → Automatic**, a custom name starts a local preview after a 450 ms typing pause. **Creating avatar…** and a ring identify a pending design. The editor remains usable. A pinned avatar, a built-in profile name or a blank name bypasses generation. Saving needs no image upload.
 
-`character.ts` maps the name and brief to a base motion, tool and numeric seed. Only these values reach the worker. The seed controls fabric colors, hair choices and a symmetric stitched patch. Job-specific gear may change with the brief. The shared cache holds up to 64 completed designs in memory. A worker error or timeout uses the same generator on the UI thread. Keep the recipe deterministic so a reopened manager matches its previous appearance.
+`character.ts` maps the name and brief to a base motion, tool and numeric seed. Only these values reach the worker. The worker calls `figure.ts` to draw the complete character as layers of vector paths. The seed varies the silhouette, hair, face, eyes, smile, clothing cut, limbs, hands and footwear. The generated head uses no atlas image. The standing brief influences the job and action, while the name keeps the character recognizable. The same joint anchors, motion curves and work props connect stock and procedural characters. Job-specific gear may change with the brief. The shared cache holds up to 64 completed designs in memory. A worker error or timeout uses the same generator on the UI thread. Keep the recipe deterministic so a reopened manager matches its previous appearance.
 
 For new tools, start with the existing stance and add any contact motion in `desk.ts`. Updater uses the overalls rig and a ratchet. The socket remains at (94, −27) and the hand follows a 35-unit handle. Test grip contact throughout the cycle in `character.test.ts`. Check the editor and sidebar together, including a manual selection while a preview is pending.
+
+### Generated character baseline
+
+Open `/lola-baseline.html?custom` with the same viewport as the stock gallery. Inspect the generated faces, hair attachment, sleeves, wrist contact and feet at rest and through both work samples. The completion pose has a separate expression. Compare names within a role using `character.test.ts` to check that changes affect geometry independently of color.
+
+![Generated Lola characters in all poses and both preview sizes](lola-generated-characters.png)
