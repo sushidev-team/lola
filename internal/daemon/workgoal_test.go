@@ -3,15 +3,17 @@ package daemon
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/sushidev-team/lola/internal/goal"
+	"github.com/sushidev-team/lola/internal/goalpolicy"
 	"github.com/sushidev-team/lola/internal/work"
 )
 
 func TestLocalGoalHandoffExcludesNativeExecution(t *testing.T) {
-	for _, mode := range []string{"accepted", "stale", "scope", "interrupted"} {
+	for _, mode := range []string{"accepted", "stale", "scope", "interrupted", "release-planned", "release-canceled", "release-interrupted"} {
 		t.Run(mode, func(t *testing.T) {
 			d, _, r, calls := goalPlanFixture(t)
 			d.lin = noLinearGoals{}
@@ -100,7 +102,85 @@ func TestLocalGoalHandoffExcludesNativeExecution(t *testing.T) {
 					}
 				}
 			}
+			if strings.HasPrefix(mode, "release-") {
+				checkWorkGoalRelease(t, d, plan.GoalID, path, mode)
+			}
 		})
+	}
+}
+
+func checkWorkGoalRelease(t *testing.T, d *Daemon, id, path, mode string) {
+	t.Helper()
+	g, _ := d.goals.Get(id)
+	req := work.Change{Op: "releaseGoal", TicketID: g.TicketID, Rev: 2, Request: goal.NewID()}
+	stale := req
+	stale.Rev--
+	if workRequest(d, stale).OK {
+		t.Fatal("released a stale ticket")
+	}
+	start, err := d.goalStartOptions(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth := start.Authorization
+	auth.Policy.Checks = []goalpolicy.Check{{ID: "tests", Command: "true", Image: "sha256:" + strings.Repeat("a", 64), TimeoutSeconds: 30}}
+	switch mode {
+	case "release-planned":
+		// A racing authorization already passed its ownership check.
+		if err = g.BeginPreparation(auth.Policy, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	case "release-canceled":
+		g, err = d.authorizeGoal(t.Context(), auth)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if workRequest(d, req).OK {
+			t.Fatal("released an authorized Goal")
+		}
+		if _, err = d.controlGoal(t.Context(), goal.ControlRequest{ID: id, Revision: g.Revision, Action: "cancel"}); err != nil {
+			t.Fatal(err)
+		}
+		d.goalJobs = map[string]context.CancelFunc{id: func() {}}
+		if workRequest(d, req).OK {
+			t.Fatal("released a stopping Goal")
+		}
+		delete(d.goalJobs, id)
+	case "release-interrupted":
+		// Simulate failure after the cancellation and before the Work commit.
+		g.State = "canceled"
+		if _, err = d.goals.Save(g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		if r := workRequest(d, req); !r.OK {
+			t.Fatal(r.Error)
+		}
+		d.workStore, err = work.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.goals, err = goal.Open(filepath.Join(d.home, "state", "goals.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ticket := d.workStore.View().Ticket(req.TicketID)
+		if ticket.Rev != 3 || ticket.State != "draft" || ticket.Link != "" {
+			t.Fatal("release lost or applied twice")
+		}
+		canceled, _ := d.goals.Get(id)
+		if canceled.State != "canceled" || canceled.TicketID != ticket.ID {
+			t.Fatal("lost prior goal")
+		}
+		if _, err = d.authorizeGoal(t.Context(), auth); err == nil {
+			t.Fatal("released Goal could start")
+		}
+	}
+	if mode == "release-planned" {
+		if _, err = d.goals.Save(g); err == nil {
+			t.Fatal("racing start displaced cancellation")
+		}
 	}
 }
 

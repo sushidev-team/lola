@@ -45,7 +45,7 @@ describe("GoalPlanner",()=>{
   const proposal=sample();
   Object.assign(proposal.input.request,{tracker:"local",ticket_id:ticket.id,ticket_revision:ticket.rev});
   api.GoalPropose.mockResolvedValue(proposal);
-  render(WorkGoal,{ticket,onaccepted:accepted});
+  const {rerender}=render(WorkGoal,{ticket,onaccepted:accepted});
   await screen.findByRole("button",{name:"Plan a goal"});
   await open();
   expect(screen.getByLabelText("Desired outcome")).toHaveValue(ticket.brief);
@@ -54,6 +54,10 @@ describe("GoalPlanner",()=>{
   expect(api.GoalPropose.mock.calls[0][0]).toMatchObject({tracker:"local",ticket_id:ticket.id,ticket_revision:9,project:"nori",title:ticket.title,acceptance:[ticket.criteria]});
   expect(accepted).not.toHaveBeenCalled();
   await fireEvent.click(await screen.findByRole("checkbox"));
+  // A refresh replaces the ticket object even when the ticket itself is unchanged.
+  await rerender({ticket:{...ticket,projects:[...ticket.projects]},onaccepted:accepted});
+  expect(config.GetProject).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("checkbox")).toBeChecked();
   await fireEvent.click(screen.getByRole("button",{name:"Accept as local goal"}));
   await waitFor(()=>expect(accepted).toHaveBeenCalledExactlyOnceWith("goal-id"));
  });

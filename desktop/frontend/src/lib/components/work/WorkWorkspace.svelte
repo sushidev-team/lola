@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { nav } from "$lib/nav.svelte";
   import { store } from "$lib/store.svelte";
-  import { work, scopeOf } from "$lib/work.svelte";
+  import { work, scopeOf, managerAllows } from "$lib/work.svelte";
   import { confirm } from "$lib/confirm.svelte";
   import Button from "../Button.svelte";
   import Icon from "../Icon.svelte";
@@ -85,9 +85,9 @@
       {#if !work.loaded}
         <p class="p-6 text-faint" role="status">{work.readError ? "Refresh to reconnect to Work." : "Loading work…"}</p>
       {:else if work.page === "settings" && !phone}
-        <div class="overflow-y-auto"><div class="mx-auto max-w-[650px] p-6">{#key work.key}<ManagerEditor />{/key}</div></div>
+        <div class="overflow-y-auto"><div class="mx-auto max-w-[650px] p-6">{#key work.managerID}<ManagerEditor />{/key}</div></div>
       {:else if work.page === "edit" && !phone && work.data.managers.length}
-        <div class="overflow-y-auto"><div class="mx-auto max-w-[650px] p-6">{#key work.key}<TicketEditor />{/key}</div></div>
+        <div class="overflow-y-auto"><div class="mx-auto max-w-[650px] p-6">{#key work.seed}<TicketEditor />{/key}</div></div>
       {:else if work.page === "tickets" || work.page === "inbox"}
         <WorkList openSession={answer} />
       {:else if !m}
@@ -144,7 +144,7 @@
         {/if}
         {#if !phone}
           <h3 class="mt-4 border-t border-edge pt-4 font-medium">Projects</h3>
-          {#each store.projects.filter(p => m && (m.all || m.projects.includes(p.name)) && !m.exclude.includes(p.name)) as p (p.name)}
+          {#each store.projects.filter(p => m && managerAllows(m, p)) as p (p.name)}
             <div class="mt-1 flex items-center gap-1">
               <span class="mr-auto truncate text-ink-2">{store.displayNameFor(p.name)}</span>
               {#if p.repoConfigured}<Button icon title="Pull requests" aria-label="Pull requests for {store.displayNameFor(p.name)}" onclick={() => nav.goPRPicker(p.name)}><Icon name="git-pull-request" size={14} /></Button>{/if}

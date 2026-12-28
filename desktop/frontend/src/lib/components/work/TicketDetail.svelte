@@ -34,6 +34,16 @@
   const canEdit = $derived(!handedOff && t.state === "draft" && root.state === "draft");
   const active = $derived(!["done","cancelled"].includes(t.state));
 
+  function releaseGoal() {
+    const current = t;
+    confirm.ask({
+      title: "Return this ticket to draft?", subject: current.id + " · " + current.title,
+      body: "This cancels an unstarted Goal and keeps its history. If execution has started, cancel it in Goals and wait for its workers to stop first.",
+      confirmLabel: "Return to draft", confirmVariant: "primary",
+      onConfirm: () => void work.change({ op:"releaseGoal", ticketId:current.id, rev:current.rev }),
+    });
+  }
+
   async function duplicate() {
     const source = t;
     const before = work.byID;
@@ -93,6 +103,9 @@
       <Button variant="accent" onclick={() => openSession(t.link.slice(8))}>Open source session</Button>
     {:else if !phone && t.link.startsWith("goal:") && t.projects.length === 1}
       <Button variant="accent" onclick={() => nav.openOverlay("goals",t.projects[0],t.link.slice(5))}>Open Goal</Button>
+      {#if t.state === "review"}
+        <Button disabled={locked} loading={work.saving === "releaseGoal"} onclick={releaseGoal}>Return to draft</Button>
+      {/if}
     {:else}<p class="text-ink-2">{t.link}</p>{/if}
   {/if}
   {#if t.after.length}

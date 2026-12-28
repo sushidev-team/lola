@@ -215,7 +215,7 @@ func (n *Native) startLocal(ctx context.Context, s session.Session, resume bool,
 	if err := n.prepareSandbox(ctx, s.Project, s.Sandbox != "" && !s.IsAgentless()); err != nil {
 		return session.Session{}, err
 	}
-	posix := "set -a; . " + shQuote(filepath.Join(artifacts, "env")) + " || exit; set +a; "
+	posix := "set -a; . " + shQuote(filepath.Join(artifacts, "env")) + " || exit; set +a; " + n.unsetLinear()
 	if s.Location == LocationSSH && !s.IsAgentless() {
 		posix = n.sshPosix(ctx, s, artifacts, resume)
 	} else if s.IsAgentless() {

@@ -80,7 +80,7 @@ func (d *Daemon) handleGoalPlan(ctx context.Context, req protocol.Request) proto
 // Only provider credentials may reach a planner. A user-configured Linear
 // variable must stay out even if its name aliases a provider key.
 func goalPassEnv(cfg *config.Config) []string {
-	omit := cfg.Linear.CredentialNames()
+	omit := cfg.LinearCredentialNames()
 	return slices.DeleteFunc(slices.Clone(cfg.Sandbox.EffectivePassEnv()), func(key string) bool { return slices.Contains(omit, key) })
 }
 

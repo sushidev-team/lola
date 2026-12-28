@@ -4,9 +4,11 @@ import { render, screen, cleanup, fireEvent, within } from "@testing-library/sve
 import CommandPalette from "./CommandPalette.svelte";
 import { store, type ProjectInfo, type SessionInfo } from "$lib/store.svelte";
 import { nav } from "$lib/nav.svelte";
+import { work, parseWork } from "$lib/work.svelte";
 import { recentProjects } from "$lib/projectlists.svelte";
 beforeEach(() => {
- cleanup(); vi.restoreAllMocks();
+ cleanup(); vi.restoreAllMocks(); work.reset();
+ vi.spyOn(work, "refresh").mockResolvedValue(undefined);
  recentProjects.remove(recentProjects.names);
  store.projects=[{name:"hlmw9",label:"Hlmw9 Website",path:"/code/website",repo:"acme/web",repoConfigured:true} as ProjectInfo];
  store.sessions=[{id:"a",title:"Investigate checkout",project:"hlmw9",worktree:"/code/website"} as SessionInfo];
@@ -200,4 +202,15 @@ it("draws a shortcut as one key per cap and reads it as one chord", () => {
  render(CommandPalette);
  const chord = within(screen.getByRole("option", { name: /Git workspace/ })).getByRole("img", { name: "⌘⇧G" });
  expect([...chord.querySelectorAll("kbd")].map(k => k.textContent)).toEqual(["⌘", "⇧", "G"]);
+});
+
+it("finds a manager on first open without first visiting Work", async () => {
+  vi.mocked(work.refresh).mockImplementationOnce(async () => {
+    work.data = parseWork(JSON.stringify({version:1, managers:[{id:"manager-1",name:"Orchestration"}]}));
+  });
+  render(CommandPalette);
+  await fireEvent.input(screen.getByRole("combobox"),{target:{value:"Orchestration"}});
+  await fireEvent.click(await screen.findByRole("option", {name:/Orchestration/}));
+  expect(nav.view).toBe("work");
+  expect(work.managerID).toBe("manager-1");
 });

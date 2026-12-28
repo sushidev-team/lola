@@ -278,11 +278,15 @@ func readFile(t *testing.T, path string) string {
 func TestLocalWorkLaunchExcludesLinearCredentials(t *testing.T) {
 	f := newFixture(t, "", "")
 	f.n.Cfg.Linear.APIKeyEnv = "LOLA_TRACKER"
+	f.n.Cfg.LinearAgent.ClientSecretEnv = "CUSTOM_CLIENT_SECRET"
+	f.n.Cfg.LinearAgent.WebhookSecretEnv = "CUSTOM_WEBHOOK"
+	t.Setenv("CUSTOM_CLIENT_SECRET", "secret-client")
+	t.Setenv("CUSTOM_WEBHOOK", "secret-webhook")
 	f.n.LinearKey = func() string { t.Fatal("resolved Linear credentials for local work"); return "" }
 	t.Setenv("LOLA_TRACKER", "secret-ambient")
 	t.Setenv("LINEAR_API_KEY", "secret-ambient")
-	f.p.Env = map[string]string{"LOLA_TRACKER": "secret-custom", "LINEAR_API_KEY": "secret-explicit", "NORMAL": "kept"}
-	const check = `test -z "$LOLA_TRACKER$LINEAR_API_KEY" && test "$NORMAL" = kept`
+	f.p.Env = map[string]string{"CUSTOM_CLIENT_SECRET": "secret-client", "CUSTOM_WEBHOOK": "secret-webhook", "LOLA_TRACKER": "secret-custom", "LINEAR_API_KEY": "secret-explicit", "NORMAL": "kept"}
+	const check = `test -z "$LOLA_TRACKER$LINEAR_API_KEY$CUSTOM_CLIENT_SECRET$CUSTOM_WEBHOOK" && test "$NORMAL" = kept`
 	f.p.PostCreate = []string{check}
 	s, err := f.n.OpenManualAgent(WithoutLinear(context.Background()), f.p, "lola-nori-open-test", "test", "main", "Do local work.", "")
 	if err != nil {
@@ -2047,5 +2051,50 @@ func TestRollbackAfterExpiredLaunchStillChecksAndRemovesWorktree(t *testing.T) {
 	calls := loggedArgs(t, f.gitLog)
 	if !strings.Contains(calls, "status --porcelain") || !strings.Contains(calls, "worktree remove "+dir) || strings.Contains(calls, "--force") {
 		t.Fatalf("unsafe rollback: %s", calls)
+	}
+}
+
+func TestWorkReviveScrubsRotatedAliasesAfterSourcingSavedEnvironment(t *testing.T) {
+	t.Setenv("LOLA_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	f := newFixture(t, "", "")
+	f.p.Env = map[string]string{"FUTURE_TRACKER": "old-value", "NORMAL": "keep"}
+	worker, err := f.n.OpenManualAgent(WithoutLinear(t.Context()), f.p, "lola-nori-open-test", "test", "main", "Work.", "claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab, err := f.n.OpenAgentTab(t.Context(), f.p, "lola-local-work-revive", worker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.n.Cfg.Linear.APIKeyEnv = "FUTURE_TRACKER"
+	f.n.Cfg.LinearAgent.ClientSecretEnv = "NEW_CLIENT"
+	t.Setenv("NEW_CLIENT", "ambient")
+	f.n.ClaudeBin = filepath.Join(t.TempDir(), "fake-agent")
+	if err = os.WriteFile(f.n.ClaudeBin, []byte("#!/bin/sh\ntest -z \"$FUTURE_TRACKER$NEW_CLIENT\" && test \"$NORMAL\" = keep\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.n.Revive(t.Context(), worker); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(loggedArgs(t, f.tmuxLog), "unset FUTURE_TRACKER") {
+		t.Fatal("primary revival did not scrub rotated alias")
+	}
+	cmd := exec.Command("sh", "-c", f.n.withoutLinear().launchLine(f.p.Name, worker.ID, agent.Claude, "", "", false))
+	cmd.Dir = worker.Worktree
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("primary launch: %v %s", err, b)
+	}
+	if _, err = f.n.Revive(t.Context(), tab); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := localArtifacts(tab.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd = exec.Command("sh", filepath.Join(dir, "launch"))
+	cmd.Dir = tab.AgentCWD
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("tab launch: %v %s", err, b)
 	}
 }

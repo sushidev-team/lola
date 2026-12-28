@@ -255,3 +255,88 @@ func TestScheduledTurnSkipsUnchangedScope(t *testing.T) {
 	tick(1)
 	tick(0)
 }
+
+func TestPendingLaunchDoesNotHideStalePrerequisite(t *testing.T) {
+	s, c := example(t)
+	v := Ticket{Manager: "manager-1", Projects: []string{"server"}, Title: "Plan", Brief: "Work", Criteria: "Checked"}
+	add := func(after ...string) { v.After = after; mustChange(t, s, c, Change{Op: "ticket", Ticket: v}) }
+	add()
+	v.Parent = "LOL-1"
+	add()
+	add("LOL-2")
+	add("LOL-3")
+	add()
+	c.Sessions["a"] = Session{ID: "a", Project: "server", Live: true}
+	mustChange(t, s, c, Change{Op: "link", TicketID: "LOL-2", Session: "a"})
+	review := Change{Request: "empty-head", Op: "review", TicketID: "LOL-2", Text: "check", Rev: s.View().Ticket("LOL-2").Rev}
+	if err := s.Update(func(x *Image) error { return x.Apply(review, c) }); err == nil {
+		t.Fatal("review accepted without a revision")
+	}
+	c.Sessions["a"] = Session{ID: "a", Project: "server", Head: "accepted", Live: true}
+	mustChange(t, s, c, review)
+	mustChange(t, s, c, Change{Op: "done", TicketID: "LOL-2", Text: "accepted"})
+	mustChange(t, s, c, Change{Op: "done", TicketID: "LOL-3", Text: "checked"})
+	mustChange(t, s, c, Change{Op: "start", TicketID: "LOL-1"})
+	launch := func(id string) error {
+		return s.Update(func(x *Image) error {
+			return x.BeginLaunch(id, x.Ticket(id).Rev, Attempt{Ticket: id, Project: "server", Session: id, Branch: "worker"}, c)
+		})
+	}
+	if err := launch("LOL-5"); err != nil {
+		t.Fatal(err)
+	}
+	delete(c.Sessions, "a")
+	if err := launch("LOL-4"); err == nil {
+		t.Fatal("missing prerequisite launched")
+	}
+	c.Sessions["a"] = Session{ID: "a", Project: "server", Head: "new", Live: true}
+	if err := launch("LOL-4"); err == nil {
+		t.Fatal("stale transitive prerequisite launched")
+	}
+	if err := s.Update(func(x *Image) error { return x.Observe(c) }); err != nil {
+		t.Fatal(err)
+	}
+	x := s.View()
+	if x.Ticket("LOL-2").State != "running" || x.Ticket("LOL-5").State != "running" || x.Ticket("LOL-3").State == "done" {
+		t.Fatal("pending attempt hid or lost a transition")
+	}
+}
+
+func TestPlanWorkerCountIncludesLiveCancelledAndPendingAttempts(t *testing.T) {
+	s, c := example(t)
+	v := Ticket{Title: "Work", Manager: "manager-1", Projects: []string{"server"}, Brief: "Fix", Criteria: "Verify"}
+	for range 4 {
+		mustChange(t, s, c, Change{Op: "ticket", Ticket: v})
+		v.Parent = "LOL-1"
+	}
+	mustChange(t, s, c, Change{Op: "start", TicketID: "LOL-1"})
+	for _, id := range []string{"LOL-2", "LOL-3"} {
+		if err := s.Update(func(x *Image) error {
+			return x.BeginLaunch(id, x.Ticket(id).Rev, Attempt{Ticket: id, Session: id, Project: "server", Branch: "worker"}, c)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		mustChange(t, s, c, Change{Op: "cancel", TicketID: id})
+	}
+	x := s.View()
+	if x.Eligibility(x.Ticket("LOL-4"), c) == "" {
+		t.Fatal("pending attempts did not count")
+	}
+	if err := s.Update(func(x *Image) error {
+		for i, a := range x.Attempts {
+			c.Sessions[a.Session] = Session{ID: a.Session, Project: "server", Live: true}
+			x.FinishLaunch(i, true, "started", c.Now)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	x = s.View()
+	if x.Eligibility(x.Ticket("LOL-4"), c) == "" {
+		t.Fatal("live cancelled sessions did not count")
+	}
+	delete(c.Sessions, "LOL-2")
+	if why := x.Eligibility(x.Ticket("LOL-4"), c); why != "" {
+		t.Fatal(why)
+	}
+}

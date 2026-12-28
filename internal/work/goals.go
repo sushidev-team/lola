@@ -2,6 +2,7 @@ package work
 
 import (
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -63,4 +64,24 @@ func (x *Image) Handoff(id string, revision int, project GoalScope, goalID strin
 	x.Touch(t, now)
 	x.Add(now, t.Manager, t.ID, "decision", "Transferred "+t.ID+" to local Goal "+goalID+". Execution requires separate authorization.", "")
 	return nil
+}
+
+// ReleaseGoal stages a return to draft. The daemon must prove the owning
+// Goal has stopped before committing the surrounding Work transaction.
+func (x *Image) ReleaseGoal(a Change, now time.Time) (string, error) {
+	if err := x.recordRequest(a); err != nil {
+		return "", err
+	}
+	t := x.Ticket(a.TicketID)
+	if a.Op != "releaseGoal" || t == nil || t.Rev != a.Rev || t.State != "review" || t.Parent != "" || len(t.Projects) != 1 {
+		return "", stale
+	}
+	id, ok := strings.CutPrefix(t.Link, "goal:")
+	if !ok || id == "" {
+		return "", errors.New("ticket is not owned by a Goal")
+	}
+	t.Link, t.Reason, t.State = "", "", "draft"
+	x.Touch(t, now)
+	x.Add(now, t.Manager, t.ID, "decision", "Returned "+t.ID+" to draft from canceled Goal "+id, "")
+	return id, nil
 }

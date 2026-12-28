@@ -246,11 +246,7 @@ func WithoutLinear(ctx context.Context) context.Context {
 func (n *Native) withoutLinear() *Native {
 	local := *n
 	local.LinearKey = nil
-	var linearConfig config.LinearConfig
-	if n.Cfg != nil {
-		linearConfig = n.Cfg.Linear
-	}
-	local.omitLinear = linearConfig.CredentialNames()
+	local.omitLinear = n.Cfg.LinearCredentialNames()
 	return &local
 }
 
@@ -1043,7 +1039,9 @@ func (n *Native) launchLine(project, id string, kind agent.Kind, prompt, model s
 		// for a key whenever a newer release exists. Nobody is there to press it.
 		args = append([]string{"-c", "check_for_update_on_startup=false", "-c", "notify=" + string(notify)}, args...)
 	}
-	posix := "set -a; . ./" + lolaDir + "/env; set +a; "
+	// A revived checkout may predate a credential alias change. Scrub the
+	// current names after sourcing the saved launch environment as well.
+	posix := "set -a; . ./" + lolaDir + "/env; set +a; " + n.unsetLinear()
 	if kind == agent.Codex {
 		// tmux starts this shell in the session worktree. Ask git there so
 		// linked worktrees, separate git dirs and moved checkouts all resolve

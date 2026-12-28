@@ -62,12 +62,13 @@ export type WorkSnapshot = {
 
 export type WorkChange = {
   op: "manager" | "pause" | "resume" | "removeManager" | "chat" | "plan" | "run" | "ticket" | "duplicate" |
-    "start" | "retry" | "fail" | "cancel" | "review" | "done" | "reopen" | "link";
+    "start" | "retry" | "fail" | "cancel" | "review" | "done" | "reopen" | "link" | "releaseGoal";
   request: string;
   manager?: Partial<WorkManager>;
   managerId?: string;
   text?: string;
   ticketId?: string;
+  ticketRev?: number;
   rev?: number;
   ticket?: Partial<WorkTicket>;
   session?: string;

@@ -74,9 +74,9 @@ type Snapshot struct {
 }
 
 type Turn struct {
-	Manager, Ticket, Op, Text string
-	Rev, EventID, DraftRev    int
-	Started                   bool
+	Manager, Ticket, Op, Text         string
+	Rev, EventID, DraftRev, TicketRev int
+	Started                           bool
 }
 
 type Attempt struct {

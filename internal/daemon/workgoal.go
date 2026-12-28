@@ -6,8 +6,57 @@ import (
 
 	"github.com/sushidev-team/lola/internal/goal"
 	"github.com/sushidev-team/lola/internal/goalplan"
+	"github.com/sushidev-team/lola/internal/protocol"
 	"github.com/sushidev-team/lola/internal/work"
 )
+
+// Release never stops active work. A planned Goal must be canceled durably
+// before the ticket can launch other work. The goal revision check in Save
+// fences concurrent authorization. If only that first write succeeds, retrying
+// the same request sees a canceled Goal and safely finishes the transfer.
+func (d *Daemon) releaseWorkGoal(a work.Change) protocol.Response {
+	if d.workReadOnly || d.workStore == nil || d.goals == nil || d.goalsErr != nil {
+		return protocol.Response{Error: "Work or Goals unavailable for changes"}
+	}
+	d.goalMu.Lock()
+	defer d.goalMu.Unlock()
+	err := d.workStore.Update(func(x *work.Image) error {
+		id, err := x.ReleaseGoal(a, time.Now())
+		if err != nil {
+			return err
+		}
+		g, ok := d.goals.Get(id)
+		if !ok || !g.Local() || g.TicketID != a.TicketID || g.Project != x.Ticket(a.TicketID).Projects[0] {
+			return errors.New("Goal does not own this ticket")
+		}
+		if g.State == "planned" && g.Execution == nil {
+			g.State = "canceled"
+			_, err = d.goals.Save(g)
+			return err
+		}
+		if g.State != "canceled" {
+			return errors.New("only an unstarted or canceled Goal can return a ticket to draft")
+		}
+		d.goalJobsMu.Lock()
+		stopping := d.goalJobs[id] != nil
+		d.goalJobsMu.Unlock()
+		if g.Execution != nil {
+			for _, attempt := range g.Execution.Attempts {
+				if attempt.State == "reserved" || attempt.State == "running" {
+					stopping = true
+				}
+			}
+		}
+		if stopping {
+			return errors.New("wait for the Goal workers to stop before returning the ticket to draft")
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, work.Unchanged) {
+		return protocol.Response{Error: err.Error()}
+	}
+	return dataResponse(d.workStore.View().Snapshot)
+}
 
 func (d *Daemon) goalTicketProject(project string) (work.GoalScope, error) {
 	if d.workReadOnly {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { work } from "$lib/work.svelte";
+  import { store } from "$lib/store.svelte";
   import { nav } from "$lib/nav.svelte";
   import { confirm } from "$lib/confirm.svelte";
   import Button from "../Button.svelte";
@@ -31,7 +32,7 @@
     const ids = new Set(work.data.managers.map(m => m.id));
     const ok = await work.change({ op: "manager", manager: {
       id: initial?.id, rev: initial?.rev, name, instructions, memory, agent, all, watch,
-      projects: all ? [] : projects, exclude: all ? exclude : [], interval: automatic ? interval : 0, routine,
+      projects: all ? [] : projects, exclude, interval: automatic ? interval : 0, routine,
     }});
     if (ok && work.page === "settings") {
       const id = initial?.id ?? work.data.managers.find(m => !ids.has(m.id))?.id;
@@ -66,10 +67,12 @@
   <label>Name<input required maxlength="100" placeholder="Delivery" bind:value={name} /></label>
   <label>Standing instructions<textarea rows="3" maxlength="4000" placeholder="What should this manager do?" bind:value={instructions}></textarea></label>
   <label class="flex items-center gap-2"><Checkbox bind:checked={all} /> All projects, including future projects</label>
-  {#if all}
-    <WorkProjects label="Exclude" bind:selected={exclude} />
-  {:else}
+  {#if !all}
     <WorkProjects label="Projects" bind:selected={projects} />
+  {/if}
+  {#if all || exclude.length || projects.some(id => store.projectByName(id)?.kind === "stack")}
+    <WorkProjects label="Exclude" bind:selected={exclude}
+      allowed={all ? undefined : store.projects.filter(p => p.stack && projects.includes(p.stack)).map(p => p.name)} />
   {/if}
   <label>Manager agent
     <Select bind:value={agent}>

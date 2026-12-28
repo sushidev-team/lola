@@ -149,7 +149,7 @@
   // Focus goes back to whatever opened the palette, unless closing it opened another overlay.
   let invoker: HTMLElement | null = null;
   let dialog: HTMLDivElement;
-  onMount(() => { invoker = document.activeElement as HTMLElement | null; void tick().then(() => input?.focus()); void ssh.loadHosts(); overlayClose.register(close); });
+  onMount(() => { invoker = document.activeElement as HTMLElement | null; void tick().then(() => input?.focus()); void ssh.loadHosts(); void work.refresh(); overlayClose.register(close); });
   onDestroy(() => { overlayClose.unregister(close);
     // After a tick: state read during teardown is still the value from before the close.
     void tick().then(() => { if (!nav.overlay && (!document.activeElement || document.activeElement === document.body)) invoker?.focus?.(); });

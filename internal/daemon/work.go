@@ -38,6 +38,9 @@ func (d *Daemon) handleWork(ctx context.Context, req protocol.Request) protocol.
 		if len(req.Args) > 128<<10 || json.Unmarshal(req.Args, &a) != nil {
 			return protocol.Response{Error: "invalid Work action"}
 		}
+		if a.Op == "releaseGoal" {
+			return d.releaseWorkGoal(a)
+		}
 		c := d.workContext(ctx, a.Op == "done" || a.Op == "review")
 		if d.realNative && (a.Op == "start" || a.Op == "retry") {
 			if err := d.pinWork(ctx, a, c); err != nil {
@@ -116,13 +119,15 @@ func (d *Daemon) wakeWork() {
 // Fingerprint the effective launch settings. Persist only the digest, never
 // environment, hooks or repository paths, with a ticket's execution grant.
 func workProject(cfg *config.Config, p config.Project) work.Project {
+	p.Group, p.Label = "", "" // Sidebar presentation is independent of launch authorization.
 	b, _ := json.Marshal([]any{p, cfg.Sandbox, cfg.AgentForProject(p.Name)})
 	return work.Project{ID: p.Name, Stack: p.Stack, IsStack: p.IsStack(), Agent: cfg.AgentForProject(p.Name), Fingerprint: fmt.Sprintf("%x", sha256.Sum256(b)), Base: p.DefaultBranch}
 }
 
 func (d *Daemon) workContext(ctx context.Context, heads bool) work.Context {
-	c := work.Context{Now: time.Now(), Projects: map[string]work.Project{}, Sessions: map[string]work.Session{}}
+	c := work.Context{Occupied: map[string]bool{}, Now: time.Now(), Projects: map[string]work.Project{}, Sessions: map[string]work.Session{}}
 	d.mu.Lock()
+	c.DefaultAgent = d.cfg.AgentForProject("")
 	for _, p := range d.cfg.Projects {
 		c.Projects[p.Name] = workProject(d.cfg, p)
 	}
@@ -138,19 +143,29 @@ func (d *Daemon) workContext(ctx context.Context, heads bool) work.Context {
 	read, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	for _, s := range d.sessions.Snapshot() {
-		if s.Source != "native" || s.Location == runtime.LocationSSH || s.IsAgentless() || s.GoalManaged() {
+		if s.Source != "native" || s.Location == runtime.LocationSSH {
 			continue
 		}
 		s.EnsureAxes()
+		// Adoption can identify a surviving manual tmux session before it
+		// knows which agent was running. Never start a second worker over it.
+		if s.AgentState != state.AgentDead && s.AgentState != state.AgentExited {
+			c.Occupied[s.ID] = true
+		}
+		if s.IsAgentless() || s.GoalManaged() || s.AgentState == state.AgentOrphaned {
+			continue
+		}
 		ws := work.Session{ID: s.ID, Issue: s.IssueUUID, Project: s.Project, Status: string(s.AgentState) + " · " + string(s.Delivery), Live: s.AgentState != state.AgentDead && s.AgentState != state.AgentExited && s.AgentState != state.AgentOrphaned, Attention: state.Attention(s.AgentState, s.Delivery)}
 		if s.PR != nil {
 			ws.PR = s.PR.URL
 			ws.Head = s.PR.HeadSHA
 			ws.Status += fmt.Sprintf(" · PR #%d · checks %s · %s", s.PR.Number, s.PR.ChecksState, s.PR.HeadSHA)
 		}
-		if check[s.ID] && s.Worktree != "" && d.realNative {
+		if check[s.ID] && d.realNative && s.Worktree != "" {
 			if h, err := (gitrepo.CodeReader{}).Head(read, s.Worktree); err == nil {
 				ws.Head += ":" + h
+			} else {
+				ws.Head = ""
 			}
 		}
 		c.Sessions[s.ID] = ws
@@ -195,26 +210,30 @@ func (d *Daemon) workPass(ctx context.Context) {
 			continue
 		}
 		s := c.Sessions[id]
-		if s.Status != snap.Observed[id] || s.ID == "" && t.State == "running" || s.ID != "" && (t.State == "review" || t.State == "done") && s.Head != snap.Accepted[t.ID] {
+		if s.Status != snap.Observed[id] || s.ID == "" && t.State == "running" || s.Head != "" && (t.State == "review" || t.State == "done") && s.Head != snap.Accepted[t.ID] {
 			observe = true
 			break
 		}
 	}
 	if observe {
+		var staleObservation bool
 		if err := d.workStore.Update(func(x *work.Image) error {
 			if x.Version != snap.Version {
+				staleObservation = true
 				return work.Unchanged
-			}
-			for _, a := range x.Attempts {
-				if a.Result == "" {
-					return work.Unchanged
-				}
 			}
 			return x.Observe(c)
 		}); err != nil && !errors.Is(err, work.Unchanged) {
 			d.logf("", "Work observation failed: %v", err)
 			return
 		}
+		if staleObservation {
+			d.wakeWork()
+			return
+		}
+	} else if snap.Version != d.workStore.View().Version {
+		d.wakeWork()
+		return
 	}
 	for _, m := range snap.Managers {
 		if work.Due(m, c.Now) {
@@ -324,7 +343,7 @@ func (d *Daemon) managerComplete(ctx context.Context, kind, instruction, input s
 		kind = d.cfg.AgentForProject("")
 	}
 	profile, enabled := d.cfg.AIProfile(kind, "plan")
-	omit := d.cfg.Linear.CredentialNames()
+	omit := d.cfg.LinearCredentialNames()
 	d.mu.Unlock()
 	if run != nil {
 		return run(ctx, instruction, input)
@@ -408,7 +427,7 @@ func (d *Daemon) tryWorkLaunch(ctx context.Context, t *work.Ticket, c work.Conte
 		sess, err := nat.OpenManualAgent(run, project, id, branch, base, prompt, kind)
 		detail := "Worker started"
 		if err == nil {
-			sess.Name = t.Title
+			sess.Name = workSessionName(t.Title)
 			sess.Repo = project.Repo
 			d.sessions.Upsert(sess)
 			d.recordSessionEvent("", sess)
@@ -425,4 +444,9 @@ func (d *Daemon) tryWorkLaunch(ctx context.Context, t *work.Ticket, c work.Conte
 		}
 	}()
 	return ""
+}
+
+func workSessionName(title string) string {
+	name := []rune(strings.Join(strings.Fields(title), " "))
+	return string(name[:min(100, len(name))])
 }

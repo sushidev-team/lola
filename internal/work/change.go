@@ -19,6 +19,7 @@ type Change struct {
 	ManagerID string  `json:"managerId"`
 	Ticket    Ticket  `json:"ticket"`
 	TicketID  string  `json:"ticketId"`
+	TicketRev int     `json:"ticketRev,omitempty"`
 	Session   string  `json:"session"`
 	Rev       int     `json:"rev"`
 	Text      string  `json:"text"`
@@ -28,6 +29,8 @@ type Session struct {
 	Live, Attention                      bool
 }
 type Context struct {
+	DefaultAgent  string
+	Occupied      map[string]bool // Includes live shells and orphaned tmux sessions omitted from manager prompts.
 	AcceptedGoals map[string]bool
 	Now           time.Time
 	Projects      map[string]Project
@@ -48,7 +51,7 @@ func distinct(ids []string) []string {
 	}
 	return a
 }
-func (x *Image) Apply(a Change, c Context) error {
+func (x *Image) recordRequest(a Change) error {
 	if a.Request == "" || !valid(a.Request, 120) {
 		return errors.New("unique request ID required")
 	}
@@ -63,8 +66,17 @@ func (x *Image) Apply(a Change, c Context) error {
 	if !valid(a.Text, 8000) {
 		return errors.New("message too long or contains control characters")
 	}
-	a.Text = strings.TrimSpace(a.Text)
 	x.Requests[a.Request] = sig
+	return nil
+}
+
+func (c Context) occupied(id string) bool { return c.Occupied[id] || c.Sessions[id].Live }
+
+func (x *Image) Apply(a Change, c Context) error {
+	if err := x.recordRequest(a); err != nil {
+		return err
+	}
+	a.Text = strings.TrimSpace(a.Text)
 	switch a.Op {
 	case "manager":
 		return x.saveManager(a.Manager, c)
@@ -135,7 +147,7 @@ func (x *Image) Apply(a Change, c Context) error {
 				return errors.New("only a failed worker can retry")
 			}
 			for _, id := range t.Sessions {
-				if c.Sessions[id].Live {
+				if c.occupied(id) {
 					return errors.New("stop the previous worker before retrying")
 				}
 			}
@@ -241,28 +253,27 @@ func (x *Image) Apply(a Change, c Context) error {
 			} else if t.State != "review" && t.State != "draft" {
 				return errors.New("review this attempt first")
 			}
-			if why := x.Dependency(t); why != "" {
-				return errors.New(why)
-			}
 			t.State = "done"
 			t.Reason = ""
 		}
-		if len(t.Sessions) > 0 {
-			id := t.Sessions[len(t.Sessions)-1]
-			if s := c.Sessions[id]; s.Head != "" || x.Accepted[t.ID] != "" {
-				if a.Op == "done" && x.Accepted[t.ID] != s.Head {
+		if a.Op != "fail" {
+			if why := x.dependency(t, c); why != "" {
+				return errors.New(why)
+			}
+			if len(t.Sessions) > 0 {
+				head := candidate(t, c)
+				if head == "" {
+					return errors.New("worker revision unavailable. Inspect the checkout before reviewing")
+				}
+				if a.Op == "done" && x.Accepted[t.ID] != head {
 					return errors.New("candidate changed, refresh before accepting")
 				}
-				x.Accepted[t.ID] = s.Head
+				x.Accepted[t.ID] = head
 			}
-		}
-		for _, v := range children {
-			if len(v.Sessions) == 0 {
-				continue
-			}
-			s := c.Sessions[v.Sessions[len(v.Sessions)-1]]
-			if s.Head != x.Accepted[v.ID] {
-				return errors.New("a candidate changed, check its evidence again")
+			for _, child := range children {
+				if !x.currentEvidence(child, c) {
+					return fmt.Errorf("check the current revision and evidence for %s", child.ID)
+				}
 			}
 		}
 		t.Evidence = a.Text
@@ -272,7 +283,7 @@ func (x *Image) Apply(a Change, c Context) error {
 			return stale
 		}
 		for _, v := range t.Sessions {
-			if c.Sessions[v].Live {
+			if c.occupied(v) {
 				return errors.New("finish or stop linked sessions before reopening")
 			}
 		}
@@ -316,14 +327,47 @@ func allDone(ts []*Ticket) bool {
 	return true
 }
 
-func (x *Image) Dependency(t *Ticket) string {
-	for _, id := range t.After {
-		if s := x.Ticket(id); s == nil || s.State != "done" {
+func candidate(t *Ticket, c Context) string {
+	id := t.Sessions[len(t.Sessions)-1]
+	s := c.Sessions[id]
+	if s.ID != id || !slices.Contains(t.Projects, s.Project) {
+		return ""
+	}
+	return s.Head
+}
+
+func (x *Image) currentEvidence(t *Ticket, c Context) bool {
+	if len(t.Sessions) == 0 {
+		return true
+	}
+	h := candidate(t, c)
+	return h != "" && h == x.Accepted[t.ID]
+}
+
+// Recheck the entire prerequisite chain at the point of use. A worker can
+// change its checkout while another launch is still settling.
+func (x *Image) dependency(t *Ticket, c Context) string {
+	seen := map[string]bool{}
+	queue := slices.Clone(t.After)
+	for len(queue) > 0 {
+		id := queue[0]
+		queue = queue[1:]
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		dep := x.Ticket(id)
+		if dep == nil || dep.State != "done" {
 			return "Waiting for " + id
 		}
+		if !x.currentEvidence(dep, c) {
+			return "Check the reviewed revision of " + id
+		}
+		queue = append(queue, dep.After...)
 	}
 	return ""
 }
+
 func (x *Image) dropQueue(id string) {
 	x.Queue = slices.DeleteFunc(x.Queue, func(v Turn) bool { return v.Manager == id })
 	if m := x.Manager(id); m != nil {

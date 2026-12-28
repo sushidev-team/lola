@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { work } from "$lib/work.svelte";
+  import { work, managerAllows } from "$lib/work.svelte";
   import { store } from "$lib/store.svelte";
   import Button from "../Button.svelte";
   import Checkbox from "../Checkbox.svelte";
@@ -23,7 +23,7 @@
   let limit = $state(initial?.limit || 4);
   const siblings = $derived(parent ? work.data.tickets.filter(t => t.parent === parent.id && t.id !== initial?.id) : []);
   const owner = $derived(work.data.managers.find(m => m.id === manager));
-  const allowed = $derived(parent ? parent.projects : owner ? store.projects.filter(p => (owner.all || owner.projects.includes(p.name) || (p.stack && owner.projects.includes(p.stack))) && !owner.exclude.includes(p.name) && !(p.stack && owner.exclude.includes(p.stack))).map(p => p.name) : undefined);
+  const allowed = $derived(parent ? parent.projects : owner ? store.projects.filter(p => managerAllows(owner, p)).map(p => p.name) : undefined);
   const duplicate = $derived(work.data.tickets.find(t => t.id !== initial?.id && ((title.trim() && title.trim().toLowerCase() === t.title.toLowerCase()) || (link.trim() && link.trim() === t.link))));
   function back() {
     if (initial || parent) work.open((initial || parent)!);

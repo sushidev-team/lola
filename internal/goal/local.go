@@ -59,11 +59,17 @@ func NewLocal(d Draft, pins map[string]SourcePin) (Goal, error) {
 
 var sourceCommit = regexp.MustCompile(`^[a-f0-9]{40}([a-f0-9]{24})?$`)
 
+// Returning a reviewed, unstarted ticket cancels its plan. Keep the Goal and
+// proposal as history without creating a fictitious execution authorization.
+func (g Goal) canceledHandoff() bool {
+	return g.Local() && g.TicketID != "" && g.PlanningID != "" && g.Execution == nil && g.State == "canceled"
+}
+
 func (g Goal) validateLocal() error {
 	if g.TeamID != "" || g.LinearProjectID != "" || g.Parent != (Binding{}) || g.Milestone != (Binding{}) || g.MilestoneName != "" || g.PendingBrief != "" || len(g.BriefSources)+len(g.BriefRevisions)+len(g.ProgressUpdates)+len(g.Workflow) > 0 || g.ProgressError != "" || g.WorkflowError != "" {
 		return errors.New("local goal cannot contain Linear data")
 	}
-	if g.Execution == nil && g.State != "planned" {
+	if g.Execution == nil && g.State != "planned" && !g.canceledHandoff() {
 		return errors.New("local goal requires an accepted plan")
 	}
 	ids := map[string]bool{}

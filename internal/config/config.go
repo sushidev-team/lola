@@ -421,12 +421,17 @@ func (l LinearConfig) Configured() bool {
 	return l.APIKeyKeychain != "" || l.APIKeyEnv != ""
 }
 
-// CredentialNames lists the variables to omit from unrelated local work.
+// LinearCredentialNames lists the variables to omit from unrelated local work.
 // A tmux server may also carry LINEAR_API_KEY from an older environment.
-func (l LinearConfig) CredentialNames() []string {
+func (c *Config) LinearCredentialNames() []string {
 	names := []string{"LINEAR_API_KEY"}
-	if l.APIKeyEnv != "" && l.APIKeyEnv != names[0] {
-		names = append(names, l.APIKeyEnv)
+	if c == nil {
+		return names
+	}
+	for _, key := range []string{c.Linear.APIKeyEnv, c.LinearAgent.ClientSecretEnv, c.LinearAgent.WebhookSecretEnv} {
+		if key != "" && !slices.Contains(names, key) {
+			names = append(names, key)
+		}
 	}
 	return names
 }

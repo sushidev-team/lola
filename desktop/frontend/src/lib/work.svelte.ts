@@ -23,8 +23,14 @@ export function projectNames(names: string[]) {
 }
 
 export function scopeOf(m: WorkManager) {
-  if (!m.all) return projectNames(m.projects) || "No projects";
-  return m.exclude.length ? "All except " + projectNames(m.exclude) : "All projects";
+  const included = m.all ? "All projects" : projectNames(m.projects) || "No projects";
+  return m.exclude.length ? (m.all ? "All" : included) + " except " + projectNames(m.exclude) : included;
+}
+
+// Match work.Manager.Allows for both explicit projects and stack membership.
+export function managerAllows(m: WorkManager, p: { name: string; stack?: string }) {
+  if (m.exclude.includes(p.name) || (p.stack && m.exclude.includes(p.stack))) return false;
+  return m.all || m.projects.includes(p.name) || (!!p.stack && m.projects.includes(p.stack));
 }
 
 export function parseWork(raw: string): WorkSnapshot {
@@ -51,7 +57,7 @@ export class WorkStore {
   managerID = $state("");
   ticketID = $state("");
   seed = $state<Seed>({});
-  draft = $state<Record<string, string>>({});
+  draft = $state<Record<string, { text: string; rev: number; ticketRev?: number }>>({});
   scroll = new Map<string, number>();
   panel = $state(false);
   query = $state("");

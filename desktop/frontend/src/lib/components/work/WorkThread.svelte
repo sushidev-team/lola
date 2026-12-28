@@ -19,7 +19,16 @@
   const recent = $derived(visible.slice(-50));
   const manager = $derived(work.manager);
   const revising = $derived(work.ticket?.state === "draft" && !work.children.length);
-  const draft = $derived(work.draft[thread] ?? "");
+  const draft = $derived(work.draft[thread]);
+  const stale = $derived(!!draft && (draft.rev !== manager?.rev || draft.ticketRev !== work.ticket?.rev));
+
+  // A poll can change the focused draft or manager scope while the user
+  // types. Pin the version they started from across navigation and refresh.
+  function setDraft(text: string, rebase = false) {
+    if (!text || !manager) delete work.draft[thread];
+    else if (!rebase && draft) draft.text = text;
+    else work.draft[thread] = { text, rev: manager.rev, ticketRev: work.ticket?.rev };
+  }
 
   function scroll() {
     if (!region) return;
@@ -54,10 +63,10 @@
     region.scrollTop += region.scrollHeight - height;
   }
   async function send(op: "chat"|"plan") {
-    if (!manager || manager.paused || !draft.trim() || work.saving || work.readError) return;
-    const text = draft;
-    if (await work.change({ op, managerId:manager.id, text, ticketId:work.ticketID || undefined, rev:manager.rev })) {
-      if (work.draft[thread] === text) work.draft[thread] = "";
+    if (!manager || manager.paused || !draft?.text.trim() || stale || work.saving || work.readError) return;
+    const { text, rev, ticketRev } = draft;
+    if (await work.change({ op, managerId:manager.id, text, ticketId:work.ticketID || undefined, rev, ticketRev })) {
+      if (work.draft[thread]?.text === text) delete work.draft[thread];
       await tick();
       newest();
       composing?.focus();
@@ -91,7 +100,7 @@
         <p class="text-prose text-ink-2">Ask {manager.name} a question or describe a change. Request a plan to create draft tickets. Starting a worker takes a separate decision.</p>
         <div class="mt-4 flex flex-wrap gap-2">
           {#each ["What needs my attention?", "Summarize open work", "Suggest the next steps"] as idea}
-            <Button variant="secondary" onclick={() => { work.draft[thread] = idea; composing?.focus(); }}>{idea}</Button>
+            <Button variant="secondary" onclick={() => { setDraft(idea, true); composing?.focus(); }}>{idea}</Button>
           {/each}
         </div>
       </div>
@@ -118,7 +127,7 @@
         {#if e.session}<Button variant="accent" size="xs" onclick={() => openSession(e.session)}><Icon name="square-terminal" size={13} />Open session</Button>{/if}
         {#if e.kind === "error" && !phone}
           {@const last = work.events.filter(v => v.kind === "user" && v.id < e.id).at(-1)}
-          {#if last}<Button size="xs" onclick={() => { work.draft[thread] = last.text; composing?.focus(); }}>Restore prompt</Button>{/if}
+          {#if last}<Button size="xs" onclick={() => { setDraft(last.text, true); composing?.focus(); }}>Restore prompt</Button>{/if}
         {/if}
       </div>
     {/each}
@@ -156,14 +165,20 @@
       <p class="text-ink-2">Manager paused. Existing sessions continue.</p>
     {:else}
       <div class="rounded-xl border border-edge bg-panel p-2 focus-within:border-accent">
-        <textarea bind:this={composing} value={draft} oninput={e => work.draft[thread] = e.currentTarget.value}
+        {#if stale}
+          <div class="flex flex-wrap items-center gap-2 px-2 text-sm text-orange">
+            <span>Review the updated ticket or manager settings before sending.</span>
+            <Button size="xs" disabled={!!work.saving} onclick={() => setDraft(draft.text, true)}>Use current revision</Button>
+          </div>
+        {/if}
+        <textarea bind:this={composing} value={draft?.text ?? ""} oninput={e => setDraft(e.currentTarget.value)}
           aria-label="Message {manager.name}" placeholder="Message {manager.name}{work.ticketID ? ' about ' + work.ticketID : ''}…"
           rows="2" maxlength="8000" class="block max-h-40 min-h-12 w-full resize-y border-0 bg-transparent px-2 py-1 text-prose text-ink outline-none!"
           onkeydown={e => { if (!e.isComposing && e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); void send("chat"); } }}></textarea>
         <div class="flex items-center gap-1">
           <span class="mr-auto truncate px-2 text-sm text-faint">{manager.agent || "Default agent"}{work.ticketID ? " · " + work.ticketID : ""}</span>
-          <Button variant="secondary" size="sm" title={revising ? "Revise this draft in place without launching workers" : "Request a draft plan without launching workers"} loading={work.saving === "plan"} disabled={!!work.saving || !draft.trim() || !!work.readError} onclick={() => send("plan")}><Icon name="list-checks" size={14} />{revising ? "Revise draft" : "Plan"}</Button>
-          <Button variant="primary" size="sm" loading={work.saving === "chat"} disabled={!!work.saving || !draft.trim() || !!work.readError} onclick={() => send("chat")}><Icon name="send" size={14} />{manager.busy ? "Queue" : "Send"}</Button>
+          <Button variant="secondary" size="sm" title={revising ? "Revise this draft in place without launching workers" : "Request a draft plan without launching workers"} loading={work.saving === "plan"} disabled={!!work.saving || stale || !draft?.text.trim() || !!work.readError} onclick={() => send("plan")}><Icon name="list-checks" size={14} />{revising ? "Revise draft" : "Plan"}</Button>
+          <Button variant="primary" size="sm" loading={work.saving === "chat"} disabled={!!work.saving || stale || !draft?.text.trim() || !!work.readError} onclick={() => send("chat")}><Icon name="send" size={14} />{manager.busy ? "Queue" : "Send"}</Button>
         </div>
       </div>
     {/if}

@@ -261,7 +261,7 @@ func (n *Native) goalEnv(g goal.Goal, a goal.Attempt, root string, kind agent.Ki
 	// Strict allowlist: upstream, Linear, SSH and arbitrary project environment
 	// never cross into a goal worker, even if ordinary sandbox PassEnv lists them.
 	allowed := []string{"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "OPENROUTER_API_KEY"}
-	omit := n.Cfg.Linear.CredentialNames()
+	omit := n.Cfg.LinearCredentialNames()
 	for _, name := range n.Cfg.Sandbox.EffectivePassEnv() {
 		if slices.Contains(allowed, name) && !slices.Contains(omit, name) {
 			value, ok := os.LookupEnv(name)

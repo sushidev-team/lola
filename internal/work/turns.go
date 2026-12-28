@@ -15,40 +15,68 @@ import (
 )
 
 // Enqueue records user input before returning, without starting an agent.
-// Turn ownership is pinned to the current manager revision.
+// The CLI can omit revisions to use current settings. A client passing
+// revisions must never silently use a different manager or ticket.
 func (x *Image) Enqueue(a Change, c Context) error {
 	m := x.Manager(a.ManagerID)
 	if m == nil || m.Paused {
 		return errors.New("choose an active manager")
 	}
+	if (a.Rev != 0 && a.Rev != m.Rev) || (a.TicketID == "" && a.TicketRev != 0) {
+		return stale
+	}
+	if err := checkTurnAgent(m, c); err != nil {
+		return err
+	}
 	if a.Op == "run" {
 		a.Text = m.Routine
-		m.LastRun = stamp(c.Now)
 	}
 	if a.Text == "" {
 		return errors.New("message required")
 	}
-	var draft int
+	q := Turn{Manager: m.ID, Ticket: a.TicketID, Op: a.Op, Text: a.Text, Rev: m.Rev, EventID: x.LastEvent + 1}
 	if a.TicketID != "" {
 		t := x.Ticket(a.TicketID)
 		if t == nil || t.Manager != m.ID || !inScope(m, t, c) {
 			return errors.New("ticket is outside this manager’s scope")
 		}
+		if a.TicketRev != 0 && a.TicketRev != t.Rev {
+			return stale
+		}
+		q.TicketRev = t.Rev
 		if a.Op == "plan" && t.State == "draft" && len(x.Children(t.ID)) == 0 {
-			draft = t.Rev
+			q.DraftRev = t.Rev
 		}
 	}
 	if len(x.Queue) >= 100 {
 		return errors.New("manager queue full")
 	}
 	m.Busy = true
-	x.Queue = append(x.Queue, Turn{Manager: m.ID, Ticket: a.TicketID, Op: a.Op, Text: a.Text, Rev: m.Rev, EventID: x.LastEvent + 1, DraftRev: draft})
+	x.Queue = append(x.Queue, q)
 	kind := "user"
 	if a.Op == "run" {
+		m.LastRun = stamp(c.Now)
 		kind = "routine"
 	}
 	x.Add(c.Now, m.ID, a.TicketID, kind, a.Text, "")
 	return nil
+}
+
+func checkTurnAgent(m *Manager, c Context) error {
+	if m.Agent == "" && c.DefaultAgent == "opencode" {
+		return errors.New("Choose Claude or Codex in manager settings before starting a turn")
+	}
+	return nil
+}
+
+// A queued request can outlive a ticket edit, reassignment, or a change to
+// the configured projects. Verify its focus both before and after the call.
+func (x *Image) currentFocus(q Turn, m *Manager, c Context) bool {
+	if q.Ticket == "" {
+		return true
+	}
+	t := x.Ticket(q.Ticket)
+	return t != nil && t.Manager == m.ID && t.Rev == q.TicketRev && inScope(m, t, c)
 }
 
 func inScope(m *Manager, t *Ticket, c Context) bool {
@@ -75,6 +103,17 @@ func (x *Image) Schedule(m *Manager, c Context) error {
 	if !Due(m, c.Now) {
 		return Unchanged
 	}
+	key := "routine:" + m.ID
+	if err := checkTurnAgent(m, c); err != nil {
+		// Advance the clock without enqueueing. Report this hold only once
+		// and replace the digest so the first eligible check runs again.
+		m.LastRun = stamp(c.Now)
+		if x.Observed[key] != "unsupported" {
+			x.Observed[key] = "unsupported"
+			x.Add(c.Now, m.ID, "", "error", err.Error(), "")
+		}
+		return nil
+	}
 	var facts []string
 	for _, p := range c.Projects {
 		if m.Allows(p) {
@@ -94,7 +133,6 @@ func (x *Image) Schedule(m *Manager, c Context) error {
 	sort.Strings(facts)
 	raw, _ := json.Marshal([]any{m.Rev, facts})
 	current := fmt.Sprintf("%x", sha256.Sum256(raw))
-	key := "routine:" + m.ID
 	if x.Observed[key] == current {
 		m.LastRun = stamp(c.Now)
 		return nil
@@ -159,8 +197,11 @@ func (x *Image) BeginTurn(q Turn) error {
 // so old summaries cannot reintroduce a removed project.
 func (x *Image) Prompt(q Turn, c Context) (string, string, error) {
 	m := x.Manager(q.Manager)
-	if m == nil || m.Paused || m.Rev != q.Rev {
+	if m == nil || m.Paused || m.Rev != q.Rev || !x.currentFocus(q, m, c) {
 		return "", "", stale
+	}
+	if err := checkTurnAgent(m, c); err != nil {
+		return "", "", err
 	}
 	var ids []string
 	for _, p := range c.Projects {
@@ -201,7 +242,7 @@ func (x *Image) Prompt(q Turn, c Context) (string, string, error) {
 		}
 		if e.Ticket != "" {
 			t := x.Ticket(e.Ticket)
-			if t == nil || !inScope(m, t, c) {
+			if t == nil || t.Manager != m.ID || !inScope(m, t, c) {
 				continue
 			}
 		}
@@ -304,7 +345,9 @@ func (x *Image) applyPlan(q Turn, c Context, raw string) error {
 }
 
 func (x *Image) FinishTurn(q Turn, c Context, out string, failed error) error {
-	i := slices.IndexFunc(x.Queue, func(v Turn) bool { return v.Manager == q.Manager && v.Started && v.Rev == q.Rev })
+	i := slices.IndexFunc(x.Queue, func(v Turn) bool {
+		return v.Manager == q.Manager && v.Started && v.Rev == q.Rev && v.EventID == q.EventID
+	})
 	if i < 0 {
 		return Unchanged
 	}
@@ -314,6 +357,11 @@ func (x *Image) FinishTurn(q Turn, c Context, out string, failed error) error {
 	}
 	x.Queue = slices.Delete(x.Queue, i, i+1)
 	m.Busy = slices.ContainsFunc(x.Queue, func(v Turn) bool { return v.Manager == q.Manager })
+	if !x.currentFocus(q, m, c) {
+		// Consume the stale turn without attaching output to a moved ticket.
+		x.Add(c.Now, m.ID, "", "error", "The selected ticket changed. Review it and send the request again.", "")
+		return nil
+	}
 	if failed != nil {
 		x.Add(c.Now, q.Manager, q.Ticket, "error", failed.Error(), "")
 		return nil

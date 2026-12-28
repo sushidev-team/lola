@@ -25,7 +25,7 @@ func (x *Image) Eligibility(t *Ticket, c Context) string {
 	if !m.Allows(p) || p != grant {
 		return "Project changed. Cancel and review the plan again."
 	}
-	if why := x.Dependency(t); why != "" {
+	if why := x.dependency(t, c); why != "" {
 		return why
 	}
 	if t.Parent != "" {
@@ -33,9 +33,20 @@ func (x *Image) Eligibility(t *Ticket, c Context) string {
 		if root.State != "running" {
 			return "Review parent before continuing"
 		}
+		pending := map[string]bool{}
+		for _, a := range x.Attempts {
+			if a.Result == "" {
+				pending[a.Session] = true
+			}
+		}
 		active := 0
 		for _, v := range x.Children(root.ID) {
-			if v.State == "running" || v.State == "blocked" {
+			// A cancellation or failure does not kill its tmux worker. Count
+			// pending launches even before the session store can see them.
+			if v.State == "done" || v.State == "review" {
+				continue
+			}
+			if v.State == "running" || slices.ContainsFunc(v.Sessions, func(id string) bool { return pending[id] || c.occupied(id) }) {
 				active++
 			}
 		}
@@ -96,6 +107,12 @@ func (x *Image) FinishLaunch(index int, ok bool, detail string, now time.Time) {
 
 func (x *Image) Observe(c Context) error {
 	changed := x.observeWatches(c)
+	pending := map[string]bool{}
+	for _, a := range x.Attempts {
+		if a.Result == "" {
+			pending[a.Session] = true
+		}
+	}
 	for _, t := range x.Tickets {
 		if len(t.Sessions) == 0 || t.State == "draft" || t.State == "ready" || t.State == "cancelled" || t.State == "failed" {
 			continue
@@ -105,6 +122,9 @@ func (x *Image) Observe(c Context) error {
 			continue
 		}
 		id := t.Sessions[len(t.Sessions)-1]
+		if pending[id] {
+			continue
+		}
 		s := c.Sessions[id]
 		if s.ID == "" || !slices.Contains(t.Projects, s.Project) {
 			if t.State == "running" {
@@ -131,7 +151,7 @@ func (x *Image) Observe(c Context) error {
 			}
 			changed = true
 		}
-		if head := x.Accepted[t.ID]; (t.State == "review" || t.State == "done") && s.Head != head {
+		if head := x.Accepted[t.ID]; (t.State == "review" || t.State == "done") && s.Head != "" && s.Head != head {
 			t.State = "running"
 			t.Reason = "Candidate changed since review. Check the new revision."
 			t.Evidence = ""
