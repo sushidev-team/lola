@@ -51,7 +51,11 @@
   ];
   const forms=new URLSearchParams(location.search).has("forms");
   const bodies=[
-    ["android","signal","#abc7df","#59f5ef"],["spirit","wisps","#dcdcff","#82efe7"],
+    ["Alloy","#40455c","#ff6f56",{head:"optic",body:"panel",arms:"plated",legs:"jointed"}],
+    ["Pollen","#635295","#fbe973",{head:"screen",body:"tunic",back:"wings",arms:"mittens",effect:"leaves"}],
+    ["Tides","#5086ab","#ace6f2",{head:"bubble",body:"tail",arms:"jointed",effect:"bubbles"}],
+    ["Orbit","#a76e96","#69f3ce",{body:"plates",legs:"plated"}],
+    ["android","signal","#abc7df","#202030"],["spirit","wisps","#dcdcff","#82efe7"],
     ["fae","leaves","#48b895","#ffdf8a"],["merfolk","bubbles","#5896de","#a9fff5"],
     ["astronaut","stars","#f9f2d4","#ff8b57"],["android","fire","#fd8e61","#fff5bc"],
     ["spirit","stars","#92e9ff","#e1a1ff"]
@@ -61,8 +65,15 @@
     const [hat,outfit,prop,cloth,trim,eyes,neck]=samples[index];
     const scene=wardrobe || forms ? {gear:{hat,outfit,prop,cloth,trim,eyes,neck},layers:[],frames:[[68,-23,0,0,0,0],[72,-40,8,0,4,6],[66,-35,-5,0,2,-3],[63,-25,0,0,0,0]]} : undefined;
     if(forms) {
-      const [form,effect,cloth,trim]=bodies[index];
-      scene.gear={form,effect,cloth,trim};
+      const [form,a,b,d]=bodies[index];
+      scene.gear=typeof d==="object" ? {cloth:a,trim:b,...d} : {form,effect:a,cloth:b,trim:d};
+      if(index===3) scene.layers=[
+        {part:"prop",shape:"oval",fill:"#ffc867",points:[0,0,21,21]},
+        {part:"prop",shape:"oval",fill:"#ffeab2",points:[-6,-8,8,5]},
+        {part:"prop",shape:"curve",fill:"#335575",points:[7,-30,10,4,23,30,-12]},
+        {part:"prop",shape:"curve",fill:"#9afafa",points:[4,-30,10,4,23,30,-12]},
+        {part:"shoulder",shape:"box",fill:"#ffd780",points:[0,0,27,17]},
+      ];
     }
     const design = forms ? generateCharacter(customKey(name,"",0,String(index))) : wardrobe || custom ? generateCharacter(customKey(name,"",0)) : undefined;
     const row = forms || wardrobe ? 6 : design?.row ?? index;

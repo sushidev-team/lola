@@ -8,11 +8,18 @@ import (
 )
 
 type AvatarLayer struct {
+	Shape  string    `json:"shape,omitempty"`
 	Part   string    `json:"part,omitempty"`
 	Fill   string    `json:"fill"`
 	Points []float64 `json:"points"`
 }
 type AvatarGear struct {
+	Head string `json:"head,omitempty"`
+	Body string `json:"body,omitempty"`
+	Arms string `json:"arms,omitempty"`
+	Legs string `json:"legs,omitempty"`
+	Back string `json:"back,omitempty"`
+
 	Neck   string `json:"neck,omitempty"`
 	Form   string `json:"form,omitempty"`
 	Effect string `json:"effect,omitempty"`
@@ -43,8 +50,8 @@ func (l *providerLayer) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return err
 	}
-	if len(fields) < 8 || len(fields) > 66 {
-		return errors.New("invalid polygon length")
+	if len(fields) < 6 || len(fields) > 67 {
+		return errors.New("invalid layer length")
 	}
 	if err := json.Unmarshal(fields[0], &l.Part); err != nil {
 		return err
@@ -52,7 +59,17 @@ func (l *providerLayer) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(fields[1], &l.Fill); err != nil {
 		return err
 	}
-	for _, f := range fields[2:] {
+	fields = fields[2:]
+	if fields[0][0] == '"' {
+		if err := json.Unmarshal(fields[0], &l.Shape); err != nil {
+			return err
+		}
+		fields = fields[1:]
+	}
+	for _, f := range fields {
+		if string(f) == "null" {
+			return errors.New("missing coordinate")
+		}
 		var value float64
 		if err := json.Unmarshal(f, &value); err != nil {
 			return err
@@ -82,6 +99,11 @@ func ParseAvatar(raw string) *AvatarScene {
 	}
 	if g := s.Gear; g != nil {
 		// Unknown optional accessories should not discard an otherwise valid design.
+		g.Head = choice(g.Head, "screen", "hood", "bubble", "fins", "optic")
+		g.Body = choice(g.Body, "panel", "plates", "tunic", "wisp", "tail")
+		g.Arms = choice(g.Arms, "jointed", "plated", "mittens")
+		g.Legs = choice(g.Legs, "jointed", "plated")
+		g.Back = choice(g.Back, "wings")
 		g.Form = choice(g.Form, "android", "spirit", "fae", "merfolk", "astronaut")
 		g.Effect = choice(g.Effect, "fire", "stars", "bubbles", "signal", "leaves", "wisps")
 		g.Motion = choice(g.Motion, "scan", "conjure", "present", "toss", "wave")
@@ -105,11 +127,11 @@ func ParseAvatar(raw string) *AvatarScene {
 	}
 	for _, l := range s.Layers {
 		switch l.Part {
-		case "", "badge", "prop", "hat", "face", "torso", "leftShin", "rightShin":
+		case "", "back", "shoulder", "cuff", "badge", "prop", "hat", "face", "torso", "leftShin", "rightShin":
 		default:
 			return nil
 		}
-		if !avatarFill.MatchString(l.Fill) || len(l.Points) < 6 || len(l.Points) > 64 || len(l.Points)%2 != 0 {
+		if !avatarFill.MatchString(l.Fill) || !validShape(l.Shape, l.Points) {
 			return nil
 		}
 		for _, p := range l.Points {
@@ -134,6 +156,20 @@ func ParseAvatar(raw string) *AvatarScene {
 		scene.Layers = append(scene.Layers, AvatarLayer(l))
 	}
 	return scene
+}
+
+func validShape(shape string, p []float64) bool {
+	switch shape {
+	case "", "polygon":
+		return len(p) >= 6 && len(p) <= 64 && len(p)%2 == 0
+	case "oval", "box":
+		return len(p) == 4 && p[2] > 0 && p[3] > 0 && p[0]-p[2] >= -32 && p[0]+p[2] <= 32 && p[1]-p[3] >= -32 && p[1]+p[3] <= 32
+	case "stroke":
+		return len(p) >= 5 && len(p) <= 33 && len(p)%2 == 1 && p[0] >= 1 && p[0] <= 14
+	case "curve":
+		return len(p) == 7 && p[0] >= 1 && p[0] <= 14
+	}
+	return false
 }
 
 func choice(value string, options ...string) string {

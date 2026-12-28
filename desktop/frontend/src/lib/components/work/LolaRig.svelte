@@ -11,7 +11,7 @@
   import { skeleton, reach, stance, step } from "./rig";
 
   import type { AvatarScene } from "$lib/work";
-  import { sceneFrame } from "./scene";
+  import { resolveGear, sceneFrame } from "./scene";
   let { scene, row, pose, paused = false, sample, design }: { scene?:AvatarScene; design?:Character; row:number; pose:Pose; paused?:boolean; sample?:number } = $props();
   // Neck anchors in the original atlas. Preserve the hair, hats and faces.
   const heads = [[159,120],[145,371],[148,618],[149,866],[144,1132],[141,1380]];
@@ -36,8 +36,9 @@
   ];
   const colors = $derived(design?.colors ?? palette[row]);
   const face = $derived(row);
-  const gear = $derived(scene?.gear);
-  const floating = $derived(gear?.form==="spirit" || gear?.form==="merfolk" || gear?.form==="fae");
+  const gear = $derived(resolveGear(scene));
+  const legless = $derived(gear?.body==="wisp" || gear?.body==="tail");
+  const floating = $derived(legless || gear?.back==="wings");
   let visible = $state(true);
   const animate = $derived(visible && !paused && sample===undefined);
   const seed = $derived(design?.seed ?? 0);
@@ -113,7 +114,19 @@
   {#if parts[part]}
     <g data-costume={part} {transform}>
       {#each parts[part] ?? [] as layer,i}
-        <polygon points={layer.points.join(" ")} fill={layer.fill} stroke={i===0 ? ink : "none"}/>
+        {@const p=layer.points}
+        {@const outline=i===0 ? ink : "none"}
+        {#if layer.shape==="oval"}
+          <ellipse cx={p[0]} cy={p[1]} rx={p[2]} ry={p[3]} fill={layer.fill} stroke={outline}/>
+        {:else if layer.shape==="box"}
+          <rect x={p[0]-p[2]} y={p[1]-p[3]} width={2*p[2]} height={2*p[3]} rx="4" fill={layer.fill} stroke={outline}/>
+        {:else if layer.shape==="stroke"}
+          <polyline points={p.slice(1).join(" ")} stroke={layer.fill} stroke-width={p[0]}/>
+        {:else if layer.shape==="curve"}
+          <path d={`M${p[1]} ${p[2]}Q${p[3]} ${p[4]} ${p[5]} ${p[6]}`} stroke={layer.fill} stroke-width={p[0]}/>
+        {:else}
+          <polygon points={p.join(" ")} fill={layer.fill} stroke={outline}/>
+        {/if}
       {/each}
     </g>
   {/if}
@@ -181,7 +194,11 @@
 
 {#snippet arm(angle:number, bend:number, side:number)}
   <g data-joint={side===1 ? "farShoulder" : "shoulder"} transform="translate({side*skeleton.shoulderX} {skeleton.shoulderY}) rotate({angle})">
-    {#if gear?.form==="android"}
+    {#if gear?.arms==="plated"}
+      <path d="M-6 0V28M6 0V28" stroke="#aabbcb" stroke-width="6"/>
+      <path d="M-17 8Q-15 -17 0 -16Q17 -17 18 9L0 15Z" fill="#687689"/>
+      <path d="M-9 -6L1 -10L12 -4" stroke="#e1edfa" stroke-width="3"/>
+    {:else if gear?.arms==="jointed"}
       <rect x="-12" y="-10" width="24" height="42" rx="10" fill={gear.cloth}/>
       <circle r="8" fill={gear.trim}/>
     {:else if art}{@render paint(art.upper)}{:else}
@@ -189,13 +206,19 @@
       <path d="M0 0V28" stroke={colors[0]} stroke-width="21"/>
       <path d="M-5 0V22" stroke={row===0 ? "white" : colors[1]} stroke-width="4"/>
     {/if}
+    {@render costume("shoulder","scale(.5)")}
     <g transform="translate(0 {skeleton.upperArm}) rotate({bend})">
-      {#if art}{@render paint(art.lower)}{:else}
+      {#if gear?.arms==="plated"}
+        <path d="M-13 0L-8 26H9L14 0Z" fill="#94a7ba"/>
+        <path d="M-4 4L-2 17" stroke="#f6fbff"/>
+        <circle r="8" fill="#424e64"/>
+      {:else if art}{@render paint(art.lower)}{:else}
         <path d="M0 0V23" stroke={ink} stroke-width="26"/>
         <path d="M0 0V23" stroke={row===5 ? skin : colors[0]} stroke-width="18"/>
         <path d="M-5 0V17" stroke={row===0 ? "white" : colors[1]} stroke-width="3"/>
         <path d="M-8 20H8" stroke={colors[1]} stroke-width="5"/>
       {/if}
+      {@render costume("cuff","translate(0 16) scale(.4 .25)")}
       {#if side === 1 && row !== 0 && row !== 1 && row !== 5}
         <g transform="translate(0 {skeleton.forearm}) rotate({-angle-bend-joints.spine})">
           {#if scene && frame}
@@ -218,9 +241,12 @@
           <path d="M-13 -8L-16 -2" stroke="#ff8988" stroke-width="6"/>
         </g>
       {/if}
-      {#if gear?.form==="android" || gear?.form==="spirit"}
+      {#if gear?.arms==="plated"}
+        <rect x="-10" y="23" width="21" height="18" rx="6" fill="#485166"/>
+        <path d="M-3 27V33M4 27V33" stroke="#c1ccdc" stroke-width="3"/>
+      {:else if gear?.arms==="jointed" || gear?.arms==="mittens"}
         <circle cy="31" r="11" fill={gear.cloth}/>
-        {#if gear.form==="android"}<path d="M-1 35L7 39" stroke-width="4"/>{/if}
+        {#if gear.arms==="jointed"}<path d="M-1 35L7 39" stroke-width="4"/>{/if}
       {:else if art}{@render paint(art.hand)}{:else}
         <path d="M-8 24Q-12 33 -5 38Q5 43 10 34L10 28L6 24Z" fill={skin}/>
         <path d="M-6 28L-1 29" stroke="#dc906f" stroke-width="3"/>
@@ -239,7 +265,12 @@
     <g transform="translate(0 {skeleton.thigh}) rotate({bend})">
       {#if parts[shin]}
         {@render costume(shin,"translate(0 21) scale(.8 .65625)")}
-      {:else if gear?.form==="android"}
+      {:else if gear?.legs==="plated"}
+        <path d="M-12 0H12L9 25H-9Z" fill="#8694a7"/>
+        <circle r="9" fill="#3b455b"/>
+        <path d="M-5 10V20" stroke="#eff8ff"/>
+        <path transform="translate(0 24) rotate({-(angle+bend)*.84})" d="M-12 -4H10L24 8V17H-14Z" fill="#485267"/>
+      {:else if gear?.legs==="jointed"}
         <rect x="-13" y="-6" width="26" height="34" rx="8" fill={gear.cloth}/>
         <circle r="8" fill={gear.trim}/>
         <g transform="translate(0 24) rotate({-(angle+bend)*.84})">
@@ -287,7 +318,7 @@
       <Form {gear} {seed} {animate} part="back"/>
       <Form {gear} {seed} {animate} part="effect"/>
     {/if}
-    {#if floating && gear?.form!=="fae"}
+    {#if legless}
       <g data-joint="hip" transform="translate(-15 0)"/>
       <g data-joint="farHip" transform="translate(15 0)"/>
     {:else}
@@ -299,8 +330,9 @@
     {/if}
     <g data-joint="spine" transform="rotate({joints.spine})">
       <g class:breathing={pose==="idle" && !paused && sample===undefined}>
+        {@render costume("back","translate(-42 -38) scale(1.7 2)")}
         {#if row !== 2 && !atDesk}{@render arm(joints.farShoulder,joints.farElbow,1)}{/if}
-        {#if gear?.form}
+        {#if gear?.body}
           <Form {gear} {seed} part="body"/>
           {@render costume("badge","translate(15 -21) scale(.26)")}
         {:else}
@@ -338,7 +370,7 @@
         <g data-joint="neck" transform="translate(0 {skeleton.neckY}) rotate({joints.neck})">
           {#if art}
             {@render paint(art.back)}
-            {#if gear?.form==="android" || gear?.form==="spirit"}
+            {#if gear?.head==="screen" || gear?.head==="hood"}
               <Form {gear} {seed} part="head" happy={pose==="done"}/>
             {:else}
             {@render paint([art.neck])}
@@ -346,9 +378,9 @@
             {@render paint(pose==="done" ? art.joy : art.eyes)}
             {@render paint([pose==="done" ? art.cheering : art.mouth])}
             {@render paint(art.top)}
-            {#if gear}<Accessories {gear} piece="eyes"/>{/if}
-            {#if gear?.form}
-              <Form {gear} {seed} part="head"/>
+            {#if gear && !gear.head}<Accessories {gear} piece="eyes"/>{/if}
+            {#if gear?.head}
+              <Form {gear} {seed} part="head" {animate}/>
             {:else if gear?.hat}
               <Accessories {gear} piece="hat"/>
             {:else}

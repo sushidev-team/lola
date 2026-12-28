@@ -49,7 +49,9 @@ A custom name starts a local preview after a 450 ms typing pause. **Creating ava
 
 After a 700 ms pause (1.2 seconds with instructions or appearance preferences), the desktop editor requests a tool-free preview for a new or edited custom design. Rapid changes coalesce and stale replies are ignored. Saving joins a matching in-flight call or reuses its result from the daemon cache (32 designs for up to 30 minutes). Saving without a cached preview queues generation. **Customize** adds optional appearance and motion preferences. **Regenerate** changes the design seed and requests another preview. The model receives that seed, preferences, name and standing instructions. Existing fixed selections remain until customized.
 
-Artwork uses the configured draft profile. With profiles disabled, Claude uses Haiku and Codex uses low reasoning effort. Compact polygon tuples expand into the same validated stored layers.
+The runtime design guide is [avatar_design.md](../internal/daemon/avatar_design.md). The daemon embeds it for both providers. This works with tool-free calls and requires no separate skill installation. Update the guide alongside the parser and renderer. Never introduce a name-to-costume table. If a brief needs new imagery, try composing it with existing slots first.
+
+Artwork uses the configured draft profile. With profiles disabled, Claude uses Haiku and Codex uses low reasoning effort. Compact tuples describe polygons, boxes, ellipses, strokes and quadratic curves. The daemon checks the coordinate ranges, shape dimensions and point counts. The renderer accepts drawing data only.
 
 Layers use coordinates from −32 to 32. Attach hats and facial details to the neck, clothing to the torso and replacement lower legs to the knee joint. Use fitted glasses or a patch for eyewear. Arbitrary face polygons are ignored, including on older designs, to keep the expression legible. A replacement shin includes the foot and reaches the floor at y=32. Untagged layers belong to the hand prop for compatibility. Keep new subjects in model output without adding name-specific cases.
 
@@ -63,7 +65,7 @@ For new tools, start with the existing stance and add any contact motion in `des
 
 ### Whole-body designs
 
-Open `/lola-baseline.html?forms` to compare mechanical, spectral, winged, aquatic and space designs. This gallery uses fixed combinations and poses. The model selects form, motion, effect and palette independently from the name and brief. Custom art remains available for unusual props and details. A new form should change the outline at 44 px, keep the head attached through the jump and respect reduced motion. Keep the rig, validated choices and provider instructions in sync.
+Open `/lola-baseline.html?forms` to compare mechanical, spectral, winged, aquatic and space designs. This gallery uses fixed combinations and poses. The model chooses head, torso, arms, legs, back, gesture, effect and palette independently. Legacy forms expand into these parts in `scene.ts`. Custom art remains available for unusual props and details. A new silhouette should change the outline at 44 px, keep the head attached through the jump and respect reduced motion. Keep the rig, validated choices and provider instructions in sync.
 
 Short responses can omit polygon layers and frame arrays. The daemon expands motion names to validated wrist and spine targets. Explicit frames still work. Two previews can overlap so a stale request need not block the newest draft.
 
@@ -71,9 +73,13 @@ Short responses can omit polygon layers and frame arrays. The daemon expands mot
 
 ### Accessory baseline
 
-Open `/lola-baseline.html?gear` to review fitted gear in every pose at 44, 72 and 132 px. The examples are fixtures. The model picks independent pieces and colors for each manager. Keep the choices in `work_avatar.go`, the validation in `internal/work/avatar.go` and the drawings in `Accessories.svelte` aligned. A custom badge, handheld item, headpiece or shin can accompany fitted gear. If a fitted and a drawn item occupy the same slot, the fitted item wins. Verify hand contact, clear eyes, boot contrast and hat clearance in the jump.
+Open `/lola-baseline.html?gear` to review fitted gear in every pose at 44, 72 and 132 px. The examples are fixtures. The model picks independent pieces and colors for each manager. Keep the choices in `avatar_design.md`, the validation in `internal/work/avatar.go` and the drawings in `Accessories.svelte` aligned. A custom badge, handheld item, headpiece or shin can accompany fitted gear. Drawn hats, props and back pieces override stock pieces in the same slot. Shoulder and cuff details follow both arms. Verify hand contact, clear eyes, boot contrast and hat clearance in the jump.
 
 ![Fitted Lola accessories in motion and at sidebar size](lola-accessories.png)
+
+### Reviewing new designs
+
+The first four rows of the forms gallery exercise new combinations. The remaining rows check compatibility. The gallery verifies renderer behavior only. To assess generation quality, also try previously unseen names in the editor. Hide the labels and check whether the main visual cue remains recognizable at 44 px. Test an abstract responsibility, a profession without a fitted tool and a concrete object. Regenerate once and check that the design varies but the cue survives. A provider call can incur costs.
 
 ### Generated character baseline
 

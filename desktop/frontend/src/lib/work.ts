@@ -12,6 +12,11 @@ export type Automation = {
   lastRun?:string;
 };
 export type AvatarGear = {
+  head?:"screen"|"hood"|"bubble"|"fins"|"optic";
+  body?:"panel"|"plates"|"tunic"|"wisp"|"tail";
+  arms?:"jointed"|"plated"|"mittens";
+  legs?:"jointed"|"plated";
+  back?:"wings";
   form?:"android"|"spirit"|"fae"|"merfolk"|"astronaut";
   effect?:"fire"|"stars"|"bubbles"|"signal"|"leaves"|"wisps";
   motion?:string; neck?:"stethoscope";
@@ -19,7 +24,7 @@ export type AvatarGear = {
 };
 export type AvatarScene = {
   gear?:AvatarGear;
-  layers: {part?: "badge"|"hat"|"face"|"torso"|"leftShin"|"rightShin"|"prop"; fill:string; points:number[]}[];
+  layers: {shape?:"polygon"|"oval"|"box"|"curve"|"stroke"; part?: "back"|"shoulder"|"cuff"|"badge"|"hat"|"face"|"torso"|"leftShin"|"rightShin"|"prop"; fill:string; points:number[]}[];
   frames: number[][];
 };
 

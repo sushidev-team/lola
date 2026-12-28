@@ -47,3 +47,17 @@ func TestAvatarProfessionalGear(t *testing.T) {
 		t.Fatalf("unexpected gear %+v", s)
 	}
 }
+
+func TestAvatarIndependentPartsAndShapes(t *testing.T) {
+	const base = `{"gear":{"head":"screen","body":"tail","arms":"plated","back":"wings","motion":"scan"},"layers":[`
+	const drawing = `["prop","#ffcc00","oval",0,0,20,20],["back","#ffcc00","box",0,0,12,16],["prop","#123456","curve",5,-30,10,4,23,30,-12],["cuff","#ffeecc","stroke",4,-10,5,10,5]`
+	s := ParseAvatar(base + drawing + "]}")
+	if s == nil || s.Gear.Body != "tail" || s.Gear.Head != "screen" || s.Gear.Back != "wings" || s.Gear.Arms != "plated" || s.Layers[2].Shape != "curve" || len(s.Frames) != 4 {
+		t.Fatalf("invalid design: %+v", s)
+	}
+	for _, bad := range []string{`"oval",20,0,22,10`, `"box",0,0,-1,10`, `"stroke",20,0,0,1,1`, `"curve",2,3,4,5,6`, `"script",1,2,3,4`, `"oval",null,0,4,4`} {
+		if ParseAvatar(base+`["prop","#ffcc00",`+bad+"]]}") != nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+}

@@ -51,3 +51,12 @@ it("keeps unfamiliar roles neutral and loops a custom gesture through its restin
   expect(sceneFrame(scene,2.8)).toEqual(scene.frames[0]);
   expect(sceneFrame(scene,2.8/6)[0]).toBeCloseTo(65);
 });
+
+import { resolveGear } from "./scene";
+
+it("mixes independent parts and gives custom drawings priority without mutating saved art",()=>{
+  const gear={form:"android",body:"tail",back:"wings",hat:"cap",prop:"book",cloth:"#ffeeff",trim:"#525793"} as const;
+  const scene={gear,frames:[],layers:[{part:"prop" as const,shape:"oval" as const,fill:"#ffaabb",points:[0,0,24,24]}]};
+  expect(resolveGear(scene)).toMatchObject({head:"screen",body:"tail",arms:"jointed",back:"wings",prop:undefined});
+  expect(scene.gear.prop).toBe("book");
+});
