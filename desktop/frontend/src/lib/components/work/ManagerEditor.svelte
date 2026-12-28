@@ -88,7 +88,7 @@
           if (!stale) result={key,error:message};
         }
       });
-    },1200);
+    },instructions.trim() || avatarBrief.trim() ? 1200 : 700);
     return ()=>{stale=true; clearTimeout(timer);};
   });
   let projects = $state(initial?.projects.slice() ?? seed.projects?.slice() ?? [...nav.scopeNames]);

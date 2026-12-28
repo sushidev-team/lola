@@ -406,7 +406,7 @@ func (d *Daemon) startTurn(ctx context.Context, q work.Turn, c work.Context) {
 			if why := d.dispatchHold(turn, "", time.Now()); why != "" {
 				err = errors.New(why)
 			} else {
-				out, err = d.managerComplete(turn, m.Agent, instruction, input)
+				out, err = d.managerComplete(turn, m.Agent, "plan", instruction, input)
 				if err != nil {
 					err = errors.New("Manager turn failed. Check the selected agent, authentication and usage limits before retrying.")
 				}
@@ -431,13 +431,21 @@ func (d *Daemon) startTurn(ctx context.Context, q work.Turn, c work.Context) {
 	}()
 }
 
-func (d *Daemon) managerComplete(ctx context.Context, kind, instruction, input string) (string, error) {
+func (d *Daemon) managerComplete(ctx context.Context, kind, action, instruction, input string) (string, error) {
 	d.mu.Lock()
 	run := d.planSummarize
 	if kind == "" {
 		kind = d.cfg.AgentForProject("")
 	}
-	profile, enabled := d.cfg.AIProfile(kind, "plan")
+	profile, enabled := d.cfg.AIProfile(kind, action)
+	if action == "draft" && !enabled {
+		// Keep artwork independent of the model used for planning.
+		profile = config.DefaultAIProvider(kind).Profiles["fast"]
+		if kind == "codex" {
+			profile.Effort = "low"
+		}
+		enabled = true
+	}
 	omit := d.cfg.LinearCredentialNames()
 	d.mu.Unlock()
 	if run != nil {
