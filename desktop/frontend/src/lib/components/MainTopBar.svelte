@@ -37,6 +37,8 @@
 
   const crumbs = $derived.by<Crumb[]>(() => {
     switch (nav.view) {
+      case "work":
+        return [{ text: "Work" }];
       case "home":
         return [{ text: "Projects" }];
       case "team":
@@ -69,11 +71,11 @@
   // Mirrors <SidebarStatus>'s health read so the collapsed-sidebar alarm below
   // fires on the same condition the sidebar chip does.
   const daemonOk = $derived(
-    store.alive && !!store.status && store.status.runtimeOk && store.status.linearOk,
+    store.alive && !!store.status && store.status.runtimeOk && (store.status.linearDisabled || store.status.linearOk),
   );
   const daemonHealth = $derived(
     store.status
-      ? `Runtime ${store.status.runtimeOk ? "works" : "fails"}, Linear ${store.status.linearOk ? "connected" : "unreachable"}`
+      ? `Runtime ${store.status.runtimeOk ? "works" : "fails"}, Linear ${store.status.linearDisabled ? "off" : store.status.linearOk ? "connected" : "unreachable"}`
       : "Health unknown",
   );
 
@@ -113,6 +115,9 @@
   {/if}
 
   {#if inSession}
+    {#if nav.focusedTerm === nav.fromWork}
+      <Button size="xs" title="Back to Work" onclick={() => nav.goWork()}><Icon name="arrow-left" size={13} /> Work</Button>
+    {/if}
     <SessionBar sessionId={nav.focusedTerm} {compact} />
   {/if}
 
@@ -122,7 +127,7 @@
       size="xs"
       title="Back to sessions (Esc)"
       aria-label="Back to sessions"
-      onclick={() => nav.goCockpit(nav.scoped ? nav.project : "")}
+      onclick={() => nav.view === "work" ? nav.returnToCode() : nav.goCockpit(nav.scoped ? nav.project : "")}
     >
       <Icon name="chevron-left" class="size-3.5" />
     </Button>

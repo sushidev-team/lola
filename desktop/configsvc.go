@@ -845,6 +845,9 @@ type ProjectExecutionDTO struct {
 // values are the RESOLVED ones (see config.ResolveInheritance); Inherits says
 // which of them came from [defaults] rather than the project itself.
 type ProjectFormDTO struct {
+	// Read-only, from disk so the editor works even when the daemon is down.
+	LinearDisabled bool `json:"linearDisabled,omitempty"`
+
 	// InitialGroup files a new project in the group that opened the form.
 	InitialGroup string `json:"initialGroup,omitempty"`
 
@@ -940,9 +943,7 @@ func (s *ConfigService) GetProject(name string) (ProjectFormDTO, error) {
 		return ProjectFormDTO{}, err
 	}
 	if name == "" {
-		// Enabled stays false here: a project without a team polls nothing,
-		// so the form turns Enabled on itself once a team is chosen for a NEW
-		// project (unless the human already set the box), never before.
+		// New connections start in browse mode. Pickup is an explicit choice.
 		// Resolve against a scratch config so the new project's ghosts show the
 		// [defaults] values the real project will inherit once saved.
 		scratch := *cfg
@@ -950,13 +951,16 @@ func (s *ConfigService) GetProject(name string) (ProjectFormDTO, error) {
 		scratch.ResolveInheritance()
 		dto := projectDTO(&scratch.Projects[0])
 		dto.IsNew = true
+		dto.LinearDisabled = cfg.LinearDisabled()
 		return dto, nil
 	}
 	p := cfg.ProjectByName(name)
 	if p == nil {
 		return ProjectFormDTO{}, errors.New("no such project: " + name)
 	}
-	return projectDTO(p), nil
+	dto := projectDTO(p)
+	dto.LinearDisabled = cfg.LinearDisabled()
+	return dto, nil
 }
 
 // labelsDTO marshals a nil label list as [] rather than null for the frontend.
@@ -1693,15 +1697,12 @@ type SetupResultDTO struct {
 	Message        string `json:"message"`
 }
 
-// Setup writes the initial config.toml from the wizard: it stores the Linear key
+// Setup writes the initial config.toml from the wizard: it stores an optional Linear key
 // in the Keychain (falling back to an env var by name if that fails) and saves
 // general defaults. Projects are added separately; rerunning setup preserves
 // existing projects and unrelated settings. The key never enters config.toml.
 func (s *ConfigService) Setup(dto SetupDTO) (SetupResultDTO, error) {
 	key := strings.TrimSpace(dto.LinearKey)
-	if key == "" {
-		return SetupResultDTO{}, errors.New("Linear API key is required")
-	}
 	cfg, path, err := loadConfig()
 	if err != nil {
 		return SetupResultDTO{}, err
@@ -1726,7 +1727,10 @@ func (s *ConfigService) Setup(dto SetupDTO) (SetupResultDTO, error) {
 	}
 
 	res := SetupResultDTO{}
-	if err := storeLinearKey(setupKeychainService, key); err == nil {
+	if key == "" {
+		// Leave existing integrations untouched on a rerun.
+		res.Message = "Choose a project folder to get started."
+	} else if err := storeLinearKey(setupKeychainService, key); err == nil {
 		cfg.Linear.APIKeyKeychain = setupKeychainService
 		cfg.Linear.APIKeyEnv = ""
 		res.KeychainStored = true

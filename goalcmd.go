@@ -12,9 +12,15 @@ import (
 	"github.com/sushidev-team/lola/internal/tui"
 )
 
+const goalTrackerHelp = `Set "tracker": "local" in the JSON file for a local Goal, including on a connected project.
+Use "tracker": "linear" to bind to a configured Linear team and project. The default
+is local on unbound projects and Linear on configured projects. Local tasks use
+explicit repository IDs in apps and cannot include issue IDs, labels or milestones.
+Accepting a plan does not authorize workers.`
+
 func goalCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "goal", Short: "Plan and track bounded goals in an existing Linear project"}
-	cmd.AddCommand(&cobra.Command{Use: "propose <brief.json>", Short: "Run one bounded coordinator to propose tasks from committed repository context", Args: cobra.ExactArgs(1), RunE: func(c *cobra.Command, args []string) error {
+	cmd := &cobra.Command{Use: "goal", Short: "Plan and track bounded goals locally or with Linear"}
+	cmd.AddCommand(&cobra.Command{Use: "propose <brief.json>", Long: goalTrackerHelp, Short: "Run one bounded coordinator to propose tasks from committed repository context", Args: cobra.ExactArgs(1), RunE: func(c *cobra.Command, args []string) error {
 		b, err := os.ReadFile(args[0])
 		if err != nil {
 			return err
@@ -116,14 +122,14 @@ func goalCmd() *cobra.Command {
 		_ = control.MarkFlagRequired("revision")
 		control.Flags().StringVar(&reason, "reason", "", "Reason recorded in the goal history")
 		if action == "accept-delivery" {
-			control.Short = "Record human acceptance of the exact verified and merged goal delivery"
+			control.Short = "Accept verified local commits or an observed merged PR delivery"
 			_ = control.MarkFlagRequired("reason")
 		}
 		cmd.AddCommand(control)
 	}
 	cmd.AddCommand(&cobra.Command{Use: "list", Short: "List durable goals", Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error { return requestGoal(c, "goals", nil) }})
-	cmd.AddCommand(&cobra.Command{Use: "create <file.json>", Short: "Validate and reserve a goal locally (no Linear writes)", Args: cobra.ExactArgs(1),
+	cmd.AddCommand(&cobra.Command{Use: "create <file.json>", Long: goalTrackerHelp, Short: "Validate and reserve a goal locally (no Linear writes)", Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			b, err := os.ReadFile(args[0])
 			if err != nil {
@@ -138,11 +144,21 @@ func goalCmd() *cobra.Command {
 			}
 			return requestGoal(c, "goalCreate", draft)
 		}})
+	var publishRevision uint64
+	publish := &cobra.Command{Use: "publish <goal-id>", Short: "Reconcile reviewed Linear issues and dependencies without starting workers", Args: cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			if c.Flags().Changed("revision") {
+				return requestGoal(c, "goalPublishReviewed", map[string]any{"id": args[0], "revision": publishRevision})
+			}
+			return requestGoal(c, "goalPublish", protocol.GoalArgs{ID: args[0]})
+		}}
+	publish.Flags().Uint64Var(&publishRevision, "revision", 0, "Require this reviewed revision from goal preview")
+	cmd.AddCommand(publish)
 	for _, action := range []struct{ name, wire, description string }{
 		{"sync-brief", "goalSyncBrief", "Read Linear edits into a durable proposal without overwriting human text"},
 		{"usage", "goalUsage", "Show observed usage, coverage gaps, and accepted goal budgets"},
 		{"show", "goalShow", "Show the goal contract, task routing, and Linear bindings"},
-		{"publish", "goalPublish", "Create or reconcile Linear issues and dependencies; does not start workers"},
+		{"preview", "goalRecovery", "Inspect current revision, recovery options and reserved Linear publication operations"},
 	} {
 		cmd.AddCommand(&cobra.Command{Use: action.name + " <goal-id>", Short: action.description, Args: cobra.ExactArgs(1),
 			RunE: func(c *cobra.Command, args []string) error {

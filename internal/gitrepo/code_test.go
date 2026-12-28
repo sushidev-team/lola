@@ -95,3 +95,27 @@ func TestCodeReaderRejectsUntrustedReferencesBeforeExec(t *testing.T) {
 		}
 	}
 }
+
+func TestBranchCommitPrefersOriginWithoutFetching(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-c", "user.name=Test", "-c", "user.email=test@localhost"}, args...)...)
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, b)
+		}
+	}
+	git("init", "-b", "main")
+	git("commit", "--allow-empty", "-m", "old")
+	r := CodeReader{}
+	first, err := r.BranchCommit(t.Context(), dir, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	git("update-ref", "refs/remotes/origin/main", first)
+	git("commit", "--allow-empty", "-m", "new")
+	got, err := r.BranchCommit(t.Context(), dir, "main")
+	if err != nil || got != first {
+		t.Fatalf("unexpected start %q %v", got, err)
+	}
+}

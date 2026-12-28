@@ -133,6 +133,8 @@ export const TIER: Record<string, Tier> = {
   "remote.pair": "never",
   bulkProjects: "never",
   removeCleanupWorktree: "never",
+  work: "read",
+  workChange: "never",
   worktreeCleanup: "never",
   removeEndedWorktree: "never",
   renameProject: "never",

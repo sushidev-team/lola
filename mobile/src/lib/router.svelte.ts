@@ -22,6 +22,7 @@ export type ConnectState =
   | "no-camera";
 
 export type Route =
+  | { name: "work" }
   | { name: "connect"; state: ConnectState }
   | { name: "tab"; tab: Tab; project?: string; pick?: "prs" | "tickets" | "git" | "graph"; filter?: InboxFilter }
   | { name: "session"; id: string; seg: Seg; pane?: string }
@@ -109,6 +110,8 @@ function parseRoutePart(segs: string[], q: URLSearchParams, ctx: ParseContext): 
   const [head, a, b, c] = segs;
   const inbox: Route = { name: "tab", tab: "inbox" };
   switch (head) {
+    case "work":
+      return segs.length === 1 ? { name: "work" } : null;
     case "connect": {
       if (segs.length > 2) return null;
       const state = a === undefined ? "scan" : a === "scan" ? null : oneOf(CONNECT_STATES, a);
@@ -173,6 +176,8 @@ const enc = encodeURIComponent;
 
 export function formatRoute(r: Route): string {
   switch (r.name) {
+    case "work":
+      return "/work";
     case "connect":
       return r.state === "scan" ? "/connect" : `/connect/${r.state}`;
     case "dev":

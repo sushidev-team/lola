@@ -42,7 +42,7 @@ func main() {
 	config.SetLolaVersion(version)
 	root := &cobra.Command{
 		Use:   "lola",
-		Short: "Lola — run, observe, run again: Linear poller and agent dispatcher",
+		Short: "Lola — manage projects, local tickets and coding agents",
 		// Runtime failures (daemon not running, bad config) are not usage
 		// errors; print them once ourselves below.
 		SilenceUsage:  true,
@@ -80,6 +80,7 @@ func main() {
 		devCmd(),
 		planCmd(),
 		goalCmd(),
+		workCmd(),
 		learnCmd(),
 		profileCmd(),
 		comparisonCmd(),
@@ -666,12 +667,12 @@ func configCmd() *cobra.Command {
 func setupCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "setup",
-		Short: "Run the first-run configuration wizard (Linear key, agent, theme, limits, poll interval); add projects afterwards",
-		Long: "Run the first-run configuration wizard: the Linear API key (checked against Linear, " +
+		Short: "Run the first-run configuration wizard (optional Linear key, agent, theme, limits, poll interval); add projects afterwards",
+		Long: "Run the first-run configuration wizard: the optional Linear API key (checked against Linear, " +
 			"saved in the macOS Keychain), the default coding agent, the theme, the agent limits " +
 			"per project and in total, and the poll interval.\n\n" +
 			"It does not add a project. Add one afterwards in the app or the TUI (`n` on the " +
-			"project list): pick its folder, then its Linear team and the workflow states to pick up.",
+			"project list): pick its folder. Optionally connect a Linear team and enable automatic pickup.",
 		RunE: func(c *cobra.Command, _ []string) error { return tui.Setup() },
 	}
 }

@@ -71,7 +71,7 @@ function healthRows(status: StatusData): GlanceRow[] {
       tone: "danger",
     });
   }
-  if (!status.linearOk) {
+  if (!status.linearDisabled && !status.linearOk) {
     rows.push({ key: "linear", label: copy.usage.linear, value: copy.usage.linearDown, tone: "danger" });
   }
   return rows;

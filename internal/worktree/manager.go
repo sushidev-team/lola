@@ -27,6 +27,7 @@ import (
 
 	"github.com/sushidev-team/lola/internal/config"
 	"github.com/sushidev-team/lola/internal/gitguard"
+	"github.com/sushidev-team/lola/internal/lolaenv"
 )
 
 // ErrDirty is wrapped into Remove's error when the worktree has uncommitted
@@ -347,7 +348,8 @@ func isBranchCheckedOut(stderr string) bool {
 // `sh -c` in dir with p.Env layered over the daemon environment. The first
 // failure aborts with the command and its stderr in the error — a session
 // must never start on a partially prepared worktree.
-func (m *Manager) Prepare(ctx context.Context, p config.Project, dir string) error {
+// omitEnv names credentials excluded from the inherited and project environments.
+func (m *Manager) Prepare(ctx context.Context, p config.Project, dir string, omitEnv ...string) error {
 	for _, rel := range p.Symlinks {
 		if !filepath.IsLocal(rel) {
 			return fmt.Errorf("worktree: symlink %q: must be a relative path inside the repository", rel)
@@ -365,6 +367,7 @@ func (m *Manager) Prepare(ctx context.Context, p config.Project, dir string) err
 	for _, k := range slices.Sorted(maps.Keys(p.Env)) { // deterministic order
 		env = append(env, k+"="+p.Env[k])
 	}
+	env = lolaenv.Omit(env, omitEnv)
 	for _, command := range p.PostCreate {
 		cmd := exec.CommandContext(ctx, "sh", "-c", command)
 		cmd.Dir = dir

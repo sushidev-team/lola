@@ -15,14 +15,16 @@
   import { toggleGitWorkspace } from "$lib/workspacenav";
   import { SIDEBAR_DEFAULT, SESSIONS_MIN, SPLIT_MIN, PROJECTS_MIN, PROJECTS_GIT_MIN } from "$lib/sidebarwidth";
   import ProjectsResize from "./ProjectsResize.svelte";
+  import WorkSidebar from "./work/WorkSidebar.svelte";
   import Tabs from "./Tabs.svelte";
 
   let sessionsArea = $state<HTMLDivElement>();
 
+  const work = $derived(nav.view === "work" && !nav.pendingMode);
   const git = $derived(nav.gitMode);
   // Too narrow for two columns: Projects and Sessions become tabs over one column.
   const narrow = $derived(width < SPLIT_MIN);
-  $effect(() => { nav.sidebarSplit = !narrow && !git; });
+  $effect(() => { nav.sidebarSplit = !narrow && !git && !work; });
   // In Git the projects column is the whole sidebar; beside the sessions it leaves them their minimum.
   const projectsCol = $derived(git ? width : Math.min(nav.projectsWidth, Math.max(0, width - SESSIONS_MIN)));
   const TABS = [
@@ -31,11 +33,12 @@
   ];
 
   const MODES = [
+    { id: "work", label: "Work" },
     { id: "code", label: "Code" },
     { id: "git", label: "Git" },
   ];
 
-  // Code and Git are two workspaces over the same projects. The switch sits beside the logo so it
+  // Work, Code and Git share a window. The switch sits beside the logo so it
   // is one reach away from anywhere; Git remembers where Code was (nav.returnFromGit).
   //
   // The switch answers first: the pill and the column layout follow the click at once, and the
@@ -43,7 +46,13 @@
   let settle: ReturnType<typeof setTimeout>;
   let selection = 0;
   function pickMode(id: string) {
-    if ((id === "git") === git) return;
+    if (id === (git ? "git" : work ? "work" : "code")) return;
+    if (id === "work") {
+      selection++;
+      clearTimeout(settle);
+      nav.goWork();
+      return;
+    }
     const mine = ++selection;
     nav.pendingMode = id === "git" ? "git" : "code";
     if (id === "git") {
@@ -67,7 +76,7 @@
   }
   function switchMode(id: string) {
     if (id === "git") { if (!nav.inGit) toggleGitWorkspace(); }
-    else if (nav.inGit) nav.returnFromGit();
+    else if (nav.inGit || nav.view === "work") nav.returnToCode();
     else if (nav.view !== "cockpit") nav.goCockpit(nav.scoped ? nav.project : "");
   }
 
@@ -111,19 +120,19 @@
 
   <!-- 2. Workspace row: the Code/Git switch, and a search that opens the command palette. -->
   <div class="flex min-w-0 items-center gap-2 px-3 pb-1">
-    <div role="group" aria-label="Workspace" class="mode-switch shrink-0" data-mode={git ? "git" : "code"}>
+    <div role="group" aria-label="Workspace" class="mode-switch shrink-0" class:tight={width < 280} data-mode={git ? "git" : work ? "work" : "code"}>
       <span class="mode-thumb" aria-hidden="true"></span>
       {#each MODES as m (m.id)}
         <button
           type="button"
-          aria-pressed={(m.id === "git") === git}
+          aria-pressed={m.id === (git ? "git" : work ? "work" : "code")}
           class="mode-btn"
-          title={m.id === "git" ? "Git workspace (⌘⇧G)" : "Sessions and code"}
-          onclick={() => pickMode(m.id)}><Icon name={m.id === "git" ? "git-branch" : "code"} size={13} /><span>{m.label}</span></button
+          title={m.id === "work" ? "Managers and tickets" : m.id === "git" ? "Git workspace (⌘⇧G)" : "Sessions and code"}
+          onclick={() => pickMode(m.id)}><Icon name={m.id === "work" ? "layers" : m.id === "git" ? "git-branch" : "code"} size={13} /><span>{m.label}</span></button
         >
       {/each}
     </div>
-    <button type="button" class="palette-hint" class:compact={git} aria-label="Search projects and sessions" title="Search projects, sessions and actions (⌘K)" onclick={() => nav.openOverlay("commands")}>
+    <button type="button" class="palette-hint" class:compact={width < 380} aria-label="Search projects and sessions" title="Search projects, sessions and actions (⌘K)" onclick={() => nav.openOverlay("commands")}>
       <Icon name="search" size={13} /><span class="min-w-0 flex-1 truncate text-left">Search</span><kbd>⌘K</kbd>
     </button>
   </div>
@@ -132,7 +141,9 @@
        mounted, so each keeps its scroll and folders. In Git mode the aside shrinks to the projects
        column and the sessions column is hidden. Nothing in the content animates: the switch is just
        the pill above. -->
-  <div class="relative grid min-h-0 min-w-0" style="grid-template-rows:{narrow && !git ? 'auto ' : ''}minmax(0,1fr);grid-template-columns:{narrow && !git ? 'minmax(0,1fr)' : `${projectsCol}px minmax(0,1fr)`}">
+  <div class="relative grid min-h-0 min-w-0">
+  {#if work}<WorkSidebar />{/if}
+  <div inert={work} class="relative grid min-h-0 min-w-0 {work ? 'hidden' : ''}" style="grid-template-rows:{narrow && !git ? 'auto ' : ''}minmax(0,1fr);grid-template-columns:{narrow && !git ? 'minmax(0,1fr)' : `${projectsCol}px minmax(0,1fr)`}">
     {#if narrow && !git}
       <Tabs tabs={TABS} active={nav.sidebarTab} quiet onSelect={(t) => (nav.sidebarTab = t === "projects" ? "projects" : "sessions")} />
     {/if}
@@ -147,20 +158,24 @@
     {#if !(narrow && !git)}<ProjectsResize width={projectsCol} minWidth={git ? PROJECTS_GIT_MIN : PROJECTS_MIN} maxWidth={git ? 440 : width - SESSIONS_MIN} />{/if}
   </div>
 
+  </div>
+
   <!-- 3. Utility row -->
   <SidebarStatus />
-  {#if !git}<SidebarResize {width} {maxWidth} />{/if}
+  {#if !git && !work}<SidebarResize {width} {maxWidth} />{/if}
 </aside>
 
 <style>
-  .mode-switch { position:relative; display:grid; grid-template-columns:1fr 1fr; padding:2px; border-radius:9px; background:var(--color-panel); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--color-edge) 80%,transparent); }
+  .mode-switch { position:relative; display:grid; grid-template-columns:repeat(3,1fr); padding:2px; border-radius:9px; background:var(--color-panel); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--color-edge) 80%,transparent); }
   .palette-hint { display:flex; min-width:0; flex:1; align-items:center; gap:6px; height:28px; padding:0 8px; border-radius:9px; font-size:13px; color:var(--color-faint); background:var(--color-panel); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--color-edge) 80%,transparent); transition:color 120ms,box-shadow 120ms; }
   .palette-hint.compact { flex:none; width:28px; justify-content:center; margin-left:auto; padding:0; }
   .palette-hint.compact span, .palette-hint.compact kbd { display:none; }
   .palette-hint:hover { color:var(--color-ink); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--color-accent) 45%,transparent); }
   .palette-hint kbd { font:inherit; font-size:12px; padding:0 5px; border-radius:5px; background:color-mix(in srgb,var(--color-edge) 70%,transparent); }
-  .mode-thumb { will-change:transform; position:absolute; top:2px; bottom:2px; left:2px; width:calc(50% - 2px); border-radius:7px; background:linear-gradient(135deg,color-mix(in srgb,var(--color-accent) 85%,white),var(--color-accent)); box-shadow:0 1px 6px color-mix(in srgb,var(--color-accent) 45%,transparent); transition:transform 340ms cubic-bezier(.45,.05,.2,1),box-shadow 340ms; }
-  .mode-switch[data-mode="git"] .mode-thumb { transform:translateX(100%); }
+  .mode-thumb { will-change:transform; position:absolute; top:2px; bottom:2px; left:2px; width:calc((100% - 4px) / 3); border-radius:7px; background:linear-gradient(135deg,color-mix(in srgb,var(--color-accent) 85%,white),var(--color-accent)); box-shadow:0 1px 6px color-mix(in srgb,var(--color-accent) 45%,transparent); transition:transform 340ms cubic-bezier(.45,.05,.2,1),box-shadow 340ms; }
+  .mode-switch[data-mode="code"] .mode-thumb { transform:translateX(100%); }
+  .mode-switch[data-mode="git"] .mode-thumb { transform:translateX(200%); }
+  .mode-switch.tight .mode-btn { padding:0 6px; }
   .mode-btn { position:relative; z-index:1; display:flex; align-items:center; justify-content:center; gap:5px; height:22px; padding:0 9px; border-radius:7px; font-size:13px; color:var(--color-faint); }
   .mode-btn :global(svg) { transition:transform 340ms cubic-bezier(.45,.05,.2,1); }
   .mode-btn:hover { color:var(--color-ink); }

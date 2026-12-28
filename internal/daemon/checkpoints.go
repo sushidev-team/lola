@@ -603,14 +603,15 @@ func (d *Daemon) handleForkCheckpoint(ctx context.Context, a protocol.Checkpoint
 		title = s.Issue + ": " + s.Title
 	}
 	spec := runtime.ForkSpec{
-		SessionID:  id,
-		Branch:     branch,
-		Head:       cp.Head,
-		Tree:       cp.Tree,
-		ContextKey: runtime.ContextKey(s),
-		Title:      fmt.Sprintf("fork of %s @#%d", strings.TrimSpace(title), cp.Seq),
-		Prompt:     forkPrompt(s, p.DefaultBranch, cp, branch),
-		Agent:      kind,
+		WithoutLinear: s.WithoutLinear,
+		SessionID:     id,
+		Branch:        branch,
+		Head:          cp.Head,
+		Tree:          cp.Tree,
+		ContextKey:    runtime.ContextKey(s),
+		Title:         fmt.Sprintf("fork of %s @#%d", strings.TrimSpace(title), cp.Seq),
+		Prompt:        forkPrompt(s, p.DefaultBranch, cp, branch),
+		Agent:         kind,
 	}
 	sctx, scancel := context.WithTimeout(ctx, nativeSpawnTimeout)
 	sess, err := nat.ForkAgent(sctx, *p, spec)

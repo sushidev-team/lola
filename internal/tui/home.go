@@ -239,6 +239,8 @@ func (m *rootModel) updateHome(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if p := h.selectedProject(m.cfg); p != nil {
 			return m.enterDetail(p.Name)
 		}
+	case "W":
+		return m.enterWork()
 	case "s":
 		return m.openGlobalSessions()
 	case "a":

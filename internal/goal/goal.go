@@ -31,6 +31,7 @@ func NewID() string {
 }
 
 type Draft struct {
+	Tracker       string      `json:"tracker,omitempty"`
 	Project       string      `json:"project"`
 	Title         string      `json:"title"`
 	Outcome       string      `json:"outcome"`
@@ -68,6 +69,9 @@ type Task struct {
 }
 
 type Goal struct {
+	TicketID        string               `json:"ticket_id,omitempty"`
+	Tracker         string               `json:"tracker,omitempty"`
+	Sources         map[string]SourcePin `json:"sources,omitempty"`
 	Workflow        []WorkflowTransition `json:"workflow,omitempty"`
 	WorkflowError   string               `json:"workflow_error,omitempty"`
 	ProgressUpdates []ProgressUpdate     `json:"progress_updates,omitempty"`
@@ -97,6 +101,20 @@ type Goal struct {
 }
 
 func ValidateDraft(d Draft) error {
+	switch d.Tracker {
+	case TrackerLocal:
+		if d.MilestoneID != "" || d.MilestoneName != "" {
+			return fmt.Errorf("local goals cannot use a Linear milestone")
+		}
+		for _, t := range d.Tasks {
+			if t.ExistingIssueID != "" || len(t.LabelIDs) > 0 {
+				return fmt.Errorf("local goals cannot adopt issues or use Linear labels")
+			}
+		}
+	case "", TrackerLinear:
+	default:
+		return fmt.Errorf("goal tracker must be local or linear")
+	}
 	if strings.TrimSpace(d.Project) == "" || strings.TrimSpace(d.Title) == "" || strings.TrimSpace(d.Outcome) == "" {
 		return fmt.Errorf("goal requires project, title, and outcome")
 	}
@@ -153,10 +171,10 @@ func New(d Draft, teamID, linearProjectID string) (Goal, error) {
 	if err := ValidateDraft(d); err != nil {
 		return Goal{}, err
 	}
-	if teamID == "" || linearProjectID == "" {
+	if d.Tracker == TrackerLocal || teamID == "" || linearProjectID == "" {
 		return Goal{}, fmt.Errorf("goal requires an existing Linear team and project")
 	}
-	g := Goal{ID: NewID(), Project: d.Project, Title: d.Title, Outcome: d.Outcome,
+	g := Goal{ID: NewID(), Tracker: TrackerLinear, Project: d.Project, Title: d.Title, Outcome: d.Outcome,
 		Acceptance: d.Acceptance, NonGoals: d.NonGoals, TeamID: teamID, LinearProjectID: linearProjectID,
 		Parent: Binding{ID: NewID()}, MilestoneName: d.MilestoneName,
 		State: "draft", CreatedAt: time.Now().UTC()}
@@ -181,7 +199,11 @@ func New(d Draft, teamID, linearProjectID string) (Goal, error) {
 
 func (g Goal) ParentDescription() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n\n%s\n\n## Acceptance\n\n", Marker(g.ID, "parent"), g.Outcome)
+	header := Marker(g.ID, "parent")
+	if g.Local() {
+		header = g.Key() + " · " + g.Title
+	}
+	fmt.Fprintf(&b, "%s\n\n%s\n\n## Acceptance\n\n", header, g.Outcome)
 	for _, s := range g.Acceptance {
 		fmt.Fprintf(&b, "* %s\n", s)
 	}
@@ -190,6 +212,9 @@ func (g Goal) ParentDescription() string {
 		for _, s := range g.NonGoals {
 			fmt.Fprintf(&b, "* %s\n", s)
 		}
+	}
+	if g.Local() {
+		return strings.TrimSuffix(b.String(), "\n")
 	}
 	for _, task := range g.Tasks {
 		if task.Adoption == nil {
@@ -206,13 +231,21 @@ func (g Goal) ParentDescription() string {
 
 func (g Goal) TaskDescription(t Task) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n\n%s\n\n## Acceptance\n\n", Marker(g.ID, t.ID), t.Description)
+	header := Marker(g.ID, t.ID)
+	if g.Local() {
+		header = g.TaskKey(t) + " · " + t.Title
+	}
+	fmt.Fprintf(&b, "%s\n\n%s\n\n## Acceptance\n\n", header, t.Description)
 	for _, s := range t.Acceptance {
 		fmt.Fprintf(&b, "* %s\n", s)
 	}
 	if t.DecomposedFrom != "" {
 		for _, parent := range g.Tasks {
 			if parent.ID == t.DecomposedFrom {
+				if g.Local() {
+					fmt.Fprintf(&b, "\nReplacement work for %s. Its original acceptance remains required.\n", g.TaskKey(parent))
+					break
+				}
 				fmt.Fprintf(&b, "\nReplacement work for [original task](https://linear.app/issue/%s). Its original acceptance remains required.\n", parent.Issue.ID)
 				break
 			}

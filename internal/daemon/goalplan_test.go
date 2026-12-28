@@ -45,11 +45,17 @@ func goalPlanFixture(t *testing.T) (*Daemon, *linear.Fake, goalplan.Request, *in
 		if err := json.Unmarshal(input, &in); err != nil {
 			t.Fatal(err)
 		}
+		if in.Request.Tracker == goal.TrackerLocal && strings.Contains(strings.Join(args, " "), "Linear") {
+			t.Fatal("local planner received tracker instructions")
+		}
 		reserved, ok := d.goalPlans.Get(in.Request.ID)
 		if !ok || reserved.State != "running" || reserved.GoalID == "" || reserved.InputSHA != goalplan.Digest(in) {
 			t.Fatal("model call preceded durable reservation")
 		}
 		out := goalplan.Output{Tasks: []goalplan.ProposedTask{{TaskDraft: goal.TaskDraft{Title: "Implement invitations", Description: "Reuse existing architecture and test acceptance", Acceptance: []string{"Recipient acceptance integration test passes"}, Apps: []string{"p1"}, LabelIDs: []string{"label-api"}, Paths: map[string][]string{"p1": {"src/invitations"}}}, Covers: []int{1}}}}
+		if in.Request.Tracker == goal.TrackerLocal {
+			out.Tasks[0].LabelIDs = nil
+		}
 		body, _ := json.Marshal(out)
 		return fixtureAgentEvents(args, body), nil
 	}

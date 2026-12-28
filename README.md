@@ -4,10 +4,14 @@
 
 Named after *Lola rennt* — run, observe, run again.
 
-`lola` is a single Go binary that watches [Linear](https://linear.app) for
-issues matching a filter (team → project → cycle → workflow state → labels →
-assignee) and spawns its **own** coding-agent session for each one: a dedicated
-git worktree, a tmux session, and Claude Code running inside it.
+`lola` manages local tickets and coding-agent sessions across Git projects.
+Start with a repository, create a manager and review its proposed tasks in
+**Work**. Each worker gets its own Git worktree and tmux session. Linear is
+optional.
+
+Connect [Linear](https://linear.app) to browse issues. If you also enable
+automatic pickup, Lola starts sessions for issues matching your team, project,
+cycle, workflow state, label and assignee filters.
 
 **lola owns the whole run.** For every matched issue it creates a git worktree
 from the project, runs the project's `post_create` setup, starts
@@ -64,41 +68,32 @@ The Makefile sets a repo-local `GOCACHE` so builds work in sandboxed shells.
    [The coding agent](#the-coding-agent)). The daemon health-gate refuses to
    spawn while any of them is missing and reports it in `lola status`.
 
-3. Store your Linear API key in the macOS Keychain (see
-   [Secrets](#secrets)). Any of these writes the same item, so pick whichever
-   surface you are already in:
+3. Run `lola`. Press **Enter** to skip the optional Linear key, then choose
+   **Start Lola**. Press **p** for projects and **n** to choose a local Git
+   checkout. In the desktop app, **Start Lola** opens the folder chooser.
+   Save the project without a Linear team.
 
-   - `lola setup` — the first-run wizard;
-   - the TUI's settings editor (`S` → **Linear**) — also how you rotate a key;
-   - the desktop app's Settings → **Linear**, or its first-run screen;
-   - by hand:
+4. Open [**Work**](docs/work.md) in the app to create a manager and draft tickets. From the
+   terminal, use `lola work --help` and press **W** in the TUI to inspect
+   managers, conversations, tickets and worker sessions.
 
-     ```sh
-     security add-generic-password -a "$USER" -s lola-linear -U -w
-     ```
+5. To keep the daemon running outside the TUI, install the LaunchAgent
+   (see [launchd install](#launchd-install)) or run `lola run` in a terminal.
 
-   Whichever you use, only the *name* of the source lands in `config.toml`
-   (`[linear].api_key_keychain`); the key itself never does.
+### Optional Linear integration
 
-4. Register at least one repository as a `[[project]]`, then give it a `team_id`
-   (and the other polling fields) to start it watching Linear — start from
-   [`config.example.toml`](config.example.toml), or run `lola` and build your
-   first project in the TUI (it fetches teams/projects/states/labels from Linear
-   as you go). A project with no `team_id` is still valid — it just doesn't poll,
-   and is used for manual worktrees / opening PRs by hand.
+Add a key in **Settings → Linear** in the app or the TUI (**S**), or enter
+one during setup. Only the name of the credential source is saved in
+`config.toml`. See [Secrets](#secrets) for Keychain and environment options.
 
-5. Test a project's poll without side effects (the name is the project name):
+Choose a team in the project editor to browse Linear issues. New connections
+leave automatic pickup off. Set filters and enable pickup explicitly to run
+matching issues. Existing project configurations keep their saved settings.
+To preview the matching issues without starting sessions, run:
 
-   ```sh
-   lola poll nori-app --once --dry-run
-   ```
-
-6. Install the LaunchAgent (see [launchd install](#launchd-install)) so the
-   daemon runs permanently, or just run it in a terminal:
-
-   ```sh
-   lola run
-   ```
+```sh
+lola poll nori-app --once --dry-run
+```
 
 ## Installing the desktop app
 
@@ -130,8 +125,8 @@ protocol-version mismatch.
 | Command | Description |
 | --- | --- |
 | `lola` / `lola tui` | Open the TUI. The landing **cockpit** shows a rail of polling projects and the live session view. On first run — no `config.toml` yet — this enters the setup wizard first. Keys: `p` open the **project list**, `d` inline health report, `P` edit the selected project, `S` global settings editor (`[linear]` API key/`[defaults]`/`[notify]`/`[brain]`/`[statusagent]`/`[review]`/`[coderabbit]`/SSH hosts/Team hub `[hub]`/`[remote]`/`[ui]`), `^r` restart the daemon (brings up the newest build), `^x` stop it (self-managed mode only). Enter on a project opens its **detail hub** — open a PR (picker → shell), start a Linear ticket (picker → worktree + agent), new manual worktree, manage the project's polling, view its sessions, edit the project. These hub actions are TUI-only (socket commands under the hood), not separate CLI subcommands. |
-| `lola setup` | Connect Linear (key → Keychain), optionally choose general defaults, and write `config.toml`. Projects are added afterward with **n** in the TUI or **Add project** in the app. Re-running setup preserves existing projects. |
-| `lola doctor` | Print an aligned health report (tmux/git/claude/gh/lola on PATH, Linear key readable, daemon socket, config validity, per-project repos); exits 1 on a critical failure. The `lola cli` row is a WARNING, not a critical failure — the daemon running the check is itself lola, and the desktop app falls back to its bundled copy, so a miss costs only the shell. Never prints the key value. |
+| `lola setup` | Save general defaults in `config.toml`. Press Enter to skip Linear. Skipping preserves the current credential source and projects. |
+| `lola doctor` | Print an aligned health report (tmux/git/claude/gh/lola on PATH, Linear key readable when configured, daemon socket, config validity, per-project repos); exits 1 on a critical failure. The `lola cli` row is a WARNING, not a critical failure — the daemon running the check is itself lola, and the desktop app falls back to its bundled copy, so a miss costs only the shell. Never prints the key value. |
 | `lola run` | Start the daemon (this is what launchd invokes) |
 | `lola review-package publish <manifest.json> [--app member] [--backend-only]` | From a Lola agent session, retain a Markdown write-up and before/after screenshots for the desktop's full-screen **Review PR** workspace. Packages carry base/head revisions and survive worktree cleanup. No GitHub posting or merge authorization. See [PR review workspace](docs/pr-review-workspace.md). |
 | `lola review-package complete <manifest.json> [--app member] [--backend-only]` | Retain final review material and report ordinary-session completion as an agent claim. A stack member does not mark the shared task done. |
@@ -802,17 +797,17 @@ form has an **Included for** label picker.
 Not available for stack sessions: best-of-N attempts, forking a checkpoint,
 and opening a branch or PR on the stack itself (open it on a member project).
 
-### `[[project]]` polling fields (optional; a project polls when `team_id` is set)
+### `[[project]]` polling fields (optional)
 
 These fields live inline on the `[[project]]` table and configure its Linear
-watch. A project polls **iff** `team_id` is set; without one it never polls and
-these fields are ignored. A project has at most **one** polling config. All
+watch. A team enables browsing. Automatic pickup requires an enabled poll
+on a project or its owning stack. Each project has at most one polling config. All
 Linear IDs are UUIDs, matched by ID, never by name.
 
 | Key | Type | Description |
 | --- | --- | --- |
 | `enabled` | bool | Whether the daemon runs this project's poll (live pause/resume). Only meaningful when `team_id` is set. |
-| `team_id` | string | Linear team UUID. **Setting this is what makes the project poll**; omit it and the project is manual-only. |
+| `team_id` | string | Linear team UUID. Omit this for local work. Set `enabled = false` to browse without automatic pickup. |
 | `project_id` | string | Linear project UUID. Empty = no project filter. |
 | `cycle_mode` | `"none"` \| `"active"` \| `"pinned"` | `none` = no cycle filter; `active` = the team's active cycle, re-resolved at the start of **every** tick (handles rollover); `pinned` = the fixed cycle in `cycle_id`. |
 | `cycle_id` | string | Cycle UUID; required iff `cycle_mode = "pinned"`. |
@@ -2239,8 +2234,13 @@ checkpoint, so a restore never rolls notes back.
 
 ## Secrets
 
-The Linear API key is resolved at dispatch time, keychain first, then
-environment:
+Local Work workers do not receive Lola's Linear credential. Their launch
+environment excludes `LINEAR_API_KEY` and the configured Linear environment
+variable, including during project setup hooks. This does not isolate a host
+agent from other files or services available to your user account.
+
+When configured, the Linear API key resolves from the Keychain first, then
+the environment:
 
 1. **Keychain** (recommended). Store the key under the service name you put in
    `[linear].api_key_keychain`:

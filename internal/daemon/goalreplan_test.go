@@ -14,16 +14,16 @@ import (
 	"github.com/sushidev-team/lola/internal/linear"
 )
 
-func goalReplanFixture(t *testing.T) (*Daemon, *linear.Fake, goal.Goal, *int, *int) {
+func goalReplanFixture(t *testing.T, changes ...func(*goal.Draft, *linear.Fake)) (*Daemon, *linear.Fake, goal.Goal, *int, *int) {
 	t.Helper()
-	d, g, _, workers := submittedGoalFixture(t, func(p *goalpolicy.Policy) { p.Replan = true; p.Limits.AttemptsPerTask = 1 })
+	d, g, _, workers := submittedGoalFixture(t, func(p *goalpolicy.Policy) { p.Replan = true; p.Limits.AttemptsPerTask = 1 }, changes...)
 	d.cfg.Sandbox.Image = "planner-image"
 	d.cfg.Defaults.Agent = "codex"
 	if err := d.repairGoal(context.Background(), g.ID, g.Execution.PendingIntegration, "Independent acceptance check reproduced missing expiry validation"); err != nil {
 		t.Fatal(err)
 	}
 	g, _ = d.goals.Get(g.ID)
-	f := d.lin.(*linear.Fake)
+	f, _ := d.lin.(*linear.Fake)
 	calls := new(int)
 	d.goalPlanRun = func(_ context.Context, _ string, args []string, input []byte, _ []string) ([]byte, error) {
 		if args[0] != "run" {
@@ -321,5 +321,24 @@ func TestCompletedCoordinatorWithNoWorkerBudgetProducesVisibleHold(t *testing.T)
 	g, _ = d.goals.Get(g.ID)
 	if g.State != "blocked" || g.Execution.Reason == "" {
 		t.Fatal("budget hold is not visible")
+	}
+}
+
+// A cancelled coordinator can immediately report usage. The cancellation
+// callback must see the saved decision when no publication holds goalMu.
+func TestGoalPauseCommitsBeforeCoordinatorCancellation(t *testing.T) {
+	d, _, g, _, _ := goalReplanFixture(t)
+	observed := ""
+	d.goalJobs = map[string]context.CancelFunc{g.ID: func() {
+		if observed == "" {
+			current, _ := d.goals.Get(g.ID)
+			observed = string(current.State)
+		}
+	}}
+	if _, err := d.controlGoal(t.Context(), goal.ControlRequest{ID: g.ID, Revision: g.Revision, Action: "pause"}); err != nil {
+		t.Fatal(err)
+	}
+	if observed != "paused" {
+		t.Fatalf("coordinator woke in %q before pause was saved", observed)
 	}
 }

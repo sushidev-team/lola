@@ -4036,6 +4036,7 @@ export interface StatusData {
     "worktreeCleanup"?: WorktreeCleanupStatus | null;
     "runtimeOk": boolean;
     "runtimeErr"?: string;
+    "linearDisabled"?: boolean;
     "linearOk": boolean;
     "polls": PollStatus[] | null;
 

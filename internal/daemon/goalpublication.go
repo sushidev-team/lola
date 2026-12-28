@@ -135,7 +135,7 @@ func (d *Daemon) readyGoalEvidence(ctx context.Context, g goal.Goal, m *goalwork
 			}
 		}
 	}
-	if needsSharedEvidence && g.Execution.DeliveryEvidenceURL == "" {
+	if !g.LocalResult() && needsSharedEvidence && g.Execution.DeliveryEvidenceURL == "" {
 		return v, errors.New("share the captured screenshots as an artifact and attach its HTTPS URL with goal delivery-evidence before publication")
 	}
 	for _, result := range v.Reviews {
@@ -253,9 +253,9 @@ func goalPRBody(g goal.Goal, v goalwork.Verification) string {
 	if len(g.Execution.Policy.Members) > 10 {
 		items, manualTasks, criteria, outcomeBytes = 5, 3, 2, 1000
 	}
-	fmt.Fprintf(&b, "## TL;DR\n\n%s\n\nGoal: %s. This draft contains a verified goal revision for human review and merge.\n\n## Changes\n\n", prExcerpt(g.Outcome, outcomeBytes), prExcerpt(g.Parent.Identifier, 64))
+	fmt.Fprintf(&b, "## TL;DR\n\n%s\n\nGoal: %s. This draft contains a verified goal revision for human review and merge.\n\n## Changes\n\n", prExcerpt(g.Outcome, outcomeBytes), prExcerpt(g.Key(), 64))
 	for _, t := range g.Tasks[:min(len(g.Tasks), items)] {
-		fmt.Fprintf(&b, "- %s (%s)\n", prExcerpt(t.Title, 160), prExcerpt(t.Issue.Identifier, 64))
+		fmt.Fprintf(&b, "- %s (%s)\n", prExcerpt(t.Title, 160), prExcerpt(g.TaskKey(t), 64))
 	}
 	if len(g.Tasks) > items {
 		fmt.Fprintf(&b, "- %d further tasks are recorded in the goal brief.\n", len(g.Tasks)-items)

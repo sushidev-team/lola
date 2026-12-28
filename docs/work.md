@@ -1,0 +1,43 @@
+# Work in Lola
+
+Use **Work** to decide what to do, **Code** to inspect a worker and **Git** to review the resulting changes. Managers, conversations and tickets belong to the daemon on the machine that owns your repositories. Start the daemon and add at least one project. You can leave Linear disconnected.
+
+## First run
+
+1. Open **Work** and add a manager. Choose one project, a selection, or all projects. All includes future projects. Exclusions take precedence, including an excluded stack's apps. Give the manager a short brief and choose Claude or Codex for its conversations. If your workspace defaults to OpenCode, choose one of those two explicitly. OpenCode can still run coding tasks.
+2. **Send** asks a question. **Plan** requests one to four draft tasks or a clarification. You can also create a ticket yourself. A manager can see scoped ticket summaries and session status. It cannot independently inspect repository files or terminal output. Give it the relevant context.
+3. Open a draft and edit the brief, project and acceptance criteria. Requesting a revision on a single draft updates it in place. If you edit it before the reply arrives, your changes win. If a manager or ticket changes while you type, check the latest revision before sending your draft. The manager's reply cannot authorize execution.
+4. Review the children, prerequisites, providers and launch limit. **Start** authorizes the listed work, including delayed launches. Each executable task needs exactly one repository. A parent can span repositories. A stack can define scope, but select an app for execution.
+5. Check **Needs you** for questions. Open the linked session for its conversation, changes, review, provider switch or existing best-of comparison. Switching a provider uses Code's normal permissions and context rules. It does not start a new ticket attempt.
+6. Review each result and record evidence. Accepting a child releases eligible dependents. Record the final verification separately on the parent. Completing a ticket does not publish or merge a branch. Duplicate a plan to reuse the briefs and dependencies with fresh IDs, without carrying forward links, sessions or approvals.
+
+### Example with two repositories
+
+Give a delivery manager access to `api` and `web`. Ask it to add an export endpoint, add a browser download action, then verify both. Put the API and UI tasks in parallel if they agree on the response contract. Make verification depend on both. Each agent has its own checkout at the approved base commit. **A dependency orders work, it does not combine branches.** Give the verifier the candidate commits or bring them together in a test environment and record the result. If one implementation fails, fail only that ticket, stop the old worker and retry it. An observed change to a reviewed commit reopens the relevant work and invalidates completed dependent checks. Lola holds dependent work when it cannot read the reviewed revision. Keep the corresponding sessions and checkouts until verification is complete. Uncommitted edits require manual inspection.
+
+## Terminal
+
+Press **W** from the cockpit or project list for the terminal overview. The CLI uses the same daemon and request IDs. Substitute your project names and the IDs and revisions returned by Lola.
+
+```sh
+lola work manager create Delivery --project api,web
+lola work chat manager-1 "Which workers need input?"
+lola work plan manager-1 "Add CSV export to the API and web client"
+lola work list
+lola work show LOL-1
+lola work ticket create "Verify CSV headers" --manager manager-1 --project api \
+  --brief "Add a regression test for the header row" --criteria "The export tests pass"
+lola work list --json
+```
+
+To launch after review, use `lola work start LOL-1 --rev 3 --request export-approval-1` with the current root revision. A stale revision is rejected. Reuse a request ID only for the exact same request. For less common actions, `lola work change` accepts a JSON change or reads it from standard input with `-`. For example, `lola work change '{"op":"pause","managerId":"manager-1","rev":1}'` pauses a manager at revision 1.
+
+## Boundaries and recovery
+
+- **Costs.** Chat, planning and enabled routines invoke the configured provider. Watch uses observed attention changes and does not invoke a model. Routines run every 15 minutes to seven days while the daemon is active. Missed intervals coalesce into one run. After the first scheduled call, unchanged project settings, ticket revisions and session statuses skip the call. A manual run bypasses that check. A routine posts a reply and cannot approve work. Pause stops new launches and clears pending manager turns. Existing workers continue. Cancel a ticket to withdraw queued approvals.
+- **Workers.** Each new attempt gets a separate `lola-work/` branch and tmux session. Lola pins the locally available origin branch tip at approval, falling back to the local branch. Fetch before approving if necessary. Project and global capacity limits apply, with at most two active children per plan. The default limit of four launches includes retries. It is a count, not a spending cap. The worker receives instructions to keep changes local. Its actual access depends on the configured runtime, sandbox and repository hooks. Work branches are excluded from Lola's automatic merge queue.
+- **Integrations.** Follow a live session to observe existing work. A Linear issue promoted from the picker follows its matching worker. Remove that reference explicitly to start separate local work. PR, preview, checklist and review references provide context. They do not authorize external changes. An eligible standalone draft can be handed to [Goals](workspace-goals.md), which retains its own authorization, Docker and acceptance gates. Choose **Return to draft** on the ticket to cancel an unstarted Goal and retain its history. For a running Goal, cancel it in Goals first and wait for its workers to stop.
+- **Phone.** Paired devices with read access receive ticket titles, structure, status and recent session activity. Private instructions, ticket briefs, evidence and manager chat stay local. Open the worker to reply with the existing session permissions. Plan approval and changes to Work are local.
+- **Read-only mode.** Restart the daemon with `LOLA_WORK_READ_ONLY=1` to stop manager turns, launches and ticket edits while retaining history and access to Code. Review existing queues before resuming.
+- **Storage.** The daemon atomically replaces a versioned snapshot at `$LOLA_HOME/state/work.json` (normally `~/.lola/state/work.json`). It contains private conversation history, decisions, request IDs, launch intents and receipts. Keep backups private. Use `lola work list --json` for the listing and `lola work show ID --json` for details. Stop the daemon before restoring a backup. Never replay an approval based only on an older snapshot.
+- **Interruption.** If the daemon stops during a launch, it looks for the recorded worker on restart. An uncertain launch blocks for inspection. Check Code, the branch and the retained worktree before retrying. A surviving terminal that Lola can only identify as a shell or orphan still blocks a retry until you stop it. An interrupted paid turn requires an explicit new request. An unreadable snapshot disables Work and preserves the file for recovery.

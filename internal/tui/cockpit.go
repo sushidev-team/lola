@@ -236,6 +236,7 @@ func (m *rootModel) helpModal() string {
 	right := []string{
 		head("Projects & polls"),
 		row("p", "projects list"),
+		row("W", "managers & local tickets"),
 		row("P / e", "edit project"),
 		row("n / a", "new project"),
 		row("t", "new stack (multi-repo)"),
@@ -840,7 +841,7 @@ func (m *rootModel) vitalsBar(w int) string {
 		if !st.RuntimeOK {
 			rt = badText.Render("✗")
 		}
-		parts = append(parts, "runtime "+rt, "linear "+yesNoStyled(st.LinearOK, "✓", "✗"))
+		parts = append(parts, "runtime "+rt, "linear "+linearHealth(st.LinearDisabled, st.LinearOK, "✓", "✗"))
 	}
 	nSess, need := 0, 0
 	if m.sessions.data != nil {
@@ -995,9 +996,9 @@ func (m *rootModel) keybar(w int) string {
 	// '?' away.
 	var keys []string
 	if m.focus == focusPolls {
-		keys = []string{"↑↓ move", "enter open", "space toggle", "n new", "t stack", "x stop", "X remove", "tab → sessions"}
+		keys = []string{"↑↓ move", "enter open", "W work", "space toggle", "n new", "t stack", "x stop", "X remove", "tab → sessions"}
 	} else {
-		keys = []string{"↑↓ move", "enter focus", "tab → projects", "/ filter", "x kill"}
+		keys = []string{"↑↓ move", "enter focus", "W work", "tab → projects", "/ filter", "x kill"}
 		if sel := s.selected(); sel != nil {
 			// Offered on exactly the sessions the daemon would accept a reply for
 			// (answerable) — the affordance and the gate must not disagree.

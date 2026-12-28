@@ -124,3 +124,19 @@ func (r CodeReader) Head(ctx context.Context, dir string) (string, error) {
 	}
 	return head, nil
 }
+
+// BranchCommit resolves locally available refs exactly once, in the same order
+// as worktree.CreateFrom. Queued launches must not follow later fetches.
+func (r CodeReader) BranchCommit(ctx context.Context, dir, branch string) (string, error) {
+	run := r.Run
+	if run == nil {
+		run = readCodeGit
+	}
+	for _, prefix := range []string{"refs/remotes/origin/", "refs/heads/"} {
+		b, err := run(ctx, dir, "rev-parse", "--verify", "--quiet", prefix+branch+"^{commit}")
+		if h := strings.TrimSpace(string(b)); err == nil && objectID.MatchString(h) {
+			return h, nil
+		}
+	}
+	return "", errors.New("no local commit for the configured base branch")
+}

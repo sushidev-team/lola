@@ -110,7 +110,7 @@ func (t *statusTracker) get(name string) protocol.PollStatus {
 
 // statusData builds the reply for cmd=status: runtimeOk reflects the native
 // runtime health check NOW (tmux/git resolvable and the default coding-agent
-// binary on PATH), linearOk is the last known auth state.
+// binary on PATH). linearOk is the last known auth state when Linear is enabled.
 func (d *Daemon) statusData(ctx context.Context) protocol.StatusData {
 	// newDaemon binds the tracker's poke; binding again here (idempotent) covers a Daemon
 	// assembled without newDaemon, which still pushes once anything has asked for status.
@@ -127,6 +127,7 @@ func (d *Daemon) statusData(ctx context.Context) protocol.StatusData {
 		name    string
 		enabled bool
 	}
+	linearDisabled := d.cfg.LinearDisabled()
 	polling := d.cfg.PollingProjects()
 	polls := make([]pollInfo, 0, len(polling))
 	for _, p := range polling {
@@ -141,12 +142,13 @@ func (d *Daemon) statusData(ctx context.Context) protocol.StatusData {
 		}
 	}
 	sd := protocol.StatusData{
-		RuntimeOK:  runtimeErr == "",
-		RuntimeErr: runtimeErr,
-		LinearOK:   linOK,
-		Polls:      make([]protocol.PollStatus, 0, len(polls)),
-		Host:       machineName(),
-		Usage:      d.usageStatus(time.Now()),
+		RuntimeOK:      runtimeErr == "",
+		RuntimeErr:     runtimeErr,
+		LinearOK:       linOK,
+		LinearDisabled: linearDisabled,
+		Polls:          make([]protocol.PollStatus, 0, len(polls)),
+		Host:           machineName(),
+		Usage:          d.usageStatus(time.Now()),
 	}
 	d.cleanup.mu.Lock()
 	if d.cleanup.request != nil {

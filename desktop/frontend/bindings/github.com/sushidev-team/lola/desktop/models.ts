@@ -452,6 +452,11 @@ export interface ProjectExecutionDTO {
  */
 export interface ProjectFormDTO {
     /**
+     * Read-only, from disk so the editor works even when the daemon is down.
+     */
+    "linearDisabled"?: boolean;
+
+    /**
      * InitialGroup files a new project in the group that opened the form.
      */
     "initialGroup"?: string;

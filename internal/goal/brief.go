@@ -229,7 +229,7 @@ func preserveBrief(old, g Goal) error {
 		if !reflect.DeepEqual(expected.BriefRevisions, g.BriefRevisions) || g.PendingBrief != "" || g.State != expected.State || (g.Execution != nil && (g.Execution.Final != nil || len(g.Execution.FinalHistory) > 0 || g.Execution.DeliveryEvidenceURL != "")) {
 			return errors.New("brief acceptance must preserve its reviewed transition")
 		}
-	} else if (old.Parent.Confirmed || old.Execution != nil) && !reflect.DeepEqual(old.BriefContract(), g.BriefContract()) {
+	} else if (old.Local() || old.Parent.Confirmed || old.Execution != nil) && !reflect.DeepEqual(old.BriefContract(), g.BriefContract()) {
 		return errors.New("published brief changes require an accepted revision")
 	}
 	return nil

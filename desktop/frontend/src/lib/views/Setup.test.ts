@@ -30,14 +30,29 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const enterKey = () => fireEvent.input(screen.getByLabelText("Linear API key"), { target: { value: "test-key" } });
+const openLinear = () => fireEvent.click(screen.getByRole("button", { name: /^Connect Linear/, expanded: false }));
+const enterKey = async () => {
+  await openLinear();
+  await fireEvent.input(screen.getByLabelText("Linear API key"), { target: { value: "test-key" } });
+};
 const start = () => screen.getByRole("button", { name: "Start Lola" });
 const defaults = { linearKey: "test-key", agent: "claude", theme: DEFAULT_THEME_ID, concurrencyCap: 2, globalCap: 4, pollInterval: "60s" };
 
 describe("first-run setup", () => {
-  it("requires only a Linear key and opens an empty workspace", async () => {
+  it("opens a project without contacting Linear", async () => {
     render(Setup);
-    expect(start()).toBeDisabled();
+    expect(screen.getByRole("heading", { name: "Open a project" })).toBeVisible();
+    expect(screen.getByLabelText("Linear API key")).not.toBeVisible();
+    expect(start()).toBeEnabled();
+    await fireEvent.click(start());
+    await waitFor(() => expect(setup).toHaveBeenCalledWith({ ...defaults, linearKey: "" }));
+    expect(validate).not.toHaveBeenCalled();
+    await waitFor(() => expect(startDaemon).toHaveBeenCalledOnce());
+  });
+
+  it("supports an optional Linear key", async () => {
+    render(Setup);
+    expect(start()).toBeEnabled();
     expect(screen.queryByLabelText("Project path")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Choose folder…" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Linear API key")).toHaveAttribute("type", "password");
@@ -186,6 +201,7 @@ describe("first-run setup", () => {
 
   it("opens Linear's key page through the app before any daemon runs", async () => {
     render(Setup);
+    await openLinear();
     await fireEvent.click(screen.getByRole("button", { name: "Where do I get a Linear key?" }));
     expect(openHelp).toHaveBeenCalledOnce();
     expect(openURL).not.toHaveBeenCalled();
@@ -194,6 +210,7 @@ describe("first-run setup", () => {
   it("opens the key page through the daemon when one runs", async () => {
     store.alive = true;
     render(Setup);
+    await openLinear();
     await fireEvent.click(screen.getByRole("button", { name: "Where do I get a Linear key?" }));
     expect(openURL).toHaveBeenCalledWith("https://linear.app/settings/account/security");
     expect(openHelp).not.toHaveBeenCalled();
@@ -202,6 +219,7 @@ describe("first-run setup", () => {
   it("names the page when no browser can be opened", async () => {
     openHelp.mockRejectedValueOnce(new Error("no app"));
     render(Setup);
+    await openLinear();
     await fireEvent.click(screen.getByRole("button", { name: "Where do I get a Linear key?" }));
     expect(await screen.findByText(/linear\.app\/settings\/account\/security/)).toBeInTheDocument();
   });
@@ -209,7 +227,7 @@ describe("first-run setup", () => {
   it("shows the setup checklist, with the key judged by this screen", async () => {
     render(Setup);
     const list = await screen.findByRole("list", { name: "Setup checklist" });
-    expect(list.querySelector('[data-item="linear"]')).toHaveAttribute("data-state", "unknown");
+    expect(list.querySelector('[data-item="linear"]')).toBeNull();
     await enterKey();
     await fireEvent.click(screen.getByRole("button", { name: "Validate" }));
     await screen.findByText("Key is valid.");

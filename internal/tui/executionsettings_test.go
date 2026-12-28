@@ -19,8 +19,14 @@ func TestFormGoalModePrerequisitesAndPersistence(t *testing.T) {
 	}
 	f.poll.Sandbox = "docker"
 	f.toggleBool(fGoalMode)
+	if !f.poll.GoalMode {
+		t.Fatal("cannot enable local goals without Linear")
+	}
+	f.toggleBool(fGoalMode)
+	f.poll.TeamID = "team"
+	f.toggleBool(fGoalMode)
 	if f.poll.GoalMode {
-		t.Fatal("enabled without Linear placement")
+		t.Fatal("accepted incomplete Linear placement")
 	}
 	f.poll.TeamID, f.poll.ProjectID = "team", "project"
 	f.toggleBool(fGoalMode)

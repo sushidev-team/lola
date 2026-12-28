@@ -1648,7 +1648,7 @@ describe("SettingsForm", () => {
       ).toBeInTheDocument();
     });
 
-    it("warns when no key is configured at all", async () => {
+    it("offers an optional connection when no key is configured", async () => {
       LinearKeyStatus.mockResolvedValue({
         configured: false,
         resolvable: false,

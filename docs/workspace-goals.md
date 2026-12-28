@@ -1,22 +1,34 @@
 # Workspace goals, learning, and specialist reviews
 
-Implementation is in progress. The commands below are available on the feature
-branch. Bounded execution and inspection controls are implemented; the full
-plan and live evaluation are still in progress. Publishing
-a goal creates its Linear representation without starting workers.
+## Local and Linear-backed Goals
 
-## Goals in existing Linear projects
+A local Goal stores its task graph, dependencies, reviewed source commits and
+evidence in Lola. It runs without a Linear account. Leave both `team_id` and
+`project_id` unset for a local project. On a connected project, choose **Keep
+this goal local** in the planner, or use `"tracker": "local"` in the CLI brief
+or task file. List repository IDs explicitly in each stack task's `apps`. Omit
+Linear labels, milestones and issue IDs.
 
-Configure `team_id` and `project_id` on the Lola project or stack. For a stack
-such as Nori, keep one Linear project and use the existing member routing labels.
-No initiatives or Linear projects are created.
+For Linear tracking, configure both IDs and use `"tracker": "linear"` or the
+connected project's default. Stack routing uses the existing member labels.
+A disconnected account never changes the tracker on existing work. Older
+Goal journals retain their Linear reservations. On first saving a local Goal
+alongside them, Lola saves the old journal as `goals.json.pre-local` and
+writes schema 4. Earlier daemons reject this version. Restoring a backup
+discards subsequent changes, including local Goals.
+
+In **Work**, an idle standalone draft with one eligible project can be
+handed to the planner. **Plan a goal** copies the title, brief and completion
+criteria. Review the revision carefully. Accepting the proposal links the
+ticket to that Goal, prevents ordinary ticket dispatch and leaves workers
+stopped. Open the linked Goal to authorize execution. After Goal acceptance,
+record completion evidence on the ticket.
 
 ### Make goal mode available
 
 In the desktop project or stack settings, open **Execution**. Select **Docker
 workspace**, supply an installed container image (or use `[sandbox].image`),
-and turn on **Make autonomous goals available**. Choose the existing Linear team
-and project under **Issue pickup** first. In the TUI editor, the same controls
+and turn on **Make autonomous goals available**. In the TUI editor, the same controls
 appear on the Repo tab as **Workspace isolation**, **Container image** and
 **Autonomous goals**. Stack members use their owner's execution settings.
 
@@ -47,13 +59,13 @@ committed files and full evidence record. Acknowledge the review and choose
 the exact proposal revision. Saved proposals remain available in the picker;
 **Refresh result** only reads a retained result and never repeats a paid call.
 
-For a local draft, **Publish to Linear** first displays the consequences, task
+For a Linear-backed draft, **Publish to Linear** first displays the consequences, task
 count, optional milestone and reviewed revision. Confirm to create or reconcile
 the parent issue, tasks and dependencies in the existing Linear project. A stale
 revision is rejected before local or remote changes. After an uncertain result,
 close the action and refresh before explicitly reviewing another attempt.
 
-For a fully published goal, **Set execution limits** loads the current goal brief,
+For an accepted local plan or a published Linear plan, **Set execution limits** loads the current goal brief,
 configured repositories and applicable specialists. Supply at least one acceptance
 check, its installed SHA-256-pinned container image, command, timeout and optional
 evidence files. Evidence paths include the repository ID from the combined root.
@@ -64,10 +76,17 @@ Draft PR publication, task replanning and target refreshes start disabled.
 **Review authorization** captures the complete proposed execution policy. Review
 it and acknowledge the paid calls before **Authorize and start**. Execution may
 begin once the daemon durably accepts that request. The daemon rechecks the exact
-goal revision, routing, required profiles and current Linear bindings. A stale
+goal revision, routing, required profiles and applicable tracker bindings. A stale
 or uncertain response cannot silently resubmit against newer work; reload current
 settings first. Token/dollar telemetry may be delayed or missing, so those limits
 are not exact billing caps. Merge decisions remain human-only.
+
+When PR publication is off, use **Accept local commits** after final
+verification, or run `lola goal accept-delivery GOAL_ID --revision REV --reason
+"What I checked"`. Lola rechecks the exact verified commits and evidence.
+Acceptance records the decision locally. It does not update your checkout,
+push, merge or deploy. With PR publication enabled, observed merges of the
+verified revisions are still required, independently of the tracker.
 
 Task-graph authoring and recovery are available in desktop, TUI and CLI.
 Existing-issue adoption remains available through the CLI below. The TUI supports
@@ -201,7 +220,7 @@ or reconciles its Linear resources; Escape closes the action. An uncertain
 publication requires closing and refreshing before another reviewed attempt.
 Neither proposal acceptance nor publication grants execution permission.
 
-For a published, synchronized goal, **a** opens **Set execution limits**. The
+For a local plan or a published, synchronized goal, **a** opens **Set execution limits**. The
 initial request only reads current settings. Edit repository path prefixes, add
 acceptance checks with commands, installed image digests and timeouts, and add
 captured evidence when needed. Enter cycles a check's repository; blank means the
@@ -256,7 +275,7 @@ lola goal accept-plan PROPOSAL_ID --revision REVIEWED_PROPOSAL_REVISION
 `propose` makes one bounded model call and saves its input, output, source
 commits, selected lessons, acceptance coverage, unresolved questions, and reserved
 goal identity. It never creates Linear issues or starts workers. `accept-plan`
-creates a local goal only. Continue with `goal publish` and a separately reviewed
+creates a reviewed plan. Only Linear-backed plans require `goal publish`. Both require a separately reviewed
 `goal start` authorization below. The accepted planning call counts toward that
 goal's agent-run budget.
 
@@ -350,7 +369,8 @@ criteria or ownership while work is running.
 ```sh
 lola goal create invitations.json
 lola goal show GOAL_ID
-lola goal publish GOAL_ID
+lola goal preview GOAL_ID
+lola goal publish GOAL_ID --revision REVIEWED_GOAL_REVISION
 lola goal list
 ```
 
@@ -469,7 +489,7 @@ not yet interpreted by this revision workflow.
 
 ## Progress in Linear
 
-Authorized goals publish coalesced progress comments on their existing parent
+Authorized Linear-backed goals publish coalesced progress comments on their existing parent
 issue. Updates show execution/hold state, integrated versus superseded tasks,
 accepted brief and task-plan revision counts, whole-goal verification, and final
 PR/merge observations. Integration is explicitly distinguished from delivery.

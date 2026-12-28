@@ -43,7 +43,7 @@ func enterKey(t *testing.T, m *setupModel, key string) {
 func driveToWrite(t *testing.T, m *setupModel) bool {
 	t.Helper()
 	if m.step != stepConfirm {
-		t.Fatal("a connected key must focus Finish directly")
+		t.Fatal("a validated or skipped key must focus Finish directly")
 	}
 	_, cmd := m.Update(keyMsg("enter"))
 	if cmd == nil || !m.wrote {
@@ -74,11 +74,22 @@ func TestSetupInvalidKeyStays(t *testing.T) {
 	}
 }
 
-func TestSetupRequiresKeyAndLocksDuringValidation(t *testing.T) {
+func TestSetupSkipsLinear(t *testing.T) {
 	m := newTestSetup(t, nil, nil)
-	if _, cmd := m.Update(keyMsg("enter")); cmd != nil || m.keyErr == "" {
-		t.Fatal("empty key was accepted")
+	m.storeKey = func(string, string) error { t.Fatal("unexpected keychain write"); return nil }
+	if _, cmd := m.Update(keyMsg("enter")); cmd != nil || m.keyErr != "" {
+		t.Fatal("expected to continue without validation")
 	}
+	driveToWrite(t, m)
+	path, _ := config.DefaultPath()
+	cfg, err := config.Load(path)
+	if err != nil || !cfg.LinearDisabled() {
+		t.Fatal("local setup configured Linear")
+	}
+}
+
+func TestSetupLocksDuringValidation(t *testing.T) {
+	m := newTestSetup(t, nil, nil)
 	m.Update(tea.PasteMsg{Content: "  secret-key\n"})
 	_, cmd := m.Update(keyMsg("enter"))
 	m.Update(tea.PasteMsg{Content: "changed"})

@@ -194,5 +194,7 @@
   "tickets": "read",
   "unwatch": "read",
   "watch": "read",
+  "work": "read",
+  "workChange": "never",
   "worktreeCleanup": "never"
 }

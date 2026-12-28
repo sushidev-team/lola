@@ -133,7 +133,7 @@ func TestGhAuthAndProjectRows(t *testing.T) {
 		t.Error("no polling row without projects")
 	}
 	cfg := &config.Config{Projects: []config.Project{{Name: "web", TeamID: "t1"}, {Name: "api", Enabled: true}}}
-	if r, ok := pollingResult(cfg); !ok || r.OK || r.Fix != FixEnablePoll {
+	if r, ok := pollingResult(cfg); !ok || !r.OK || r.Fix != "" {
 		t.Errorf("nothing polls = %+v", r)
 	}
 	cfg.Projects[0].Enabled = true

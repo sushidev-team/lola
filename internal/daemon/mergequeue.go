@@ -80,7 +80,7 @@ const mergeRetryAfter = 10 * time.Minute
 
 // queueMember reports whether a session's PR is in the merge queue.
 func queueMember(s session.Session) bool {
-	if s.GoalManaged() || strings.HasPrefix(s.Branch, "goal/") {
+	if strings.HasPrefix(s.Branch, "lola-work/") || s.GoalManaged() || strings.HasPrefix(s.Branch, "goal/") {
 		return false
 	}
 	if s.Source != "native" || !s.HasAgent() || !s.OwnsBranch() || s.Branch == "" {
@@ -245,7 +245,7 @@ func (d *Daemon) queueSync(ctx context.Context, s session.Session, base string, 
 // queueMerge re-reads the PR, re-checks every fact against the judged head and
 // merges it pinned to that commit.
 func (d *Daemon) queueMerge(ctx context.Context, e queueEntry, method string, allowNoChecks bool, notifier notify.Notifier) string {
-	if e.s.GoalManaged() || strings.HasPrefix(e.s.Branch, "goal/") || d.goalHold(e.s.IssueUUID, "") != "" {
+	if strings.HasPrefix(e.s.Branch, "lola-work/") || e.s.GoalManaged() || strings.HasPrefix(e.s.Branch, "goal/") || d.goalHold(e.s.IssueUUID, "") != "" {
 		return mqBlocked
 	}
 	s, judged := e.s, e.s.PR

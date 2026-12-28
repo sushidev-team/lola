@@ -14,8 +14,8 @@ func (c *Config) validateGoalMode() []error {
 		if !p.Sandboxed() {
 			errs = append(errs, fmt.Errorf("project %q: goal_mode requires sandbox = docker for isolated workers", p.Name))
 		}
-		if p.TeamID == "" || p.ProjectID == "" {
-			errs = append(errs, fmt.Errorf("project %q: goal_mode requires an existing Linear team and project", p.Name))
+		if (p.TeamID == "") != (p.ProjectID == "") {
+			errs = append(errs, fmt.Errorf("project %q: goal_mode needs both Linear IDs or neither for local goals", p.Name))
 		}
 	}
 	return errs

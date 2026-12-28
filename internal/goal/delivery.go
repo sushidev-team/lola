@@ -87,15 +87,33 @@ func (g Goal) Delivered() bool {
 	return err == nil && all
 }
 
+// LocalResult identifies verified commits that an operator may accept without
+// a remote delivery. Publication opt-in always retains the merged PR gate.
+func (g Goal) LocalResult() bool {
+	e := g.Execution
+	return g.Local() && e != nil && !e.Policy.PublishPR && e.Delivery == nil && e.Final != nil && e.Final.Receipt != "" && g.AllTasksSatisfied() && maps.Equal(e.Final.Manifest, e.Manifest) && maps.Equal(e.Final.Targets, e.Targets)
+}
+
+func (g Goal) acceptanceReadyAt() time.Time {
+	if g.LocalResult() {
+		return g.Execution.Final.CompletedAt
+	}
+	if g.Delivered() && g.Execution.Policy.RequireHumanAcceptance {
+		return g.Execution.Delivery.CheckedAt
+	}
+	return time.Time{}
+}
+
 func (g *Goal) acceptDelivery(evidence string, now time.Time) error {
 	e := g.Execution
-	if e == nil || !e.Policy.RequireHumanAcceptance || g.State != "ready" || g.Revision == 0 || g.SyncError != "" || g.PendingBrief != "" || !g.Delivered() {
-		return errors.New("human acceptance requires a synchronized, verified goal with all final deliveries observed merged")
+	ready := g.acceptanceReadyAt()
+	if ready.IsZero() || g.State != "ready" || g.Revision == 0 || g.SyncError != "" || g.PendingBrief != "" {
+		return errors.New("human acceptance requires verified local commits or all final deliveries observed merged")
 	}
 	if strings.TrimSpace(evidence) == "" || len(evidence) > 2000 || strings.ContainsRune(evidence, '\x00') {
 		return errors.New("record acceptance evidence in the reason (1–2000 bytes)")
 	}
-	if now.Before(e.Delivery.CheckedAt) {
+	if now.Before(ready) {
 		return errors.New("acceptance cannot precede delivery observation")
 	}
 	e.HumanAcceptance = &HumanAcceptance{Revision: g.Revision, Operation: e.Final.ID, Receipt: e.Final.Receipt, PolicyDigest: e.PolicyDigest, Manifest: maps.Clone(e.Manifest), Evidence: evidence, AcceptedAt: now}
@@ -110,12 +128,13 @@ func (g Goal) validateHumanAcceptance() error {
 	}
 	a := e.HumanAcceptance
 	if a == nil {
-		if e.Policy.RequireHumanAcceptance && g.State == "accepted" {
+		if (e.Policy.RequireHumanAcceptance || (g.Local() && !e.Policy.PublishPR)) && g.State == "accepted" {
 			return errors.New("goal requires a separate human delivery acceptance")
 		}
 		return nil
 	}
-	if !e.Policy.RequireHumanAcceptance || g.State != "accepted" || !g.Delivered() || a.Revision == 0 || a.Revision >= g.Revision || a.Operation != e.Final.ID || a.Receipt != e.Final.Receipt || a.PolicyDigest != e.PolicyDigest || !maps.Equal(a.Manifest, e.Manifest) || a.AcceptedAt.IsZero() || a.AcceptedAt.Before(e.Delivery.CheckedAt) || strings.TrimSpace(a.Evidence) == "" || len(a.Evidence) > 2000 || strings.ContainsRune(a.Evidence, '\x00') {
+	ready := g.acceptanceReadyAt()
+	if ready.IsZero() || g.State != "accepted" || a.Revision == 0 || a.Revision >= g.Revision || a.Operation != e.Final.ID || a.Receipt != e.Final.Receipt || a.PolicyDigest != e.PolicyDigest || !maps.Equal(a.Manifest, e.Manifest) || a.AcceptedAt.IsZero() || a.AcceptedAt.Before(ready) || strings.TrimSpace(a.Evidence) == "" || len(a.Evidence) > 2000 || strings.ContainsRune(a.Evidence, '\x00') {
 		return errors.New("invalid human acceptance receipt or changed delivered evidence")
 	}
 	return nil

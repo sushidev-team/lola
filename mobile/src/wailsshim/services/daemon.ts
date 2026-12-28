@@ -527,6 +527,17 @@ export function PaneResize(session: string, pane: string, cols: number, rows: nu
   });
 }
 
+/** FORWARDED: cmd=work. Desktop returns the JSON string for the same snapshot. */
+export async function Work(): Promise<string> {
+  const snapshot = await bridge.request<unknown>("DaemonService.Work", "work", {});
+  return JSON.stringify(snapshot);
+}
+
+/** PLATFORM. Worker replies use the original session's tiered answer commands. */
+export function WorkChange(_payload: string): Promise<string> {
+  return unsupported("DaemonService.WorkChange", MAC_ONLY);
+}
+
 export const ROUTES: Routes<typeof Gen.DaemonService, "Panes" | "ShellCreate" | "PaneClose" | "PaneResize"> = {
   AddApps: { kind: "platform", reason: MAC_ONLY },
   AddressPRFeedback: { kind: "fwd", cmd: "addressPRFeedback" },
@@ -539,6 +550,8 @@ export const ROUTES: Routes<typeof Gen.DaemonService, "Panes" | "ShellCreate" | 
   Broadcast: { kind: "fwd", cmd: "broadcast" },
   BulkProjects: { kind: "platform", reason: MAC_ONLY },
   TakeNotificationSession: { kind: "platform", reason: MAC_ONLY },
+  Work: { kind: "fwd", cmd: "work" },
+  WorkChange: { kind: "platform", reason: MAC_ONLY },
   WorktreeCleanup: { kind: "platform", reason: MAC_ONLY },
   RemoveCleanupWorktree: { kind: "platform", reason: MAC_ONLY },
   RemoveEndedWorktree: { kind: "platform", reason: MAC_ONLY },

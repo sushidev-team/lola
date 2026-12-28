@@ -14,6 +14,7 @@
   // element plus the human's note goes to the agent as feedback, through the
   // same deferred hand-off gate as diff comments — this component never types
   // into a pane itself.
+  import { work } from "$lib/work.svelte";
   import { flushSync, onMount, tick, untrack, type Snippet } from "svelte";
   import { Events } from "@wailsio/runtime";
   import { isImagePath } from "$lib/composerpaste";
@@ -1070,6 +1071,21 @@
     finishComment(false);
     return true;
   }
+  // Keep the original annotations (including images) in Preview. Copy only
+  // the user's text, path and selector into the editable local ticket.
+  function createFollowUp() {
+    if (!req || !picked || !note.trim()) return;
+    const path = new URL(devPageURL(picked.url, req.url)).pathname;
+    const seed = {
+      title: note.trim(),
+      brief: [path, picked.selector.slice(0, 300), note.trim()].join("\n"),
+      projects: session?.project ? [session.project] : [],
+      link: "session:" + req.sessionId,
+    };
+    if (!saveComment(false)) return;
+    preview.visible = false;
+    work.promote(seed);
+  }
   function saveComment(restoreFocus = true) {
     if (!req || !picked || !canComment || !readyToSave) return false;
     const sessionId = req.sessionId;
@@ -1358,6 +1374,9 @@
                 <Button size="xs" variant="danger" onclick={() => finishComment()}>Discard</Button>
               {/if}
               {#if !confirmDiscard}
+                {#if note.trim()}
+                  <Button icon size="sm" aria-label="Create local ticket" title="Save comment and copy text into a local ticket" disabled={!readyToSave || !canComment} onclick={createFollowUp}><Icon name="list-checks" size={14} /></Button>
+                {/if}
                 <Button size="sm" title="Ask Quick Chat about the selected text" disabled={!!capturing || tab?.chat.pending} onclick={askAboutElement}><Icon name="sparkles" size={14}/>Ask in chat</Button>
               {/if}
               <Button variant="primary" size="sm" disabled={!readyToSave || !canComment} title="Save comment · ⌘Enter" aria-keyshortcuts="Meta+Enter Control+Enter" onclick={() => saveComment()}><Icon name="check" size={14} />{editingDraft && !modified ? "Done" : "Save"}</Button>

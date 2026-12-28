@@ -43,6 +43,7 @@ const (
 	viewTicketPicker
 	viewGoals
 	viewKnowledge
+	viewWork
 )
 
 type rootModel struct {
@@ -57,6 +58,7 @@ type rootModel struct {
 	prpick        prPickerModel
 	knowledge     knowledgeModel
 	goals         goalsModel
+	work          workModel
 	ticket        ticketPickerModel
 	list          listModel
 	sessions      sessionsModel
@@ -371,6 +373,9 @@ func (m *rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.handleKnowledgeMsg(v)
 	case improvementMsg:
 		return m, m.handleImprovementMsg(v)
+	case workMsg:
+		m.handleWork(v)
+		return m, nil
 	case goalsMsg:
 		m.handleGoalsMsg(v)
 		return m, nil
@@ -402,6 +407,9 @@ func (m *rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds := []tea.Cmd{fetchStatusCmd, statusTick()}
 		if m.cfg != nil && m.cfg.UI.FollowSystem {
 			cmds = append(cmds, tea.RequestBackgroundColor)
+		}
+		if m.view == viewWork {
+			cmds = append(cmds, m.refreshWork())
 		}
 		if m.view == viewGoals {
 			cmds = append(cmds, m.refreshGoals())
@@ -686,6 +694,9 @@ func (m *rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.view == viewKnowledge {
 		return m.updateKnowledge(msg)
 	}
+	if m.view == viewWork {
+		return m.updateWork(msg)
+	}
 	if m.view == viewGoals {
 		return m.updateGoals(msg)
 	}
@@ -717,6 +728,8 @@ func (m *rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, fetchSessionsCmd
 			}
 			return m, nil
+		case "W":
+			return m.enterWork()
 		case "p":
 			// Open the project list (the "projects pane"): add / edit projects,
 			// toggle polling, and drill into a project's detail + pickers.
@@ -833,6 +846,9 @@ func (m *rootModel) viewString() string {
 	if m.view == viewKnowledge {
 		return strings.Join(m.knowledgeLines(), "\n")
 	}
+	if m.view == viewWork {
+		return strings.Join(m.workLines(), "\n")
+	}
 	if m.view == viewGoals {
 		return strings.Join(m.goalsLines(), "\n")
 	}
@@ -857,6 +873,8 @@ func (m *rootModel) backdropLines() []string {
 		return m.homeLines()
 	case viewKnowledge:
 		return m.knowledgeLines()
+	case viewWork:
+		return m.workLines()
 	case viewGoals:
 		return m.goalsLines()
 	case viewDetail:

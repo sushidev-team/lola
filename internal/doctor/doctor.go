@@ -402,12 +402,17 @@ func migrationResult(ctx context.Context) Result {
 func linearResult(cfg *config.Config) Result {
 	kc := cfg.Linear.APIKeyKeychain
 	env := cfg.Linear.APIKeyEnv
-	hasSource := kc != "" || env != ""
+	if cfg.LinearDisabled() {
+		return Result{Name: checkLinear, OK: true, Detail: "Linear is off."}
+	}
+	if !cfg.Linear.Configured() {
+		return Result{Name: checkLinear, Detail: "Connect Linear in Settings to use your configured integration."}
+	}
 
 	key, err := secrets.LinearAPIKey(kc, env)
 	if err != nil {
 		// secrets errors name only the sources tried, never a value.
-		return Result{Name: checkLinear, OK: false, Critical: hasSource, Detail: err.Error()}
+		return Result{Name: checkLinear, OK: false, Critical: true, Detail: err.Error()}
 	}
 	// Attribute the source without printing the key. secrets tries the
 	// keychain first, then the env var; comparing the resolved key to the env
@@ -421,7 +426,7 @@ func linearResult(cfg *config.Config) Result {
 	case env != "":
 		detail = "found in env " + env
 	}
-	return Result{Name: checkLinear, OK: true, Critical: hasSource, Detail: detail}
+	return Result{Name: checkLinear, OK: true, Critical: true, Detail: detail}
 }
 
 // daemonResult dials the daemon's unix socket. A running daemon answers;
