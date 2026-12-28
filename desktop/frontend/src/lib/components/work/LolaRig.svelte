@@ -1,0 +1,148 @@
+<script lang="ts">
+  import { untrack } from "svelte";
+  import { prefersReducedMotion } from "svelte/motion";
+  import atlas from "./lola-sprites.webp";
+  import type { Pose } from "./lola";
+  import { reach, stance, step } from "./rig";
+
+  let { row, pose, paused = false }: { row:number; pose:Pose; paused?:boolean } = $props();
+  // Neck anchors in the original atlas. Preserve the hair, hats and faces.
+  const heads = [[159,120],[145,371],[148,618],[149,866],[144,1132],[141,1380]];
+  // Extend the long hairstyles below the neckline, keeping the original
+  // torso and shoulders outside the visible silhouette.
+  const clip = $props.id();
+  const hair = [
+    "0,0 256,0 256,122 124,122 96,148 0,148",
+    "0,0 256,0 256,117 0,117",
+    "0,0 256,0 256,107 203,107 197,126 182,122 176,107 117,107 106,125 0,125",
+    "0,0 256,0 256,101 0,101",
+    "0,0 256,0 256,110 110,110 87,154 0,154",
+    "0,0 256,0 256,103 117,103 93,115 82,151 92,176 79,187 79,205 0,205",
+  ];
+  const palette = [
+    ["#48c3df","#257292","#303c6a","#fffaff"],
+    ["#ed8aa9","#b14a75","#823656","#fffaff"],
+    ["#85b679","#467553","#39354b","#ac6934"],
+    ["#fff7e2","#c9b797","#b38aca","#fff7e2"],
+    ["#565064","#302a42","#383446","#755346"],
+    ["#fff9e9","#c2b9ad","#497fb6","#a66838"],
+  ];
+  const colors = $derived(palette[row]);
+  const head = $derived(heads[row]);
+  const skin = "#ffceb0";
+  const ink = "#180f1e";
+  let joints = $state.raw(untrack(() => stance(row,pose,0)));
+  const velocity = stance(0,"idle",0);
+  for (const key of Object.keys(velocity) as (keyof typeof velocity)[]) velocity[key] = 0;
+  let svg = $state<SVGSVGElement>();
+  let visible = $state(true);
+  $effect(() => {
+    if (!svg || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => visible = entry.isIntersecting);
+    observer.observe(svg);
+    return () => observer.disconnect();
+  });
+  $effect(() => {
+    const role = row, action = pose;
+    const body = {...untrack(() => joints)};
+    if (!visible || paused || prefersReducedMotion.current || typeof requestAnimationFrame === "undefined") {
+      joints = stance(role,action,0);
+      for (const k of Object.keys(velocity) as (keyof typeof velocity)[]) velocity[k] = 0;
+      return;
+    }
+    let id:number;
+    const start = performance.now();
+    let last = start;
+    function tick(now:number) {
+      const dt = Math.max(0,Math.min(.06,(now-last)/1000));
+      last = now;
+      const moving = step(body,velocity,stance(role,action,(now-start)/1000),dt);
+      joints = {...body};
+      if (moving || action !== "idle") id = requestAnimationFrame(tick);
+    }
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  });
+  const floor = $derived(224-Math.max(reach(joints.hip,joints.knee),reach(joints.farHip,joints.farKnee))-joints.lift);
+</script>
+
+{#snippet arm(angle:number, bend:number, side:number)}
+  <g transform="translate({side*24} -38) rotate({angle})">
+    <path d="M0 0V28" stroke={ink} stroke-width="29"/>
+    <path d="M0 0V28" stroke={colors[0]} stroke-width="21"/>
+    <path d="M-5 0V22" stroke={row===0 ? "white" : colors[1]} stroke-width="4"/>
+    <g transform="translate(0 28) rotate({bend})">
+      <path d="M0 0V23" stroke={ink} stroke-width="26"/>
+      <path d="M0 0V23" stroke={row===5 ? skin : colors[0]} stroke-width="18"/>
+      <path d="M-5 0V17" stroke={row===0 ? "white" : colors[1]} stroke-width="3"/>
+      <path d="M-8 20H8" stroke={colors[1]} stroke-width="5"/>
+      <path d="M-8 24Q-12 33 -5 38Q5 43 10 34L10 28L6 24Z" fill={skin}/>
+      <path d="M-6 28L-1 29" stroke="#dc906f" stroke-width="3"/>
+    </g>
+  </g>
+{/snippet}
+
+{#snippet leg(angle:number,bend:number,side:number)}
+  <g transform="translate({side*15} 0) rotate({angle})">
+    <path d="M0 0V26" stroke-width="31"/>
+    <path d="M0 0V26" stroke={row===0 ? skin : colors[2]} stroke-width="23"/>
+    <g transform="translate(0 26) rotate({bend})">
+      <path d="M0 0V24" stroke-width="29"/>
+      <path d="M0 0V24" stroke={row===0 ? skin : colors[2]} stroke-width="21"/>
+      <path d="M-8 1V18" stroke="#170e32" opacity=".22" stroke-width="5"/>
+      <g transform="translate(0 24) rotate({-(angle+bend)*.84})">
+        <path d="M-14 -6H12L14 3Q30 3 30 18H-15Z" fill={colors[3]}/>
+        <path d="M-13 12H27M3 0H13M4 5H15" stroke-width="3" opacity=".5"/>
+      </g>
+    </g>
+    {#if row===0}<path d="M-15 -6H14V17H-15Z" fill={colors[2]}/>{/if}
+  </g>
+{/snippet}
+
+<svg bind:this={svg} viewBox="0 0 256 256" width="100%" height="100%" fill="none" stroke={ink} stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+  <g transform="translate({row===0 ? 145 : 128} {floor})">
+    {@render leg(joints.farHip,joints.farKnee,1)}
+    {@render leg(joints.hip,joints.knee,-1)}
+    <path d="M-28 -10H28V8Q0 15 -28 8Z" fill={colors[2]}/>
+    <g transform="rotate({joints.spine})">
+      <g class:breathing={pose==="idle" && !paused}>
+        {#if row !== 2}{@render arm(joints.farShoulder,joints.farElbow,1)}{/if}
+        <path d="M-32 0L-29 -40Q-22 -56 0 -56Q26 -56 31 -39L35 0Z" fill={colors[0]}/>
+        <path d="M-26 -34L-20 -9L32 -5H-29Z" fill={colors[1]} stroke="none"/>
+        {#if row===5}
+          <path d="M-24 -47L-16 -23H18L24 -47L31 -41L26 -19L33 0H-30L-25 -21L-31 -40Z" fill={colors[2]}/>
+          <path d="M-9 -16H11V-6H-9Z" stroke-width="2"/>
+        {:else if row===1}
+          <path d="M-18 -9L-12 -22H14L21 -9Z" stroke={colors[1]}/>
+          <path d="M-10 -45V-29M11 -45V-29" stroke-width="3"/>
+        {:else if row===3 || row===4}
+          <path d="M-34 19L-29 -32L-9 -48L0 -7L-4 23ZM34 14L30 -35L17 -48L8 -8L12 19Z" fill={colors[0]}/>
+          <path d="M-8 -47H16L9 -6H0Z" fill={row===3 ? "#518cb3" : "#282338"}/>
+          <path d="M-14 -44L-21 -31L-8 -24L-16 -19L0 -7" stroke={colors[1]} stroke-width="3"/>
+        {:else}
+          <path d="M0 -47L8 -35V-3" stroke={row===0 ? "white" : ink} stroke-width="4"/>
+          <path d="M-18 -18L-12 -11M21 -18L27 -11" stroke={colors[1]}/>
+        {/if}
+        <g transform="translate(0 -53) rotate({joints.neck})">
+          <path d="M-10 -8V5L6 11L13 -8" fill={skin}/>
+          <g transform="translate({-head[0]} {row*256-head[1]})">
+            <clipPath id={clip}><polygon points={hair[row]}/></clipPath>
+            <g clip-path={"url(#"+clip+")"}>
+              <image href={atlas} width="1024" height="1536" y={-row*256}/>
+            </g>
+          </g>
+        </g>
+        {#if row === 2}{@render arm(joints.farShoulder,joints.farElbow,1)}{/if}
+        {@render arm(joints.shoulder,joints.elbow,-1)}
+      </g>
+    </g>
+  </g>
+</svg>
+
+<style>
+  svg { display:block; }
+  @media (prefers-reduced-motion:no-preference) {
+    .breathing { animation:inhale 3.2s ease-in-out infinite; }
+    @keyframes inhale { 50% { transform:translateY(-3px) rotate(-1deg); } }
+  }
+</style>
