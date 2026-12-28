@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { work } from "$lib/work.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import { onMount } from "svelte";
   import { store } from "$lib/store.svelte";
@@ -173,6 +174,7 @@
           </span>
           <span role="gridcell" class="relative flex items-center justify-end gap-0.5 @max-3xl:col-start-3 @max-3xl:row-span-2 @max-3xl:row-start-1">
             <span class="flex items-center gap-0.5 rounded-md bg-sel opacity-0 transition-opacity duration-100 absolute right-full mr-1 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
+              <Button icon size="xs" aria-label={`Create local ticket from #${p.number}`} title="Create local ticket" onclick={() => work.promote({title:p.title, projects:[nav.project], link:p.url})}><Icon name="list-checks" size={14} /></Button>
               <Button icon size="xs" aria-label={`Open #${p.number} on GitHub`} title="Open on GitHub" onclick={() => openBrowser(p)}><Icon name="external-link" size={14} /></Button>
               {#if !p.alreadyOpen}
                 <Button icon size="xs" disabled={p.isFork} aria-label={`Start an agent on #${p.number}`} title={p.isFork ? "An agent cannot push to a fork" : "Start an agent on this branch"} onclick={() => openAgent(p)}><Icon name="sparkles" size={14} /></Button>

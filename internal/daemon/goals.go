@@ -215,20 +215,28 @@ func (d *Daemon) handleGoals(ctx context.Context, req protocol.Request) protocol
 }
 
 func (d *Daemon) createGoal(ctx context.Context, draft goal.Draft) (goal.Goal, error) {
+	draft.Tracker = d.newGoalTracker(draft.Project, draft.Tracker)
 	if err := goal.ValidateDraft(draft); err != nil {
 		return goal.Goal{}, err
 	}
 	d.goalMu.Lock()
 	defer d.goalMu.Unlock()
-	api, err := d.goalAPI()
+	cctx, cancel := d.planCtx(ctx, planApplyTimeout)
+	defer cancel()
+	p, api, err := d.goalRoute(cctx, draft.Tracker, draft.Project, draft.Tasks)
 	if err != nil {
 		return goal.Goal{}, err
 	}
-	cctx, cancel := d.planCtx(ctx, planApplyTimeout)
-	defer cancel()
-	p, err := d.goalPlacement(cctx, api, draft.Project, draft.Tasks)
-	if err != nil {
-		return goal.Goal{}, err
+	if draft.Tracker == goal.TrackerLocal {
+		pins, err := d.localGoalSources(cctx, draft.Project, draft.Tasks, true)
+		if err != nil {
+			return goal.Goal{}, err
+		}
+		g, err := goal.NewLocal(draft, pins)
+		if err != nil {
+			return goal.Goal{}, err
+		}
+		return d.goals.Save(g)
 	}
 	g, err := goal.New(draft, p.TeamID, p.ProjectID)
 	if err != nil {
@@ -332,6 +340,9 @@ func (d *Daemon) publishGoalAtRevision(ctx context.Context, id string, revision 
 	g, ok := d.goals.Get(id)
 	if !ok {
 		return out, fmt.Errorf("unknown goal %s", id)
+	}
+	if g.Local() {
+		return g, errors.New("local goals cannot be published to Linear")
 	}
 	if revision != 0 && revision != g.Revision {
 		return g, errors.New("goal changed; review its current revision before publishing")

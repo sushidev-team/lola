@@ -404,7 +404,7 @@ func linearKeyHelp(cfg *config.Config) string {
 	case env != "":
 		src = "environment variable " + env
 	default:
-		return "No key configured — every poll fails until one is set." + how
+		return "No key configured. Connect Linear to browse issues or enable pickup." + how
 	}
 	if _, err := secrets.LinearAPIKey(kc, env); err != nil {
 		return "Configured (" + src + ") but UNREADABLE: " + shortErr(err) + "." + how

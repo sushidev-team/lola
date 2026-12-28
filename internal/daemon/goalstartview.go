@@ -17,7 +17,7 @@ func (d *Daemon) goalStartOptions(id string) (goal.StartOptions, error) {
 		return out, errors.New("unknown goal")
 	}
 	if g.Execution != nil || g.State != "planned" || g.SyncError != "" || g.PendingBrief != "" {
-		return out, errors.New("publish and reconcile the goal before authorizing execution")
+		return out, errors.New("review the plan and resolve any pending changes before authorizing execution")
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()

@@ -184,6 +184,8 @@ type Native struct {
 	// whatever Linear tooling it can otherwise authenticate. It MUST never be a
 	// key captured once as a plain string on this struct.
 	LinearKey func() string
+	// Only set on a per-launch copy for a worker handling local work.
+	omitLinear []string
 	// Logf, when non-nil, records best-effort advisories that must not fail an
 	// operation — currently the tmux status-bar styling applied after a session
 	// launches. A styling failure only logs; the spawn always succeeds. nil
@@ -231,6 +233,37 @@ type Native struct {
 	// ever touches the real ~/.claude.json.
 	TrustWorkspace   func(dir string) error
 	UntrustWorkspace func(dir string) error
+}
+
+type withoutLinearKey struct{}
+
+// WithoutLinear marks a local work launch. A shared daemon may also run
+// Linear jobs, so this must never mutate its runtime or project defaults.
+func WithoutLinear(ctx context.Context) context.Context {
+	return context.WithValue(ctx, withoutLinearKey{}, true)
+}
+
+func (n *Native) withoutLinear() *Native {
+	local := *n
+	local.LinearKey = nil
+	var linearConfig config.LinearConfig
+	if n.Cfg != nil {
+		linearConfig = n.Cfg.Linear
+	}
+	local.omitLinear = linearConfig.CredentialNames()
+	return &local
+}
+
+// Scrub inherited values as well as avoiding new assignments. The tmux
+// server can predate the current daemon and still carry a Linear credential.
+func (n *Native) unsetLinear() string {
+	var b strings.Builder
+	for _, name := range n.omitLinear {
+		if envNameRe.MatchString(name) {
+			fmt.Fprintf(&b, "unset %s\n", name)
+		}
+	}
+	return b.String()
 }
 
 // SessionID returns the BASE native session identifier for an issue:
@@ -759,7 +792,7 @@ func (n *Native) finishAgentLaunch(ctx context.Context, p config.Project, id, di
 	if err != nil {
 		return nil, rb("pin sandbox git layout", err)
 	}
-	if err := n.WT.Prepare(ctx, p, dir); err != nil {
+	if err := n.WT.Prepare(ctx, p, dir, n.omitLinear...); err != nil {
 		return nil, rb("prepare worktree", err)
 	}
 	if err := excludeLolaDir(dir); err != nil {
@@ -843,6 +876,9 @@ func (n *Native) OpenPRAgent(ctx context.Context, p config.Project, sessionID, b
 // it — the manual-worktree "with agent" variant. Session Kind=manual: lola owns
 // the branch and deletes it on teardown. prompt seeds .lola/prompt.md.
 func (n *Native) OpenManualAgent(ctx context.Context, p config.Project, sessionID, branch, base, prompt, agentOverride string) (session.Session, error) {
+	if ctx.Value(withoutLinearKey{}) == true {
+		n = n.withoutLinear()
+	}
 	if err := needsCheckout(p, "OpenManualAgent"); err != nil {
 		return session.Session{}, err
 	}
@@ -852,7 +888,11 @@ func (n *Native) OpenManualAgent(ctx context.Context, p config.Project, sessionI
 	if err := n.prepareProjectSandbox(ctx, p.Name); err != nil {
 		return session.Session{}, fmt.Errorf("runtime: open manual agent %s: %w", sessionID, err)
 	}
-	dir, err := n.WT.CreateFrom(ctx, p, sessionID, branch, base)
+	create := n.WT.CreateFrom
+	if ctx.Value(withoutLinearKey{}) == true && strings.HasPrefix(branch, "lola-work/") {
+		create = n.WT.CreateAt
+	}
+	dir, err := create(ctx, p, sessionID, branch, base)
 	if err != nil {
 		return session.Session{}, fmt.Errorf("runtime: open manual agent %s: %w", sessionID, err)
 	}
@@ -862,19 +902,20 @@ func (n *Native) OpenManualAgent(ctx context.Context, p config.Project, sessionI
 		return session.Session{}, err
 	}
 	return withAgentState(session.Session{
-		ID:         sessionID,
-		Source:     "native",
-		Kind:       session.KindManual,
-		Project:    p.Name,
-		Title:      "manual: " + branch,
-		Branch:     branch,
-		Repo:       p.Repo,
-		Worktree:   dir,
-		TmuxName:   sessionID,
-		Agent:      string(kind),
-		ContextKey: sessionID,
-		Sandbox:    n.SandboxFor(p.Name),
-		GitPin:     pin,
+		ID:            sessionID,
+		WithoutLinear: len(n.omitLinear) > 0,
+		Source:        "native",
+		Kind:          session.KindManual,
+		Project:       p.Name,
+		Title:         "manual: " + branch,
+		Branch:        branch,
+		Repo:          p.Repo,
+		Worktree:      dir,
+		TmuxName:      sessionID,
+		Agent:         string(kind),
+		ContextKey:    sessionID,
+		Sandbox:       n.SandboxFor(p.Name),
+		GitPin:        pin,
 	}, state.AgentStarting), nil
 }
 
@@ -1196,6 +1237,7 @@ func reviveCodexHome(ctx context.Context, dir, home string) (string, error) {
 // worktree path.
 func (n *Native) envFile(p config.Project, id, dir string, kind agent.Kind) []byte {
 	var b strings.Builder
+	b.WriteString(n.unsetLinear())
 	fmt.Fprintf(&b, "LOLA_SESSION=%s\n", shQuote(id))
 	sandboxed := n.sandboxProject(p.Name) != nil
 	if kind == agent.Codex && !sandboxed { // a container cannot see the user's ~/.codex
@@ -1217,7 +1259,7 @@ func (n *Native) envFile(p config.Project, id, dir string, kind agent.Kind) []by
 		// command with LINEAR_API_KEY already exported. config.Validate rejects
 		// such names, but skip them here too as defense-in-depth so a leaking
 		// name can never reach the launcher even if validation is bypassed.
-		if !envNameRe.MatchString(k) {
+		if !envNameRe.MatchString(k) || slices.Contains(n.omitLinear, k) {
 			continue
 		}
 		fmt.Fprintf(&b, "%s=%s\n", k, shQuote(p.Env[k]))
@@ -1752,6 +1794,9 @@ func (n *Native) Revive(ctx context.Context, s session.Session) (session.Session
 // prompt instead of resuming (Relogin). A sandboxed session's credentials are
 // refreshed either way, so a login made after the spawn reaches the agent.
 func (n *Native) revive(ctx context.Context, s session.Session, fresh bool) (session.Session, error) {
+	if s.WithoutLinear {
+		n = n.withoutLinear()
+	}
 	if s.GoalManaged() {
 		return s, errors.New("goal workers resume through a newly reserved attempt")
 	}

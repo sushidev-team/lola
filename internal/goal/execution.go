@@ -117,7 +117,7 @@ type Integration struct {
 	CompletedAt time.Time         `json:"completed_at,omitempty"`
 }
 
-// BeginExecution accepts an explicit policy only after Linear publication and
+// BeginExecution accepts an explicit policy only after graph acceptance and
 // private repository initialization. The caller persists the returned mutation
 // before reserving or launching any agent. Policy changes require a separate
 // accepted revision, never an edited Linear description.
@@ -133,8 +133,13 @@ func (g *Goal) beginExecution(policy goalpolicy.Policy, manifest map[string]stri
 	if err := g.validateAdoptions(); err != nil {
 		return err
 	}
-	if g.State != "planned" || g.Execution != nil || (g.SyncError != "" || g.PendingBrief != "") || !g.Parent.Confirmed || (g.Milestone.ID != "" && !g.Milestone.Confirmed) {
-		return errors.New("only a fully published, synchronized goal can be authorized")
+	if g.Local() {
+		if err := g.validateLocal(); err != nil {
+			return err
+		}
+	}
+	if g.State != "planned" || g.Execution != nil || g.SyncError != "" || g.PendingBrief != "" || (!g.Local() && (!g.Parent.Confirmed || (g.Milestone.ID != "" && !g.Milestone.Confirmed))) {
+		return errors.New("only a synchronized goal with an accepted plan and any required bindings can be authorized")
 	}
 	if err := policy.ValidateAuthorization(); err != nil {
 		return err
@@ -153,7 +158,7 @@ func (g *Goal) beginExecution(policy goalpolicy.Policy, manifest map[string]stri
 	}
 	tasks := map[string]TaskProgress{}
 	for _, task := range g.Tasks {
-		if !task.Issue.Confirmed {
+		if !g.Local() && !task.Issue.Confirmed {
 			return errors.New("task bindings are not fully published")
 		}
 		for _, relation := range task.Relations {

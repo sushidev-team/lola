@@ -78,6 +78,8 @@ func (d *Daemon) handle(ctx context.Context, req protocol.Request) protocol.Resp
 		return r
 	}
 	switch req.Cmd {
+	case "work", "workChange":
+		return d.handleWork(ctx, req)
 	case "comparisonTemplate", "comparisonPrepare", "comparisonReport":
 		return d.handleComparison(req)
 	case "goalPropose", "goalProposal", "goalProposals", "goalAcceptPlan", "goalEditPlan":

@@ -1083,19 +1083,20 @@ resolved from `internal/protocol`): 166 case labels today, minus the deleted
 `pairReject`, `devices`, `revokeDevice`, `setDeviceTiers`, `sessionTimeline`; `pairBegin` already
 exists) = 172, plus spec 02's two handled commands `attachImage` and `attachmentImage` (`d.handle`
 cases reached through `Options.Handle` with the peer in the context) = 174, plus spec 03's
-`relayCred` = 176, plus the desktop-only `askMerge` and `addApps` = 178, plus the plan gate's `planSubmit`, `planDecide`, `planGate` = 181, plus desktop-only `removeEndedWorktree` = 182, plus the phone Git client's `projectGit`, `projectGitAct`, `projectGitDiscard` = 185, plus the five team-sharing commands = 190, plus two desktop worktree cleanup commands and `closePrimaryShell` = **193 handled**. Plus `TransportCommands` (`watch`, `unwatch`), answered by
+`relayCred` = 176, plus the desktop-only `askMerge` and `addApps` = 178, plus the plan gate's `planSubmit`, `planDecide`, `planGate` = 181, plus desktop-only `removeEndedWorktree` = 182, plus the phone Git client's `projectGit`, `projectGitAct`, `projectGitDiscard` = 185, plus the five team-sharing commands = 190, plus two desktop worktree cleanup commands and `closePrimaryShell` = 193, plus Work read and local change = **195 handled**. Plus `TransportCommands` (`watch`, `unwatch`), answered by
 `internal/remote`, and `remote.pair`, consumed by `Authenticate`.
 
-Split of the 193: read 25, answer 12, control 25, destructive 4, shell 6, never 121.
+Split of the 195: read 26, answer 12, control 25, destructive 4, shell 6, never 122.
 (Coverage was checked mechanically against `server.go` while writing this spec.)
 
-**read** (25 handled; plus `watch`, `unwatch` from `TransportCommands`)
+**read** (26 handled; plus `watch`, `unwatch` from `TransportCommands`)
 
 | Command | Notes |
 |---|---|
 | `status`, `sessions`, `projects`, `hubStatus` | `sessions` keeps `handleRemote`'s `SessionInfo.SSH = nil` strip |
 | `panes`, `pane` | |
 | `diff`, `checkpoints`, `checkpointDiff` | |
+| `work` | Redacted local ticket status. Changes via `workChange` are never remote. |
 | `prReadiness`, `prs`, `tickets` | `extCommands`: `extRate` per device (§7); `tickets` cached (`ticketsTTL`) |
 | `bestOfCompare` | read-only ranking over session state; calls no external API |
 | `reviewPackages`, `reviewPackageImage`, `reviewPackageDiff`, `reviewPackageChecks` | `reviewPackageChecks` reads retained records; no exec |
@@ -1146,7 +1147,7 @@ No other config write may join a tier (§10.1).
 browser helper from the agent-writable `node_modules`, against any http(s) URL the caller
 names). Frame-level: `pty` with `action:"write"`.
 
-**never** — unreachable whatever the device holds (121)
+**never** — unreachable whatever the device holds (122)
 
 | Group | Commands |
 |---|---|
@@ -1259,6 +1260,7 @@ func rebuild(cmd string, in protocol.Request, has func(string) bool) (protocol.R
 | `pollOnce` | Poll, DryRun | — | |
 | `prReadiness`, `addressPRFeedback`, `mergePR` | Session, Args | `PRReadinessArgs` | `mergePR`: audit `method`, `confirmUnready` |
 | `prs` | Args | `PrsArgs` | decode, `Refresh = false`, re-marshal; dropped `refresh` |
+| `work` | none | | |
 | `tickets` | Args | `TicketsArgs` | |
 | `openPr` | Args | `OpenPrArgs` | |
 | `openTicket` | Args | `OpenTicketArgs` | |

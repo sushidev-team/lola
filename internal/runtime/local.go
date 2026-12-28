@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -100,7 +101,14 @@ func (n *Native) openDirectory(ctx context.Context, p config.Project, id, dir, l
 	} else {
 		p = n.sessionProject(p, vars)
 	}
-	env := manualEnvFile(p)
+	if owner != nil && owner.WithoutLinear {
+		n = n.withoutLinear()
+		p.Env = maps.Clone(p.Env)
+		for _, k := range n.omitLinear {
+			delete(p.Env, k)
+		}
+	}
+	env := append([]byte(n.unsetLinear()), manualEnvFile(p)...)
 	if err := os.WriteFile(filepath.Join(artifacts, "shell-env"), env, 0600); err != nil {
 		return session.Session{}, err
 	}
@@ -141,6 +149,7 @@ func (n *Native) openDirectory(ctx context.Context, p config.Project, id, dir, l
 	}
 	s := session.Session{ID: id, Source: "native", Kind: session.KindLocal, Location: location, Project: p.Name, Worktree: dir, TmuxName: id, Agentless: !useAgent, Agent: string(kind), Model: model, ModelEffort: effort, Title: "Shell · " + filepath.Base(dir)}
 	if owner != nil {
+		s.WithoutLinear = owner.WithoutLinear
 		s.AgentTabParent = owner.ID
 		if p.RequirePlan || owner.PlanGate.Blocks() {
 			s.PlanGate = session.PlanPlanning

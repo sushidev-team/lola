@@ -208,7 +208,7 @@ func (m *rootModel) homeKeybar(w int) string {
 	}
 	// 'x' stops polling and 'X' removes, matching the cockpit rail — the two used
 	// to be the same key with different meanings on the two project lists.
-	keys := []string{"↑↓ move", "enter open", "s sessions", "n add", "t new stack", "e edit", "space poll", "b broadcast", "x stop", "X remove", "/ filter", "esc back"}
+	keys := []string{"↑↓ move", "enter open", "W work", "s sessions", "n add", "t new stack", "e edit", "space poll", "b broadcast", "x stop", "X remove", "/ filter", "esc back"}
 	keys = append(keys, "S settings")
 	if m.manageDaemon() && m.home.data == nil {
 		keys = append(keys, "^r start daemon") // urgent while the daemon is down

@@ -322,6 +322,9 @@ func (n *Native) sandboxCredentials() string {
 
 // sandboxCredential is one pass_env value as sandboxCredentials resolves it.
 func (n *Native) sandboxCredential(name string) string {
+	if slices.Contains(n.omitLinear, name) {
+		return ""
+	}
 	v, ok := os.LookupEnv(name)
 	if (!ok || v == "") && n.SandboxCredential != nil {
 		v, _ = n.SandboxCredential(name)

@@ -20,13 +20,18 @@ import (
 
 func readyPublicationFixture(t *testing.T, changes ...func(*goalpolicy.Policy)) (*Daemon, goal.Goal) {
 	t.Helper()
-	ctx := context.Background()
 	d, g, _, _ := submittedGoalFixture(t, func(p *goalpolicy.Policy) {
 		p.PublishPR = true
 		for _, change := range changes {
 			change(p)
 		}
 	})
+	return readyGoalFixture(t, d, g)
+}
+
+func readyGoalFixture(t *testing.T, d *Daemon, g goal.Goal) (*Daemon, goal.Goal) {
+	t.Helper()
+	ctx := context.Background()
 	if err := d.verifyGoalIntegration(ctx, g.ID, g.Execution.PendingIntegration); err != nil {
 		t.Fatal(err)
 	}
@@ -51,6 +56,11 @@ func readyPublicationFixture(t *testing.T, changes ...func(*goalpolicy.Policy)) 
 
 func TestGoalPublicationIsObservedSeparatelyFromHumanMerge(t *testing.T) {
 	d, g := readyPublicationFixture(t)
+	testGoalPublication(t, d, g)
+}
+
+func testGoalPublication(t *testing.T, d *Daemon, g goal.Goal) {
+	t.Helper()
 	ctx := context.Background()
 	branch := "goal/" + g.ID
 	head := g.Execution.Manifest["p1"]
@@ -95,6 +105,12 @@ func TestGoalPublicationIsObservedSeparatelyFromHumanMerge(t *testing.T) {
 		}
 		if body["draft"] != true || body["base"] != "main" || body["head"] != branch {
 			t.Fatal("publication was not an isolated draft")
+		}
+		if g.Local() {
+			text, _ := body["body"].(string)
+			if !strings.Contains(text, g.Key()) || !strings.Contains(text, g.TaskKey(g.Tasks[0])) {
+				t.Fatal("missing local task keys")
+			}
 		}
 		creates++
 		pr = map[string]any{"number": 7, "html_url": "https://github.com/acme/widgets/pull/7", "body": body["body"], "state": "open", "draft": true, "head": map[string]any{"ref": branch, "sha": head, "repo": map[string]string{"full_name": "acme/widgets"}}, "base": map[string]any{"ref": "main", "sha": base, "repo": map[string]string{"full_name": "acme/widgets"}}}

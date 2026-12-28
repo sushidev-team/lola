@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"time"
 
@@ -76,13 +77,19 @@ func (d *Daemon) handleGoalPlan(ctx context.Context, req protocol.Request) proto
 	return dataResponse(g)
 }
 
+// Only provider credentials may reach a planner. A user-configured Linear
+// variable must stay out even if its name aliases a provider key.
+func goalPassEnv(cfg *config.Config) []string {
+	omit := cfg.Linear.CredentialNames()
+	return slices.DeleteFunc(slices.Clone(cfg.Sandbox.EffectivePassEnv()), func(key string) bool { return slices.Contains(omit, key) })
+}
+
 func (d *Daemon) goalPlanInput(ctx context.Context, r goalplan.Request) (goalplan.Input, config.SandboxConfig, string, string, error) {
 	in := goalplan.Input{Request: r}
-	api, err := d.goalAPI()
-	if err != nil {
+	if err := d.checkGoalTicket(r); err != nil {
 		return in, config.SandboxConfig{}, "", "", err
 	}
-	p, err := d.goalPlacement(ctx, api, r.Project, nil)
+	p, api, err := d.goalRoute(ctx, r.Tracker, r.Project, nil)
 	if err != nil {
 		return in, config.SandboxConfig{}, "", "", err
 	}
@@ -97,14 +104,17 @@ func (d *Daemon) goalPlanInput(ctx context.Context, r goalplan.Request) (goalpla
 		members = []config.Project{cloneProject(*current)}
 	}
 	sandbox := d.cfg.Sandbox
-	sandbox.PassEnv = append([]string(nil), sandbox.EffectivePassEnv()...)
+	sandbox.PassEnv = goalPassEnv(d.cfg)
 	image := d.cfg.SandboxImageFor(current)
 	kind := d.cfg.AgentForProject(r.Project)
 	d.mu.Unlock()
 	if len(members) < 1 || len(members) > 50 || image == "" {
 		return in, sandbox, image, kind, errors.New("coordinator requires 1–50 configured repositories and a sandbox image")
 	}
-	in.TeamID, in.LinearProjectID, in.Stack = p.TeamID, p.ProjectID, p.IsStack()
+	in.Stack = p.IsStack()
+	if api != nil {
+		in.TeamID, in.LinearProjectID = p.TeamID, p.ProjectID
+	}
 	known := map[string]bool{}
 	work := &goalwork.Manager{}
 	for _, m := range members {
@@ -117,34 +127,40 @@ func (d *Daemon) goalPlanInput(ctx context.Context, r goalplan.Request) (goalpla
 		if err != nil {
 			return in, sandbox, image, kind, fmt.Errorf("snapshot %s: %w", m.Name, err)
 		}
-		in.Members = append(in.Members, goalplan.Member{ID: m.Name, Repo: m.Repo, RoutingLabels: append([]string(nil), m.Labels...), Snapshot: snapshot})
+		member := goalplan.Member{ID: m.Name, Repo: m.Repo, Snapshot: snapshot}
+		if api != nil {
+			member.RoutingLabels = append([]string(nil), m.Labels...)
+		}
+		in.Members = append(in.Members, member)
 	}
 	for id := range r.ContextPaths {
 		if !known[id] {
 			return in, sandbox, image, kind, fmt.Errorf("context names unknown repository %s", id)
 		}
 	}
-	labels, err := api.Labels(ctx, p.TeamID)
-	if err != nil {
-		return in, sandbox, image, kind, err
-	}
-	workspace, err := api.WorkspaceLabels(ctx)
-	if err != nil {
-		return in, sandbox, image, kind, err
-	}
-	seen := map[string]bool{}
-	for _, l := range append(labels, workspace...) {
-		if seen[l.ID] {
-			continue
+	if api != nil {
+		labels, err := api.Labels(ctx, p.TeamID)
+		if err != nil {
+			return in, sandbox, image, kind, err
 		}
-		seen[l.ID] = true
-		item := goalplan.Label{ID: l.ID, Name: l.Name}
-		if l.Parent != nil {
-			item.Group = l.Parent.Name
+		workspace, err := api.WorkspaceLabels(ctx)
+		if err != nil {
+			return in, sandbox, image, kind, err
 		}
-		in.Labels = append(in.Labels, item)
+		seen := map[string]bool{}
+		for _, l := range append(labels, workspace...) {
+			if seen[l.ID] {
+				continue
+			}
+			seen[l.ID] = true
+			item := goalplan.Label{ID: l.ID, Name: l.Name}
+			if l.Parent != nil {
+				item.Group = l.Parent.Name
+			}
+			in.Labels = append(in.Labels, item)
+		}
+		sort.Slice(in.Labels, func(i, j int) bool { return in.Labels[i].ID < in.Labels[j].ID })
 	}
-	sort.Slice(in.Labels, func(i, j int) bool { return in.Labels[i].ID < in.Labels[j].ID })
 	if d.knowledge != nil {
 		in.Knowledge = d.selectKnowledge(ctx, knowledge.Query{Project: r.Project, Text: r.Outcome, MaxBytes: 8000})
 	}
@@ -157,10 +173,17 @@ func (d *Daemon) proposeGoal(ctx context.Context, r goalplan.Request) (goalplan.
 		return goalplan.Record{}, err
 	}
 	if old, ok := d.goalPlans.Get(r.ID); ok {
+		if r.Tracker == "" {
+			r.Tracker = old.Input.Request.Tracker
+		}
 		if !goalplan.SameRequest(old.Input.Request, r) {
 			return old, errors.New("proposal ID already belongs to a different brief")
 		}
 		return old, nil
+	}
+	r.Tracker = d.newGoalTracker(r.Project, r.Tracker)
+	if err := r.Normalize(); err != nil {
+		return goalplan.Record{}, err
 	}
 	if !d.goalPlanMu.TryLock() {
 		return goalplan.Record{}, errors.New("another goal proposal is running; retry this ID after it finishes")
@@ -179,12 +202,7 @@ func (d *Daemon) proposeGoal(ctx context.Context, r goalplan.Request) (goalplan.
 	output, runErr := (goalplan.Runner{Docker: sandbox.DockerBin(), PassEnv: sandbox.PassEnv, Run: d.goalPlanRun, OnUsage: func(o usage.Observation) error { return d.goalPlans.ObserveUsage(record.ID, o) }}).Plan(cctx, record)
 	if runErr == nil {
 		// The actual dispatch router, not a model approximation, owns routing.
-		api, apiErr := d.goalAPI()
-		if apiErr != nil {
-			runErr = apiErr
-		} else {
-			_, runErr = d.goalPlacement(cctx, api, r.Project, output.Draft(r).Tasks)
-		}
+		_, _, runErr = d.goalRoute(cctx, r.Tracker, r.Project, output.Draft(r).Tasks)
 	}
 	return d.goalPlans.Finish(record.ID, &output, runErr)
 }
@@ -211,6 +229,9 @@ func (d *Daemon) acceptGoalPlan(ctx context.Context, a goalPlanArgs) (goal.Goal,
 		if a.Revision == 0 || a.Revision != r.Revision {
 			return g, errors.New("proposal changed; review it before accepting")
 		}
+		if _, err := d.saveGoalPlan(g, r.Input.Request); err != nil {
+			return g, err
+		}
 		_, err := d.goalPlans.Accept(r.ID, r.Revision)
 		return g, err
 	}
@@ -227,14 +248,26 @@ func (d *Daemon) acceptGoalPlan(ctx context.Context, a goalPlanArgs) (goal.Goal,
 		return goal.Goal{}, errors.New("repository commits or routing changed since this proposal; request and review a fresh proposal")
 	}
 	draft := r.Output.Draft(r.Input.Request)
-	api, err := d.goalAPI()
+	_, api, err := d.goalRoute(cctx, draft.Tracker, draft.Project, draft.Tasks)
 	if err != nil {
 		return goal.Goal{}, err
 	}
-	if _, err = d.goalPlacement(cctx, api, draft.Project, draft.Tasks); err != nil {
-		return goal.Goal{}, err
+	var g goal.Goal
+	if draft.Tracker == goal.TrackerLocal {
+		pins := map[string]goal.SourcePin{}
+		for _, task := range draft.Tasks {
+			for _, id := range task.Apps {
+				for _, m := range r.Input.Members {
+					if id == m.ID {
+						pins[id] = goal.SourcePin{Source: m.Snapshot.Source, Repo: m.Repo, Target: m.Snapshot.Target, Commit: m.Snapshot.Commit}
+					}
+				}
+			}
+		}
+		g, err = goal.NewLocal(draft, pins)
+	} else {
+		g, err = goal.New(draft, r.Input.TeamID, r.Input.LinearProjectID)
 	}
-	g, err := goal.New(draft, r.Input.TeamID, r.Input.LinearProjectID)
 	if err != nil {
 		return g, err
 	}
@@ -248,7 +281,8 @@ func (d *Daemon) acceptGoalPlan(ctx context.Context, a goalPlanArgs) (goal.Goal,
 			return g, errors.New("milestone must be active and belong to the configured Linear project")
 		}
 	}
-	g, err = d.goals.Save(g)
+	g.TicketID = r.Input.Request.TicketID
+	g, err = d.saveGoalPlan(g, r.Input.Request)
 	if err != nil {
 		return g, err
 	}
@@ -283,11 +317,7 @@ func (d *Daemon) editGoalPlan(ctx context.Context, a goalplan.EditRequest) (goal
 	}
 	cctx, cancel := d.planCtx(ctx, planApplyTimeout)
 	defer cancel()
-	api, err := d.goalAPI()
-	if err != nil {
-		return goalplan.Record{}, err
-	}
-	if _, err = d.goalPlacement(cctx, api, a.Project, a.Output.Draft(r.Input.Request).Tasks); err != nil {
+	if _, _, err := d.goalRoute(cctx, r.Input.Request.Tracker, a.Project, a.Output.Draft(r.Input.Request).Tasks); err != nil {
 		return goalplan.Record{}, err
 	}
 	return d.goalPlans.Edit(a)

@@ -1,0 +1,74 @@
+// The Work RPC returns a versioned JSON snapshot. Keep the desktop and phone
+// projections in sync with internal/work/store.go. The phone omits private
+// prompts, standing instructions and memory.
+export type WorkManager = {
+  id: string;
+  name: string;
+  instructions: string;
+  all: boolean;
+  projects: string[];
+  exclude: string[];
+  watch: boolean;
+  paused: boolean;
+  memory: string;
+  agent: string;
+  interval: number; // minutes, 0 when disabled
+  routine: string;
+  lastRun: string;
+  busy: boolean;
+  rev: number;
+};
+
+export type WorkTicket = {
+  id: string;
+  title: string;
+  brief: string;
+  criteria: string;
+  manager: string;
+  projects: string[];
+  parent: string;
+  after: string[];
+  state: "draft" | "ready" | "running" | "review" | "done" | "cancelled" | "failed" | "blocked";
+  priority: number;
+  labels: string[];
+  link: string;
+  rev: number;
+  sessions: string[];
+  reason: string;
+  evidence: string;
+  agent: string;
+  attempts: number;
+  created: string;
+  updated: string;
+  limit: number; // root launch budget, including retries
+};
+
+export type WorkEvent = {
+  id: number;
+  manager: string;
+  ticket: string;
+  kind: string;
+  text: string;
+  at: string;
+  session: string;
+};
+
+export type WorkSnapshot = {
+  managers: WorkManager[];
+  tickets: WorkTicket[];
+  events: WorkEvent[];
+  version: number;
+};
+
+export type WorkChange = {
+  op: "manager" | "pause" | "resume" | "removeManager" | "chat" | "plan" | "run" | "ticket" | "duplicate" |
+    "start" | "retry" | "fail" | "cancel" | "review" | "done" | "reopen" | "link";
+  request: string;
+  manager?: Partial<WorkManager>;
+  managerId?: string;
+  text?: string;
+  ticketId?: string;
+  rev?: number;
+  ticket?: Partial<WorkTicket>;
+  session?: string;
+};

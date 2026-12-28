@@ -1,6 +1,7 @@
 package goal
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"time"
@@ -13,6 +14,9 @@ import (
 // external service. Actions are advisory: the daemon rechecks the revision and
 // all runtime gates when a human submits one.
 type Overview struct {
+	Publication            []string             `json:"publication,omitempty"`
+	TicketID               string               `json:"ticketId,omitempty"`
+	Tracker                string               `json:"tracker,omitempty"`
 	ID                     string               `json:"id"`
 	Revision               uint64               `json:"revision"`
 	Project                string               `json:"project"`
@@ -41,6 +45,7 @@ type Overview struct {
 	RunLimit               int                  `json:"runLimit"`
 	Coverage               UsageCoverage        `json:"coverage"`
 	RequireHumanAcceptance bool                 `json:"requireHumanAcceptance,omitempty"`
+	LocalResult            bool                 `json:"localResult,omitempty"`
 	Delivered              bool                 `json:"delivered,omitempty"`
 	HumanAcceptance        *HumanAcceptanceView `json:"humanAcceptance,omitempty"`
 	Rollout                *goalpolicy.Rollout  `json:"rollout,omitempty"`
@@ -82,7 +87,7 @@ type MemberView struct {
 }
 
 func (g Goal) Overview(now time.Time) Overview {
-	out := Overview{ID: g.ID, Revision: g.Revision, Project: g.Project, Title: g.Title, State: g.State, Outcome: g.Outcome,
+	out := Overview{Publication: g.PublicationPreview(), TicketID: g.TicketID, Tracker: g.Tracker, ID: g.ID, Revision: g.Revision, Project: g.Project, Title: g.Title, State: g.State, Outcome: g.Outcome,
 		Acceptance: slices.Clone(g.Acceptance), NonGoals: slices.Clone(g.NonGoals), Parent: g.Parent, Milestone: g.Milestone,
 		MilestoneName: g.MilestoneName, SyncError: g.SyncError, UpdatedAt: g.UpdatedAt, Coverage: g.UsageCoverage(),
 		Actions: []string{}, Tasks: []TaskView{}, Members: []MemberView{}}
@@ -105,7 +110,8 @@ func (g Goal) Overview(now time.Time) Overview {
 		return out
 	}
 	out.Authorized = true
-	out.RequireHumanAcceptance = e.Policy.RequireHumanAcceptance
+	out.LocalResult = g.LocalResult()
+	out.RequireHumanAcceptance = e.Policy.RequireHumanAcceptance || out.LocalResult
 	if r := e.Policy.Rollout; r != nil {
 		out.Rollout = &goalpolicy.Rollout{Compatibility: slices.Clone(r.Compatibility), MergeOrder: slices.Clone(r.MergeOrder)}
 	}
@@ -141,4 +147,41 @@ func (g Goal) Overview(now time.Time) Overview {
 		}
 	}
 	return out
+}
+
+// PublicationPreview describes the exact reserved operations. A pending
+// reservation may already exist after a lost response. The publisher reads
+// back each ID before creating anything and verifies confirmed IDs on retry.
+func (g Goal) PublicationPreview() []string {
+	if g.Local() || g.Execution != nil || (g.State != "draft" && g.State != "provisioning") {
+		return nil
+	}
+	lines := []string{fmt.Sprintf("Linear team %s · project %s", g.TeamID, g.LinearProjectID)}
+	describe := func(b Binding, kind string) {
+		action := "Reconcile or create"
+		if b.Confirmed {
+			action = "Verify"
+		}
+		lines = append(lines, fmt.Sprintf("%s %s · %s", action, kind, b.ID))
+	}
+	if g.Milestone.ID != "" {
+		describe(g.Milestone, "milestone "+g.MilestoneName)
+	}
+	describe(g.Parent, "parent issue "+g.Title)
+	for i, t := range g.Tasks {
+		kind := "child issue"
+		if t.Adoption != nil {
+			kind = "existing issue"
+		}
+		describe(t.Issue, fmt.Sprintf("%s #%d %s", kind, i+1, t.Title))
+		if t.Adoption != nil {
+			describe(t.Adoption.Membership, fmt.Sprintf("related link from parent to #%d, preserving placement", i+1))
+		}
+		for j, dep := range t.BlockedBy {
+			if j < len(t.Relations) {
+				describe(t.Relations[j], fmt.Sprintf("dependency #%d blocks #%d", dep, i+1))
+			}
+		}
+	}
+	return lines
 }

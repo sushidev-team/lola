@@ -57,9 +57,13 @@ func goalExecutionFixture(t *testing.T, changes ...func(*goal.Draft, *linear.Fak
 	if err != nil {
 		t.Fatal(err)
 	}
-	g, err = d.publishGoal(context.Background(), g.ID)
-	if err != nil {
-		t.Fatal(err)
+	if g.Local() {
+		d.lin = noLinearGoals{}
+	} else {
+		g, err = d.publishGoal(context.Background(), g.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	policy := goalpolicy.Policy{Members: []goalpolicy.Member{{ID: p.Name, Project: p.Name, Source: p.Path, Repo: p.Repo, Target: "main"}}, Checks: []goalpolicy.Check{{ID: "tests", Command: "true", Image: "sha256:" + strings.Repeat("a", 64), TimeoutSeconds: 30}}, Limits: goalpolicy.Limits{Concurrency: 2, MaxTasks: 10, AttemptsPerTask: 2, ReviewRounds: 2, AgentRuns: 10, RuntimeMinutes: 60, AttemptMinutes: 10, Tokens: 100000}}
 	launched := new(int)

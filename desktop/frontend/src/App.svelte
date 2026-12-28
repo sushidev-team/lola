@@ -27,7 +27,7 @@
   $effect(() => { if (nav.view === "detail") mountedDetail = true; });
   const sideWidth = $derived(sidebarWidth(nav.sidebarWidth, windowWidth));
   // Git mode keeps only the projects panel, which leaves the branch rail and history the room.
-  const trackWidth = $derived(nav.gitMode ? Math.min(Math.max(PROJECTS_GIT_MIN, nav.projectsWidth), sidebarLimit(windowWidth)) : sideWidth);
+  const trackWidth = $derived(nav.view === "work" ? Math.min(280, sidebarLimit(windowWidth)) : nav.gitMode ? Math.min(Math.max(PROJECTS_GIT_MIN, nav.projectsWidth), sidebarLimit(windowWidth)) : sideWidth);
   import { isChord } from "$lib/keys";
   import { reflowGridRows } from "$lib/reflow";
   import WorktreeCleanup from "$lib/components/WorktreeCleanup.svelte";
@@ -36,6 +36,7 @@
   import PushErrorBanner from "$lib/components/PushErrorBanner.svelte";
   import Toast from "$lib/components/Toast.svelte";
   import Cockpit from "$lib/views/Cockpit.svelte";
+  import WorkWorkspace from "$lib/components/work/WorkWorkspace.svelte";
   import Home from "$lib/views/Home.svelte";
   import ProjectGoals from "$lib/components/ProjectGoals.svelte";
   import ProjectKnowledge from "$lib/components/ProjectKnowledge.svelte";
@@ -72,7 +73,7 @@
   // The target of every session action: the session you are looking at, and the selection only
   // when none is open. The selection can differ from the open session (ssh.open, a fork), and ⌘.
   // must never stop a session you are not looking at.
-  const sel = $derived(store.sessionById(nav.focusedTerm || nav.selectedId));
+  const sel = $derived(nav.view === "work" ? undefined : store.sessionById(nav.focusedTerm || nav.selectedId));
 
   function onTitleBarDoubleClick(event: MouseEvent) {
     if (event.button !== 0 || !(event.target instanceof Element)) return;
@@ -508,6 +509,7 @@
       // into one press would throw away two decisions on a reflex key.
       case "Escape":
         if (nav.inGit) nav.returnFromGit();
+        else if (nav.view === "work") nav.returnToCode();
         else if (nav.view !== "cockpit") nav.goCockpit(nav.scoped ? nav.project : "");
         else if (nav.triage !== "") nav.setTriage("");
         else if (nav.recents) nav.scopeTo("");
@@ -575,7 +577,9 @@
       {/if}
       {#if nav.view !== "cockpit" && nav.view !== "detail"}
         <div class="absolute inset-0 z-30 overflow-hidden bg-canvas">
-          {#if nav.view === "home"}
+          {#if nav.view === "work"}
+            <WorkWorkspace />
+          {:else if nav.view === "home"}
             <Home />
           {:else if nav.view === "prpicker"}
             {#key nav.project}<PRPicker />{/key}

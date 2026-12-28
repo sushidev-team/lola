@@ -263,7 +263,7 @@ func renderStatus(d *protocol.StatusData) string {
 	}
 	fmt.Fprintf(&b, "runtime: %s   linear: %s\n\n",
 		yesNoStyled(d.RuntimeOK, runtimeState, runtimeState),
-		yesNoStyled(d.LinearOK, "ok", "error"))
+		linearHealth(d.LinearDisabled, d.LinearOK, "ok", "error"))
 	rows := make([][]string, 0, len(d.Polls))
 	for _, p := range d.Polls {
 		rows = append(rows, []string{
@@ -488,4 +488,11 @@ func Request(req protocol.Request) (json.RawMessage, error) {
 		return nil, errors.New(resp.Error)
 	}
 	return resp.Data, nil
+}
+
+func linearHealth(disabled, ok bool, healthy, unhealthy string) string {
+	if disabled {
+		return faintText.Render("off")
+	}
+	return yesNoStyled(ok, healthy, unhealthy)
 }

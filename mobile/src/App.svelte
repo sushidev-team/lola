@@ -8,6 +8,7 @@
   // One lazy chunk per screen, from a FIXED map: a D1 item replaces the file at
   // its path and never edits this one. Route to screen is a pure function.
   const SCREENS = {
+    work: () => import("./screens/Work.svelte"),
     connect: () => import("./screens/Connect.svelte"),
     inbox: () => import("./screens/Inbox.svelte"),
     projects: () => import("./screens/Projects.svelte"),
@@ -23,6 +24,8 @@
 
   export function screenKey(r: Route): ScreenKey {
     switch (r.name) {
+      case "work":
+        return "work";
       case "connect":
         return "connect";
       case "session":

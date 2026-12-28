@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { work } from "$lib/work.svelte";
   import { tick } from 'svelte';
   import { slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
@@ -50,6 +51,7 @@
   function actionsFor(item?: SessionTask) {
     return [
       ...(item?.state === 'checking' && hasUnmetRequirements(item) ? [{id: 'feedback', label: 'Give feedback'}] : []),
+      ...(!touch ? [{id: 'ticket', label: 'Create local ticket'}] : []),
       {id: 'edit', label: `Edit ${item?.kind ?? 'task'}`},
       {id: 'remove', label: `Remove ${item?.kind ?? 'task'}`},
     ];
@@ -141,6 +143,10 @@
   function closeMenu(restore = true) { const anchor = menu?.anchor; menu = null; if (restore) anchor?.focus(); }
   function choose(option: string) {
     const m = menu; if (!m) return; const item = menuItem; closeMenu();
+    if (!touch && option === 'ticket' && item) {
+      work.promote({ title:item.text, projects:session?.project ? [session.project] : [], link:'session:' + sessionId });
+      return;
+    }
     if (m.kind === 'actions') { if (item) { if (option === 'edit') void edit(item); else if (option === 'feedback') feedback(item); else removing = item.id; } return; }
     if (m.kind === 'parent' && !m.id) { globalRequirement = option === '--global'; parent = option === '--global' || option === 'none' ? '' : option; return; }
     void mutate([m.kind === 'state' ? 'state' : 'attach', m.id, option]);

@@ -994,8 +994,8 @@
                 <span class="text-bad"><Icon name="x" size={14} /> Key configured but unreadable</span>
                 <span class="mt-1 block text-sm text-faint">{keyStatus.source}: {keyStatus.detail}</span>
               {:else}
-                <span class="text-warn"><Icon name="triangle-alert" size={14} /> No key configured</span>
-                <span class="mt-1 block text-sm text-faint">Every poll will fail until one is set.</span>
+                <span class="text-ink">No key configured</span>
+                <span class="mt-1 block text-sm text-faint">Optional. Add a key to browse Linear issues. Turn on automatic pickup separately for each project.</span>
               {/if}
             </div>
             {#if keyStatus?.configured && !keyEditing}

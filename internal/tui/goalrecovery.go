@@ -471,7 +471,11 @@ func (m *rootModel) goalRecoveryLines() []string {
 		}
 		return out
 	}
-	out := []string{m.vitalsBar(w), boxTitleHi.Render("lola ▸ " + m.projLabel(m.goals.project) + " ▸ Recovery and Linear"), ""}
+	title := "Recovery and Linear"
+	if g := m.goals.current(); g != nil && g.Tracker == goal.TrackerLocal {
+		title = "Recovery"
+	}
+	out := []string{m.vitalsBar(w), boxTitleHi.Render("lola ▸ " + m.projLabel(m.goals.project) + " ▸ " + title), ""}
 	body := p.snapshotLines()
 	footer := []string{"↑↓/pgup/pgdown scroll · f reload local snapshot · esc goals"}
 	if actions := p.actions(); len(actions) > 0 {

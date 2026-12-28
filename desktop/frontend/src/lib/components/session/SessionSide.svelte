@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { work } from "$lib/work.svelte";
+  import { touchSurface } from "$lib/touchsurface";
+  const phone = touchSurface();
   import Icon from "$lib/components/Icon.svelte";
   import { store } from "$lib/store.svelte";
   import { ssh, sshClock } from "$lib/ssh.svelte";
@@ -131,6 +134,9 @@
               <span class={v.text}>{v.word}</span>
               <span class="min-w-0 break-words text-ink-2">{f.element.title}</span>
             </button>
+            {#if !phone}
+              <Button size="xs" onclick={() => work.promote({ title:f.element.title, projects:session?.project ? [session.project] : [], link:"session:" + sessionId })}><Icon name="list-checks" size={13} />Create local ticket</Button>
+            {/if}
           </li>
         {/each}
       </ul>

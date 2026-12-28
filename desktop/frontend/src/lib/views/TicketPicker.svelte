@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { work } from "$lib/work.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import { onMount } from "svelte";
   import { store } from "$lib/store.svelte";
@@ -258,11 +259,12 @@
           {#if scope === "team"}<span role="gridcell" class="truncate text-sm {t.assignee ? 'text-ink-2' : 'text-faint'}">{t.assignee || "Unassigned"}</span>{/if}
           </span>
           <span role="gridcell" class="relative flex items-center justify-end gap-0.5 @max-3xl:col-start-3 @max-3xl:row-span-2 @max-3xl:row-start-1">
-            {#if !t.alreadyLive && canChoose(t)}
-              <span class="absolute right-full mr-1 rounded-md bg-sel opacity-0 transition-opacity duration-100 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
+            <span class="absolute right-full mr-1 flex rounded-md bg-sel opacity-0 transition-opacity duration-100 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
+              <Button icon size="xs" aria-label={`Create local ticket from ${t.identifier}`} title="Create local ticket" onclick={() => work.promote({title:t.title, brief:"Follow up on " + t.identifier, projects:t.apps?.length ? t.apps : [nav.project], link:"linear:" + t.uuid})}><Icon name="list-checks" size={14} /></Button>
+              {#if !t.alreadyLive && canChoose(t)}
                 <Button icon size="xs" disabled={!!starting} aria-label={`Choose repositories for ${t.identifier}`} title="Choose repositories, then start" onclick={() => start(t, true)}><Icon name="layers" size={14} /></Button>
-              </span>
-            {/if}
+              {/if}
+            </span>
             <Button size="xs" variant="secondary" class="w-24" loading={starting === t.identifier} disabled={!!starting} title={t.alreadyLive ? "Show its session" : `Start a session on ${t.identifier}`} onclick={() => start(t)}>{t.alreadyLive ? "Show session" : "Start"}</Button>
           </span>
         {/snippet}

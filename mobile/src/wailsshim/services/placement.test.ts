@@ -107,6 +107,7 @@ const ROWS: Record<string, Row> = {
   "DaemonService.Pane": { call: () => Daemon.Pane("s1", 60), sends: { session: "s1", lines: 60 } },
   "DaemonService.PollOnce": { call: () => Daemon.PollOnce("linear", true), sends: { poll: "linear", dryRun: true } },
   "DaemonService.Projects": { call: () => Daemon.Projects(), sends: undefined },
+  "DaemonService.Work": { call: () => Daemon.Work(), sends: {} },
   "DaemonService.RenameSession": {
     call: () => Daemon.RenameSession("s1", "New name"),
     sends: { session: "s1", text: "New name" },

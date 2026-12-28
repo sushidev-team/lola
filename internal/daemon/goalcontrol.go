@@ -95,7 +95,7 @@ func (d *Daemon) controlGoal(ctx context.Context, a goal.ControlRequest) (goal.G
 		g.SyncError = ""
 	}
 	if a.Action == "accept-delivery" {
-		if !g.Delivered() {
+		if !g.Delivered() && !g.LocalResult() {
 			return g, errors.New("all final PR deliveries must be observed merged before acceptance")
 		}
 		if _, err := d.readyGoalEvidence(ctx, g, &goalwork.Manager{Root: filepath.Join(d.home, "goals")}); err != nil {
@@ -186,7 +186,7 @@ func (d *Daemon) validateGoalPolicy(g goal.Goal, policy goalpolicy.Policy) error
 	if p == nil || !p.GoalMode || !p.Sandboxed() || p.InStack() {
 		return errors.New("enable goal_mode on the configured Docker project or owning stack")
 	}
-	if p.TeamID != g.TeamID || p.ProjectID != g.LinearProjectID {
+	if !g.Local() && (p.TeamID != g.TeamID || p.ProjectID != g.LinearProjectID) {
 		return errors.New("goal Linear placement changed")
 	}
 	wanted := map[string]bool{}
@@ -199,7 +199,7 @@ func (d *Daemon) validateGoalPolicy(g goal.Goal, policy goalpolicy.Policy) error
 		wanted[p.Name] = true
 	}
 	if len(wanted) != len(policy.Members) {
-		return errors.New("accepted members must exactly cover the published task routing")
+		return errors.New("accepted members must exactly cover the reviewed task routing")
 	}
 	for _, m := range policy.Members {
 		member := d.cfg.ProjectByName(m.Project)
@@ -237,17 +237,16 @@ func (d *Daemon) validateGoalPolicy(g goal.Goal, policy goalpolicy.Policy) error
 // for archival, cancellation, changed scope or removed dependencies before any
 // new execution effect; a human edit never expands the accepted permissions.
 func (d *Daemon) goalBindingsCurrent(ctx context.Context, g goal.Goal) error {
-	api, err := d.goalAPI()
-	if err != nil {
-		return err
-	}
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	var drafts []goal.TaskDraft
 	for _, t := range g.Tasks {
 		drafts = append(drafts, t.TaskDraft)
 	}
-	p, err := d.goalPlacement(cctx, api, g.Project, drafts)
+	if g.Local() {
+		return d.localGoalBindingsCurrent(cctx, g, drafts)
+	}
+	p, api, err := d.goalRoute(cctx, g.Tracker, g.Project, drafts)
 	if err != nil {
 		return err
 	}

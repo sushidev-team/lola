@@ -210,7 +210,7 @@ func buildRequestFields() map[string]fieldSpec {
 			m[c] = spec
 		}
 	}
-	put(fieldSpec{}, "status", "sessions", "projects", protocol.CmdHubStatus, protocol.CmdEndedSessions)
+	put(fieldSpec{}, "work", "status", "sessions", "projects", protocol.CmdHubStatus, protocol.CmdEndedSessions)
 	put(fieldSpec{fields: fSession},
 		"panes", "revive", "coderabbit", "resolveConflict", "diff", "checkpoints", "closeExitedTemporary",
 		protocol.CmdReviewPackages)

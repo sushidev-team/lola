@@ -1,0 +1,418 @@
+package daemon
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/sushidev-team/lola/internal/agent"
+	"github.com/sushidev-team/lola/internal/brain"
+	"github.com/sushidev-team/lola/internal/config"
+	"github.com/sushidev-team/lola/internal/gitrepo"
+	"github.com/sushidev-team/lola/internal/protocol"
+	"github.com/sushidev-team/lola/internal/runtime"
+	"github.com/sushidev-team/lola/internal/state"
+	"github.com/sushidev-team/lola/internal/work"
+)
+
+func (d *Daemon) handleWork(ctx context.Context, req protocol.Request) protocol.Response {
+	if d.workStore == nil {
+		return protocol.Response{Error: "Work store unavailable. Check the daemon log."}
+	}
+	if isRemoteCall(ctx) {
+		if req.Cmd != "work" {
+			return protocol.Response{Error: "Work changes require the desktop"}
+		}
+		return dataResponse(d.workStore.View().Public())
+	}
+	if req.Cmd == "workChange" {
+		var a work.Change
+		if len(req.Args) > 128<<10 || json.Unmarshal(req.Args, &a) != nil {
+			return protocol.Response{Error: "invalid Work action"}
+		}
+		c := d.workContext(ctx, a.Op == "done" || a.Op == "review")
+		if d.realNative && (a.Op == "start" || a.Op == "retry") {
+			if err := d.pinWork(ctx, a, c); err != nil {
+				return protocol.Response{Error: err.Error()}
+			}
+		}
+		if a.Op == "done" && d.goals != nil {
+			if t := d.workStore.View().Ticket(a.TicketID); t != nil && strings.HasPrefix(t.Link, "goal:") {
+				id := strings.TrimPrefix(t.Link, "goal:")
+				g, ok := d.goals.Get(id)
+				c.AcceptedGoals = map[string]bool{id: ok && g.State == "accepted"}
+			}
+		}
+		err := d.workStore.Update(func(x *work.Image) error { return x.Apply(a, c) })
+		if err != nil && !errors.Is(err, work.Unchanged) {
+			return protocol.Response{Error: err.Error()}
+		}
+		if err == nil && (a.Op == "pause" || a.Op == "removeManager") {
+			if stop, ok := d.workTurns.Load(a.ManagerID); ok {
+				stop.(context.CancelFunc)()
+			}
+		}
+		d.wakeWork()
+	}
+	return dataResponse(d.workStore.View().Snapshot)
+}
+
+func (d *Daemon) pinWork(ctx context.Context, a work.Change, c work.Context) error {
+	snap := d.workStore.View()
+	t := snap.Ticket(a.TicketID)
+	if t == nil || t.Rev != a.Rev || snap.Requests[a.Request] != "" {
+		return nil
+	}
+	tasks := snap.Children(t.ID)
+	if len(tasks) == 0 {
+		tasks = []*work.Ticket{t}
+	}
+	read, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	for _, v := range tasks {
+		if len(v.Projects) != 1 || (v.State != "draft" && v.State != "failed") {
+			continue
+		}
+		id := v.Projects[0]
+		project := c.Projects[id]
+		if project.Commit != "" || project.IsStack || !snap.Manager(v.Manager).Allows(project) {
+			continue
+		}
+		d.mu.Lock()
+		p := d.cfg.ProjectByName(id)
+		dir := ""
+		if p != nil && workProject(d.cfg, *p) == project {
+			dir = p.Path
+		}
+		d.mu.Unlock()
+		if dir == "" {
+			return fmt.Errorf("check the checkout for %s", id)
+		}
+		sha, err := (gitrepo.CodeReader{}).BranchCommit(read, dir, project.Base)
+		if err != nil {
+			return fmt.Errorf("%s: %w", id, err)
+		}
+		project.Commit = sha
+		c.Projects[id] = project
+	}
+	return nil
+}
+
+func (d *Daemon) wakeWork() {
+	select {
+	case d.workWake <- struct{}{}:
+	default:
+	}
+}
+
+// Fingerprint the effective launch settings. Persist only the digest, never
+// environment, hooks or repository paths, with a ticket's execution grant.
+func workProject(cfg *config.Config, p config.Project) work.Project {
+	b, _ := json.Marshal([]any{p, cfg.Sandbox, cfg.AgentForProject(p.Name)})
+	return work.Project{ID: p.Name, Stack: p.Stack, IsStack: p.IsStack(), Agent: cfg.AgentForProject(p.Name), Fingerprint: fmt.Sprintf("%x", sha256.Sum256(b)), Base: p.DefaultBranch}
+}
+
+func (d *Daemon) workContext(ctx context.Context, heads bool) work.Context {
+	c := work.Context{Now: time.Now(), Projects: map[string]work.Project{}, Sessions: map[string]work.Session{}}
+	d.mu.Lock()
+	for _, p := range d.cfg.Projects {
+		c.Projects[p.Name] = workProject(d.cfg, p)
+	}
+	d.mu.Unlock()
+	var check = map[string]bool{}
+	if heads {
+		for _, t := range d.workStore.View().Tickets {
+			if len(t.Sessions) > 0 && (t.State == "review" || t.State == "done" || t.State == "running" || t.State == "blocked") {
+				check[t.Sessions[len(t.Sessions)-1]] = true
+			}
+		}
+	}
+	read, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	for _, s := range d.sessions.Snapshot() {
+		if s.Source != "native" || s.Location == runtime.LocationSSH || s.IsAgentless() || s.GoalManaged() {
+			continue
+		}
+		s.EnsureAxes()
+		ws := work.Session{ID: s.ID, Issue: s.IssueUUID, Project: s.Project, Status: string(s.AgentState) + " · " + string(s.Delivery), Live: s.AgentState != state.AgentDead && s.AgentState != state.AgentExited && s.AgentState != state.AgentOrphaned, Attention: state.Attention(s.AgentState, s.Delivery)}
+		if s.PR != nil {
+			ws.PR = s.PR.URL
+			ws.Head = s.PR.HeadSHA
+			ws.Status += fmt.Sprintf(" · PR #%d · checks %s · %s", s.PR.Number, s.PR.ChecksState, s.PR.HeadSHA)
+		}
+		if check[s.ID] && s.Worktree != "" && d.realNative {
+			if h, err := (gitrepo.CodeReader{}).Head(read, s.Worktree); err == nil {
+				ws.Head += ":" + h
+			}
+		}
+		c.Sessions[s.ID] = ws
+	}
+	return c
+}
+
+func (d *Daemon) workLoop(ctx context.Context) {
+	defer d.wg.Done()
+	timer := time.NewTicker(5 * time.Second)
+	defer timer.Stop()
+	recovery := d.workContext(ctx, false)
+	if err := d.workStore.Update(func(x *work.Image) error { return x.Recover(recovery) }); err != nil && !errors.Is(err, work.Unchanged) {
+		d.logf("", "Work recovery stopped: %v", err)
+		return
+	}
+	for ctx.Err() == nil {
+		d.workPass(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		case <-d.workWake:
+		}
+	}
+}
+
+func (d *Daemon) workPass(ctx context.Context) {
+	snap := d.workStore.View()
+	if len(snap.Managers) == 0 {
+		return
+	}
+	c := d.workContext(ctx, true)
+	// Quiet checks are local. No model or GitHub request is made by this pass.
+	observe := snap.WatchChanged(c)
+	for _, t := range snap.Tickets {
+		if len(t.Sessions) == 0 || t.State == "draft" || t.State == "cancelled" || t.State == "failed" || t.State == "ready" {
+			continue
+		}
+		id := t.Sessions[len(t.Sessions)-1]
+		if _, starting := d.workActive.Load(id); starting {
+			continue
+		}
+		s := c.Sessions[id]
+		if s.Status != snap.Observed[id] || s.ID == "" && t.State == "running" || s.ID != "" && (t.State == "review" || t.State == "done") && s.Head != snap.Accepted[t.ID] {
+			observe = true
+			break
+		}
+	}
+	if observe {
+		if err := d.workStore.Update(func(x *work.Image) error {
+			if x.Version != snap.Version {
+				return work.Unchanged
+			}
+			for _, a := range x.Attempts {
+				if a.Result == "" {
+					return work.Unchanged
+				}
+			}
+			return x.Observe(c)
+		}); err != nil && !errors.Is(err, work.Unchanged) {
+			d.logf("", "Work observation failed: %v", err)
+			return
+		}
+	}
+	for _, m := range snap.Managers {
+		if work.Due(m, c.Now) {
+			err := d.workStore.Update(func(x *work.Image) error {
+				cur := x.Manager(m.ID)
+				if cur == nil || !work.Due(cur, c.Now) || cur.Rev != m.Rev {
+					return work.Unchanged
+				}
+				return x.Enqueue(work.Change{Op: "run", ManagerID: m.ID}, c)
+			})
+			if err != nil && !errors.Is(err, work.Unchanged) {
+				d.logf("", "Work schedule: %v", err)
+			}
+		}
+	}
+	for _, q := range d.workStore.View().Queue {
+		if ctx.Err() != nil {
+			return
+		}
+		if q.Started {
+			continue
+		}
+		if _, busy := d.workTurns.Load(q.Manager); busy {
+			continue
+		}
+		d.startTurn(ctx, q, c)
+	}
+	ready := slices.Clone(d.workStore.View().Tickets)
+	slices.SortStableFunc(ready, func(a, b *work.Ticket) int { return b.Priority - a.Priority })
+	for _, t := range ready {
+		if t.State != "ready" || ctx.Err() != nil {
+			continue
+		}
+		if hold := d.tryWorkLaunch(ctx, t, c); hold != "" && hold != t.Reason {
+			err := d.workStore.Update(func(x *work.Image) error {
+				cur := x.Ticket(t.ID)
+				if cur.State != "ready" || cur.Rev != t.Rev {
+					return work.Unchanged
+				}
+				cur.Reason = hold
+				x.Touch(cur, c.Now)
+				return nil
+			})
+			if err != nil && !errors.Is(err, work.Unchanged) {
+				d.logf("", "Work hold: %v", err)
+			}
+		}
+	}
+}
+
+func (d *Daemon) startTurn(ctx context.Context, q work.Turn, c work.Context) {
+	if err := d.workStore.Update(func(x *work.Image) error { return x.BeginTurn(q) }); err != nil {
+		return
+	}
+	turn, cancel := context.WithTimeout(ctx, planTimeout)
+	d.workTurns.Store(q.Manager, cancel)
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		defer d.wakeWork()
+		defer d.workTurns.Delete(q.Manager)
+		defer cancel()
+		snapshot := d.workStore.View()
+		instruction, input, err := snapshot.Prompt(q, c)
+		m := snapshot.Manager(q.Manager)
+		var out string
+		if err == nil {
+			if why := d.dispatchHold(turn, "", time.Now()); why != "" {
+				err = errors.New(why)
+			} else {
+				out, err = d.managerComplete(turn, m.Agent, instruction, input)
+				if err != nil {
+					err = errors.New("Manager turn failed. Check the selected agent, authentication and usage limits before retrying.")
+				}
+			}
+		}
+		now := d.workContext(ctx, false)
+		for id, p := range c.Projects {
+			if p != now.Projects[id] && m != nil && m.Allows(p) {
+				err = errors.New("Project scope changed. Submit the request again.")
+				break
+			}
+		}
+		finish := func(failed error) error {
+			return d.workStore.Update(func(x *work.Image) error { return x.FinishTurn(q, now, out, failed) })
+		}
+		// An invalid proposal rolls back the entire graph, then records just the failure.
+		if e := finish(err); e != nil && !errors.Is(e, work.Unchanged) {
+			if e = finish(e); e != nil && !errors.Is(e, work.Unchanged) {
+				d.logf("", "Work turn failed to save: %v", e)
+			}
+		}
+	}()
+}
+
+func (d *Daemon) managerComplete(ctx context.Context, kind, instruction, input string) (string, error) {
+	d.mu.Lock()
+	run := d.planSummarize
+	if kind == "" {
+		kind = d.cfg.AgentForProject("")
+	}
+	profile, enabled := d.cfg.AIProfile(kind, "plan")
+	omit := d.cfg.Linear.CredentialNames()
+	d.mu.Unlock()
+	if run != nil {
+		return run(ctx, instruction, input)
+	}
+	if kind != "codex" && kind != "claude" {
+		return "", errors.New("choose Claude or Codex for tool-free manager turns")
+	}
+	cl := brain.Client{Agent: agent.Parse(kind), Timeout: planTimeout, Dir: helperWorkDir(), OmitEnv: omit}
+	if enabled {
+		cl.Model = profile.Model
+		cl.Effort = profile.Effort
+	}
+	return cl.Complete(ctx, instruction, input)
+}
+
+func (d *Daemon) tryWorkLaunch(ctx context.Context, t *work.Ticket, c work.Context) string {
+	if hold := d.workStore.View().Eligibility(t, c); hold != "" {
+		return hold
+	}
+	base := d.workStore.View().Grants[t.ID].Commit
+	if base == "" && d.realNative {
+		return "Base revision missing. Review this plan again."
+	}
+	name := t.Projects[0]
+	if why := d.dispatchHold(ctx, name, c.Now); why != "" {
+		return why
+	}
+	d.mu.Lock()
+	cfg := d.cfg
+	p := cfg.ProjectByName(name)
+	if d.cfgErr != "" || p == nil || workProject(cfg, *p) != c.Projects[name] || d.native == nil {
+		d.mu.Unlock()
+		return "Check the project configuration"
+	}
+	project := cloneProject(*p)
+	nat := d.native
+	cap, global := cfg.EffectiveCap(p), cfg.Defaults.GlobalCap
+	kind := t.Agent
+	if kind == "" {
+		kind = cfg.AgentForProject(name)
+	}
+	binary := sandboxedBin(cfg, name, agent.Parse(kind).Binary())
+	health := d.runtimeHealth
+	d.mu.Unlock()
+	if err := health(binary); err != nil {
+		return "Runtime unavailable: " + err.Error()
+	}
+	branch := fmt.Sprintf("lola-work/%s-%d", strings.ToLower(t.ID), t.Attempts+1)
+	id := runtime.ManualSessionID(name, branch)
+	if d.sessionRecorded(id) {
+		return "Worker already exists. Inspect it in Code."
+	}
+	release, ok := d.reserveSlots(name, 1, cap, global)
+	if !ok {
+		return "Waiting for project or global capacity"
+	}
+	if base == "" {
+		base = project.DefaultBranch
+	}
+	a := work.Attempt{Ticket: t.ID, Project: name, Branch: branch, Session: id, Agent: kind, Base: base}
+	d.workActive.Store(id, true)
+	var index int
+	err := d.workStore.Update(func(x *work.Image) error {
+		index = len(x.Attempts)
+		return x.BeginLaunch(t.ID, t.Rev, a, c)
+	})
+	if err != nil {
+		d.workActive.Delete(id)
+		release()
+		return err.Error()
+	}
+	prompt := fmt.Sprintf("Work on local Lola ticket %s. Keep the patch local for review. Do not publish, push, merge, or modify any tracker. Report tests and unresolved questions.\n\n%s\n\n%s\n\nAcceptance criteria\n%s", t.ID, t.Title, t.Brief, t.Criteria)
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		defer d.wakeWork()
+		defer d.workActive.Delete(id)
+		defer release()
+		run, cancel := context.WithTimeout(runtime.WithoutLinear(ctx), nativeSpawnTimeout)
+		defer cancel()
+		sess, err := nat.OpenManualAgent(run, project, id, branch, base, prompt, kind)
+		detail := "Worker started"
+		if err == nil {
+			sess.Name = t.Title
+			sess.Repo = project.Repo
+			d.sessions.Upsert(sess)
+			d.recordSessionEvent("", sess)
+			d.noteInitial(id, prompt, "")
+			if err = d.sessions.Save(); err != nil {
+				detail = "Session persistence uncertain. Inspect the worktree."
+			}
+		} else {
+			detail = "Worker launch failed. Inspect the worktree and daemon log before retrying."
+			d.logf(name, "Work %s: %v", t.ID, err)
+		}
+		if e := d.workStore.Update(func(x *work.Image) error { x.FinishLaunch(index, err == nil, detail, time.Now()); return nil }); e != nil {
+			d.logf(name, "Work launch receipt: %v", e)
+		}
+	}()
+	return ""
+}

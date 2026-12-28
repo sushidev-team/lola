@@ -14,6 +14,7 @@ import (
 	"github.com/sushidev-team/lola/internal/goal"
 	"github.com/sushidev-team/lola/internal/goalpolicy"
 	"github.com/sushidev-team/lola/internal/goalwork"
+	"github.com/sushidev-team/lola/internal/linear"
 	"github.com/sushidev-team/lola/internal/reviewprofile"
 )
 
@@ -29,9 +30,9 @@ func goalFixtureGit(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(b))
 }
 
-func submittedGoalFixture(t *testing.T, changePolicy func(*goalpolicy.Policy)) (*Daemon, goal.Goal, *goalwork.Manager, *int) {
+func submittedGoalFixture(t *testing.T, changePolicy func(*goalpolicy.Policy), draftChanges ...func(*goal.Draft, *linear.Fake)) (*Daemon, goal.Goal, *goalwork.Manager, *int) {
 	t.Helper()
-	d, _, g, policy, launched := goalExecutionFixture(t)
+	d, _, g, policy, launched := goalExecutionFixture(t, draftChanges...)
 	d.cfg.ReviewProviders = []config.ReviewProvider{{Provider: "codex-session", Enabled: true}}
 	d.cfg.ReviewProfiles = []reviewprofile.Profile{{ID: "backend", Kind: "backend", Provider: "codex-session", Version: "1", Enabled: true, Required: true}}
 	policy.Profiles = []string{"backend"}

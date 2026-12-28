@@ -27,6 +27,7 @@ const GRAMMAR: Route[] = [
   { name: "tab", tab: "projects", project: "nori", pick: "prs" },
   { name: "tab", tab: "projects", project: "nori", pick: "tickets" },
   { name: "tab", tab: "settings" },
+  { name: "work" },
   { name: "dev", page: "bridge-guard" },
 ];
 

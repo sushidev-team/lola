@@ -38,7 +38,7 @@ type goalPlannerMsg struct {
 	err      string
 }
 
-func newGoalBrief() *settingsForm {
+func (m *rootModel) newGoalBrief() *settingsForm {
 	f := &settingsForm{fields: []setField{
 		{key: "title", label: "Title", kind: sfText, help: "Name the outcome this goal should deliver."},
 		{key: "outcome", label: "Desired outcome", kind: sfList, help: "Enter edits the brief. Escape returns to fields."},
@@ -47,20 +47,37 @@ func newGoalBrief() *settingsForm {
 		{key: "max_tasks", label: "Maximum tasks", kind: sfInt, text: "10", help: "Bound the proposal to 1–50 tasks."},
 		{key: "timeout", label: "Planning timeout", kind: sfInt, text: "180", help: "One model call, limited to 30–240 seconds."},
 		{key: "model", label: "Planning model", kind: sfText, help: "Optional model; blank uses the configured agent default."},
+		{key: "local", label: "Keep goal local", kind: sfBool, help: "Use Lola tasks only. No Linear publication."},
 		{key: "milestone_name", label: "New milestone name", kind: sfText, help: "Optional. Created in the existing Linear project only when you publish."},
 		{key: "milestone_id", label: "Existing milestone ID", kind: sfText, help: "Optional existing Linear milestone UUID. Use this or a new name, not both."},
 		{key: "context", label: "Context files", kind: sfList, help: "Optional member:path entries, one committed file per line. No working-tree reads."},
 		{key: "request", label: "Request proposal", kind: sfAction, help: "Enter makes one bounded model call. No Linear writes or coding workers."},
 	}}
+	project := m.cfg.ProjectByName(m.goals.project)
+	if project != nil && project.TeamID == "" && project.ProjectID == "" {
+		f.field("local").b = true
+		f.field("local").tab++
+	}
+	updateGoalTrackingFields(f)
 	f.rebase()
 	return f
+}
+
+func updateGoalTrackingFields(f *settingsForm) {
+	for _, key := range []string{"milestone_id", "milestone_name"} {
+		field := f.field(key)
+		field.tab = f.tab
+		if f.field("local").b {
+			field.tab++
+		}
+	}
 }
 
 func (m *rootModel) openGoalPlanner(saved bool) tea.Cmd {
 	v := &m.goals
 	v.gen++           // isolate outstanding overview/control replies from this review
 	v.loading = false // the old overview response was invalidated above
-	p := &goalPlannerModel{editor: newGoalBrief(), mode: "brief"}
+	p := &goalPlannerModel{editor: m.newGoalBrief(), mode: "brief"}
 	v.planner = p
 	if saved {
 		p.mode = "saved"
@@ -186,6 +203,10 @@ func (p *goalPlannerModel) briefRequest(project string) (goalplan.Request, error
 		return goalplan.Request{}, errors.New("Planning timeout must be a whole number from 30 to 240")
 	}
 	r := goalplan.Request{ID: goal.NewID(), Project: project, Title: strings.TrimSpace(field("title").text), Outcome: strings.TrimSpace(strings.Join(field("outcome").lines, "\n")), Acceptance: trimDropEmpty(field("acceptance").lines), NonGoals: trimDropEmpty(field("non_goals").lines), MilestoneID: strings.TrimSpace(field("milestone_id").text), MilestoneName: strings.TrimSpace(field("milestone_name").text), Model: strings.TrimSpace(field("model").text), MaxTasks: tasks, TimeoutSeconds: timeout}
+	if field("local").b {
+		r.Tracker = goal.TrackerLocal
+		r.MilestoneName, r.MilestoneID = "", ""
+	}
 	// Normalize's zero values are CLI defaults; an explicitly entered zero in
 	// this form must not silently change the reviewed planning limit.
 	if tasks < 1 || tasks > 50 || timeout < 30 || timeout > 240 {
@@ -252,9 +273,13 @@ func (m *rootModel) updateGoalPlanner(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case "up", "shift+tab":
 			f.cursor = max(0, f.cursor-1)
 		case "down", "tab":
-			f.cursor = min(len(f.fields)-1, f.cursor+1)
+			f.cursor = min(len(f.visible())-1, f.cursor+1)
 		case "enter":
 			fld := f.cur()
+			if fld.kind == sfBool {
+				fld.b = !fld.b
+				updateGoalTrackingFields(f)
+			}
 			if fld.kind == sfList {
 				f.openList(fld)
 			}
@@ -277,6 +302,10 @@ func (m *rootModel) updateGoalPlanner(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				f.cur().text = dropLastRune(f.cur().text)
 			}
 		case "space":
+			if f.cur().kind == sfBool {
+				f.cur().b = !f.cur().b
+				updateGoalTrackingFields(f)
+			}
 			if f.cur().kind == sfText {
 				f.cur().text += " "
 			}
@@ -289,7 +318,7 @@ func (m *rootModel) updateGoalPlanner(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		return close()
 	case "n":
-		p.editor = newGoalBrief()
+		p.editor = m.newGoalBrief()
 		p.mode = "brief"
 		p.requestID = ""
 		p.record = nil
@@ -387,6 +416,12 @@ func (p *goalPlannerModel) reviewLines() []string {
 	if len(r.Input.Request.NonGoals) > 0 {
 		out = append(out, "Outside this goal")
 		out = append(out, r.Input.Request.NonGoals...)
+	}
+	if id := r.Input.Request.TicketID; id != "" {
+		out = append(out, fmt.Sprintf("Accepting transfers %s revision %d to this goal and disables its native worker.", id, r.Input.Request.TicketRevision))
+	}
+	if r.Input.Request.Tracker == goal.TrackerLocal {
+		out = append(out, "Local goal · no tracker publication needed")
 	}
 	if r.Input.Request.MilestoneName != "" {
 		out = append(out, "New milestone on publication: "+r.Input.Request.MilestoneName)

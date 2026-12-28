@@ -34,15 +34,15 @@
   const selections = new Map<string, string>();
   let generation = 0;
   const current = $derived(goals.find((g) => g.id === selected));
-  const labels: Record<string, string> = { pause: "Pause", resume: "Resume", "stop-workers": "Stop workers", cancel: "Cancel goal", publish: "Publish to Linear", "accept-delivery": "Accept delivered goal" };
-  const consequences: Record<string, string> = {
-    "accept-delivery": "Record your acceptance of this verified, merged goal revision. Review its criteria and delivered commits above, then describe what you checked. This does not merge or deploy code.",
+  const labels = $derived<Record<string, string>>({ pause: "Pause", resume: "Resume", "stop-workers": "Stop workers", cancel: "Cancel goal", publish: "Publish to Linear", "accept-delivery": current?.localResult ? "Accept local commits" : "Accept delivered goal" });
+  const consequences = $derived<Record<string, string>>({
+    "accept-delivery": current?.localResult ? "Review the verified local commits and describe what you checked. Acceptance will not push or merge any code." : "Record your acceptance of this verified, merged goal revision. Review its criteria and delivered commits above, then describe what you checked. This does not merge or deploy code.",
     publish: "Create or reconcile the goal parent issue, task issues, dependencies and optional milestone in the configured Linear project. This does not authorize execution.",
     pause: "Hold new tasks, verification and integration. Running workers continue until stopped separately.",
-    resume: "Resume within the accepted scope and remaining budgets. Lola rechecks Linear and execution policy first.",
+    resume: "Resume within the accepted scope and remaining budgets. Lola rechecks project access and execution policy first.",
     "stop-workers": "Stop the current workers and keep their files and evidence. Resume is required to dispatch again.",
     cancel: "End this goal and stop its workers. Keep its issues, branches, files and audit history. Cancellation cannot be resumed.",
-  };
+  });
 
   async function refresh(scope = project) {
     if (loading || busy || pending || recoveryOpen) return;
@@ -151,7 +151,7 @@
           <span class="text-sm text-ink-2">{stateLabel(current.state)}{current.stopping ? " · workers stopping or stopped" : ""}</span>
         </div>
         <p class="selectable max-w-prose whitespace-pre-wrap break-words text-sm text-ink">{current.outcome}</p>
-        {#if current.syncError}<p role="status" class="selectable text-sm text-warn">Linear needs reconciliation: {current.syncError}</p>{/if}
+        {#if current.syncError}<p role="status" class="selectable text-sm text-warn">{current.tracker === "local" ? "Project needs review" : "Linear needs reconciliation"}: {current.syncError}</p>{/if}
         {#if current.reason && !current.humanAcceptance}<p class="selectable whitespace-pre-wrap break-words text-sm text-warn">{current.reason}</p>{/if}
         <div class="flex flex-wrap items-center gap-2 text-sm">
           {#if current.parent.confirmed}
@@ -159,6 +159,7 @@
           {/if}
           {#if current.milestoneName}<span class="text-faint">Milestone: {current.milestoneName}</span>{/if}
           <span class="num text-faint">Revision {current.revision}</span>
+          {#if current.tracker === "local"}<span class="text-faint">Local{current.ticketId ? " · " + current.ticketId : ""}</span>{/if}
         </div>
         <details class="text-sm">
           <summary class="cursor-pointer text-ink"><Chevron class="disclosure-chevron" />Acceptance criteria</summary>
@@ -226,8 +227,8 @@
               <p class="text-sm text-faint">Reviewed revision {current.humanAcceptance.revision} · {current.humanAcceptance.acceptedAt}</p>
               <p class="selectable whitespace-pre-wrap break-words text-sm text-ink">{current.humanAcceptance.evidence}</p>
             {:else}
-              <h4 class="font-medium text-ink">{current.delivered ? "Awaiting human acceptance" : "Human acceptance required"}</h4>
-              <p class="text-sm text-faint">{current.delivered ? "All final deliveries are observed merged. Inspect the delivered outcome before accepting this goal." : "A separate decision will complete this goal after all final PRs are observed merged."}</p>
+              <h4 class="font-medium text-ink">{current.localResult || current.delivered ? "Awaiting human acceptance" : "Human acceptance required"}</h4>
+              <p class="text-sm text-faint">{current.localResult ? "Inspect the verified local commits before accepting this goal." : current.delivered ? "All final deliveries are observed merged. Inspect the delivered outcome before accepting this goal." : "A separate decision will complete this goal after all final PRs are observed merged."}</p>
             {/if}
           </div>
         {/if}
@@ -236,7 +237,13 @@
             <h4 class="font-medium text-ink">{labels[pending.action]} — {pending.goal.title}</h4>
             <p class="mt-1 text-sm text-faint">{consequences[pending.action]}</p>
             <p class="mt-1 text-sm text-faint">Applies to reviewed revision {pending.goal.revision}.</p>
-            {#if pending.action === "publish"}<p class="mt-1 text-sm text-faint">{pending.goal.tasks?.length ?? 0} tasks{pending.goal.milestoneName ? ` · Milestone: ${pending.goal.milestoneName}` : " · No new milestone"}. Existing confirmed resources are retained on retry.</p>{:else}
+            {#if pending.action === "publish"}<p class="mt-1 text-sm text-faint">{pending.goal.tasks?.length ?? 0} tasks{pending.goal.milestoneName ? ` · Milestone: ${pending.goal.milestoneName}` : " · No new milestone"}. Existing confirmed resources are retained on retry.</p>
+              <ul class="mt-2 max-h-60 space-y-1 overflow-y-auto text-sm text-faint">
+                {#each pending.goal.publication ?? [] as operation}
+                  <li class="selectable break-words">{operation}</li>
+                {/each}
+              </ul>
+            {:else}
             <label class="mt-2 flex flex-col gap-1 text-sm text-faint">{pending.action === "accept-delivery" ? "Acceptance evidence (required)" : "Reason (optional)"}
               <textarea bind:this={reasonField} class="min-h-16 rounded border border-edge bg-canvas px-2 py-1.5 text-ink" bind:value={reason} maxlength="2000" required={pending.action === "accept-delivery"} disabled={busy || !!error}></textarea>
             </label>{/if}
@@ -251,7 +258,7 @@
             {#each current.actions as action}<Button variant={action === "cancel" ? "danger" : "secondary"} disabled={loading || !!error || busy} onclick={() => reviewAction(current, action)}>{labels[action]}</Button>{/each}
           </div>
         {/if}
-        {#if !pending}{#key current.id}<GoalRecovery goalID={current.id} {project} disabled={loading || !!error || busy} onopen={() => recoveryOpen=true} onclose={() => { recoveryOpen=false; void refresh(); }} />{/key}{/if}
+        {#if !pending}{#key current.id}<GoalRecovery local={current.tracker === "local"} goalID={current.id} {project} disabled={loading || !!error || busy} onopen={() => recoveryOpen=true} onclose={() => { recoveryOpen=false; void refresh(); }} />{/key}{/if}
       {/if}
     </div>
   {/if}

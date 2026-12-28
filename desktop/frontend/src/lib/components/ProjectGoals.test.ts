@@ -13,6 +13,15 @@ beforeEach(() => { api.GoalOverview.mockReset().mockResolvedValue([sample()]); a
 afterEach(cleanup);
 async function open() { await fireEvent.click(screen.getByRole("button",{name:/Goals/})); await screen.findByRole("heading",{name:"Team invitations"}); }
 describe("ProjectGoals", () => {
+  it("allows explicit acceptance of verified local commits with no tracker or merge action", async () => {
+    api.GoalOverview.mockResolvedValue([{...sample(),tracker:"local",state:"ready",parent:{id:"",confirmed:false},verified:true,actions:["accept-delivery"],requireHumanAcceptance:true,localResult:true}]);
+    render(ProjectGoals,{project:"nori"});await open();
+    expect(screen.queryByRole("button",{name:/Linear/})).not.toBeInTheDocument();
+    await fireEvent.click(screen.getByRole("button",{name:"Accept local commits"}));
+    expect(screen.getByText(/Review the verified local commits/)).toBeInTheDocument();
+    expect(screen.getByRole("button",{name:"Accept local commits"})).toBeDisabled();
+  });
+
   it("holds project selection and steering while a recovery snapshot is open",async()=>{
     api.GoalRecovery.mockResolvedValue({goal:sample(),brief:{title:"Team invitations",outcome:"Invite a colleague",acceptance:["Recipient can accept"]},actions:[],progressError:"",deliveryEvidenceUrl:""});
     render(ProjectGoals,{project:"nori"});await open();

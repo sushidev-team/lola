@@ -1,9 +1,12 @@
 package daemon
 
 import (
+	"context"
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/sushidev-team/lola/internal/linear"
 )
 
 // cmd=status names the MACHINE, because a phone reaches the same Mac on a
@@ -21,5 +24,31 @@ func TestStatusNamesTheMachine(t *testing.T) {
 	}
 	if strings.HasSuffix(machineName(), ".local") {
 		t.Error("the mDNS suffix is plumbing, not part of the name")
+	}
+}
+
+func TestLocalHealthAndBrowseOnlyLinear(t *testing.T) {
+	t.Setenv("LINEAR_API_KEY", "ambient")
+	cfg := testConfig()
+	d := newTestDaemon(t, cfg, &linear.Fake{}, &fakeNative{})
+	d.invalidateLinear()
+	ctx := context.Background()
+	if sd := d.statusData(ctx); !sd.LinearDisabled || sd.LinearOK || len(sd.Polls) != 0 {
+		t.Fatalf("unexpected local health %+v", sd)
+	}
+	if _, err := d.ensureLinear(); err == nil || d.linearKey() != "" {
+		t.Fatal("ambient credential opted into Linear")
+	}
+
+	p := seenPoll("web")
+	p.Enabled = false
+	cfg.Projects = append(cfg.Projects, p)
+	cfg.Linear.APIKeyEnv = "LINEAR_API_KEY"
+	if _, err := d.ensureLinear(); err != nil {
+		t.Fatal(err)
+	}
+	d.syncWorkers(ctx)
+	if sd := d.statusData(ctx); sd.LinearDisabled || !sd.LinearOK || len(sd.Polls) != 1 || sd.Polls[0].Enabled || len(d.workers) != 0 {
+		t.Fatalf("connecting Linear started pickup: %+v", sd)
 	}
 }

@@ -175,12 +175,12 @@
 
     if (opts.setup) {
       const state = opts.linearKey ?? "unknown";
-      items.push({
+      if (state !== "next") items.push({
         id: "linear", title: "Linear API key", state,
-        sentence: state === "ok" ? "The key works." : state === "todo" ? "Linear did not accept this key." : "Paste your key above. Lola checks it with Linear.",
+        sentence: state === "ok" ? "The key works." : state === "todo" ? "Linear did not accept this key." : "Check your key under Connect Linear.",
         fix: null,
       });
-      items.push({ id: "poll", title: "Then add a project", state: "next", sentence: "After Lola starts, choose a folder and its Linear team.", fix: null });
+      items.push({ id: "poll", title: "Then add a project", state: "next", sentence: "After Lola starts, choose the folder of a Git checkout.", fix: null });
       return items;
     }
 
@@ -188,16 +188,16 @@
     items.push(!key
       ? { id: "linear", title: "Linear API key", state: "unknown", sentence: UNKNOWN, fix: null }
       : key.ok
-        ? { id: "linear", title: "Linear API key", state: "ok", sentence: "Found.", fix: null }
+        ? { id: "linear", title: "Linear", state: "ok", sentence: key.detail || "Found.", fix: null }
         : { id: "linear", title: "Linear API key", state: "todo", sentence: "Lola needs a key to read your Linear issues.", fix: { kind: "action", label: "Open Linear settings", run: () => nav.openOverlay("settings", "", "linear") } });
 
     const projects = row("projects");
     const polling = row("polling");
     if (projects && !projects.ok) {
-      items.push({ id: "poll", title: "A project picks up issues", state: "todo", sentence: "Add a project: a folder with a git checkout.", fix: fixFor(projects) ?? FIXES.add_project });
+      items.push({ id: "poll", title: "Open a project", state: "todo", sentence: "Choose a folder with a Git checkout.", fix: fixFor(projects) ?? FIXES.add_project });
     } else if (polling) {
       items.push(polling.ok
-        ? { id: "poll", title: "A project picks up issues", state: "ok", sentence: polling.detail || "A project polls Linear.", fix: null }
+        ? { id: "poll", title: "Automatic pickup", state: "ok", sentence: polling.detail || "A project polls Linear.", fix: null }
         : { id: "poll", title: "A project picks up issues", state: "todo", sentence: "Give a project a Linear team and turn on pickup.", fix: fixFor(polling) ?? FIXES.enable_poll });
     } else {
       items.push({ id: "poll", title: "A project picks up issues", state: "unknown", sentence: UNKNOWN, fix: null });

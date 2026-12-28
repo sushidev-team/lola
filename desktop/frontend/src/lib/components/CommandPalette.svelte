@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { work } from "$lib/work.svelte";
   import { openProject } from "$lib/workspacenav";
   import { onMount, onDestroy, tick } from "svelte";
   import { toggleGitWorkspace } from "$lib/workspacenav";
@@ -61,6 +62,13 @@
     const a = (id: string, icon: IconName, label: string, detail: string, run: () => void, primary = false, shortcut = ""): Result => ({ id, kind: "action", icon, label, detail, primary, shortcut, run });
     return [
       a("new", "plus", "New session…", "", () => newSessionHere(), true, "C"),
+      a("work", "list-checks", "Open Work", "Managers and local tickets", () => nav.goWork(), true),
+      a("work-ticket", "plus", "New local ticket…", "Work", () => work.promote({})),
+      ...(current ? [a("work-session", "list-checks", "Create follow-up ticket…", current.title || current.id, () => work.promote({
+        title: current.title, projects: current.project ? [current.project] : [], link: "session:" + current.id,
+      }))] : []),
+      ...work.data.managers.map(m => a("manager:" + m.id, "users", m.name, "Work · Manager", () => { nav.goWork(); work.go("chat", m.id); })),
+      ...work.data.tickets.map(t => a("ticket:" + t.id, "list-checks", t.id + " · " + t.title, "Work · " + t.state, () => { nav.goWork(); work.open(t); })),
       a("git", "git-branch", nav.inGit ? "Back from Git" : "Open Git workspace", "", toggleGitWorkspace, true, "⌘⇧G"),
       a("temporary", "square-terminal", "New temporary shell", "", () => { void openShell(); }, true, "⌘⇧N"),
       a("settings", "settings", "Settings", "", () => nav.openOverlay("settings"), true),

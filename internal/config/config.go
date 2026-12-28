@@ -415,6 +415,28 @@ type LinearConfig struct {
 	Endpoint       string `toml:"endpoint"`
 }
 
+// Configured reports whether the user selected a credential source. An
+// ambient LINEAR_API_KEY by itself never opts a new installation in.
+func (l LinearConfig) Configured() bool {
+	return l.APIKeyKeychain != "" || l.APIKeyEnv != ""
+}
+
+// CredentialNames lists the variables to omit from unrelated local work.
+// A tmux server may also carry LINEAR_API_KEY from an older environment.
+func (l LinearConfig) CredentialNames() []string {
+	names := []string{"LINEAR_API_KEY"}
+	if l.APIKeyEnv != "" && l.APIKeyEnv != names[0] {
+		names = append(names, l.APIKeyEnv)
+	}
+	return names
+}
+
+// LinearDisabled distinguishes local-only operation from a broken connection.
+// Existing projects configured to use Linear still report missing credentials.
+func (c *Config) LinearDisabled() bool {
+	return !c.Linear.Configured() && len(c.PollingProjects()) == 0 && !c.LinearAgent.Enabled
+}
+
 type Config struct {
 	Defaults    Defaults              `toml:"defaults"`
 	Linear      LinearConfig          `toml:"linear"`

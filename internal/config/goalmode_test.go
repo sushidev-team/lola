@@ -10,6 +10,11 @@ func TestGoalModeIsExplicitAndRoundTrips(t *testing.T) {
 	if errs := c.validateGoalMode(); len(errs) > 0 {
 		t.Fatal(errs)
 	}
+	local := c.Projects[0]
+	local.TeamID, local.ProjectID = "", ""
+	if errs := (&Config{Projects: []Project{local}}).validateGoalMode(); len(errs) > 0 {
+		t.Fatal(errs)
+	}
 	path := filepath.Join(t.TempDir(), "config.toml")
 	if err := c.Save(path); err != nil {
 		t.Fatal(err)

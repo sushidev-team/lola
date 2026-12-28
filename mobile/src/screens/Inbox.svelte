@@ -13,6 +13,7 @@
   import VirtualList from "@mobile/lib/components/VirtualList.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import SegmentBar from "@mobile/lib/components/SegmentBar.svelte";
+  import { can } from "@mobile/lib/tiers.svelte";
   import { copy } from "@mobile/lib/copy";
   import {
     attachInbox,
@@ -147,6 +148,9 @@
 <div class="flex h-full min-h-0 flex-col bg-canvas">
   <LargeTitle title={copy.inbox.title}>
     {#snippet trailing()}
+      {#if can("work")}
+        <TouchButton aria-label="Managers and tickets" onclick={() => router.push({ name:"work" })}><Icon name="layers" />Work</TouchButton>
+      {/if}
       <TouchButton icon aria-label={filterLabel} onclick={() => router.open("filter")}>
         <FilterIcon active={filter !== "" || grouped} />
       </TouchButton>

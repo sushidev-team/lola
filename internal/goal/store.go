@@ -48,7 +48,7 @@ func Open(path string) (*Store, error) {
 }
 
 func validateSnapshot(data snapshot) error {
-	if (data.Version != 1 && data.Version != 2 && data.Version != 3) || data.Goals == nil {
+	if (data.Version != 1 && data.Version != 2 && data.Version != 3 && data.Version != 4) || data.Goals == nil {
 		return fmt.Errorf("goal store: unsupported or incomplete snapshot")
 	}
 	ids := map[string]bool{}
@@ -59,11 +59,24 @@ func validateSnapshot(data snapshot) error {
 		if data.Version == 1 && needsAcceptanceFormat(g) {
 			return errors.New("goal store: human acceptance requires version 2")
 		}
-		if id != g.ID || g.ID == "" || g.Parent.ID == "" || g.Project == "" || len(g.Tasks) == 0 {
+		if g.TicketID != "" && (!g.Local() || g.PlanningID == "") {
+			return errors.New("goal store: invalid ticket handoff")
+		}
+		if g.Local() {
+			if data.Version < 4 {
+				return errors.New("goal store: local goals require version 4")
+			}
+			if err := g.validateLocal(); err != nil {
+				return fmt.Errorf("goal store: %w", err)
+			}
+		} else if (g.Tracker != "" && g.Tracker != TrackerLinear) || len(g.Sources) > 0 {
+			return errors.New("goal store: invalid tracker")
+		}
+		if id != g.ID || g.ID == "" || (!g.Local() && g.Parent.ID == "") || g.Project == "" || len(g.Tasks) == 0 {
 			return fmt.Errorf("goal store: invalid goal %q", id)
 		}
 		for _, t := range g.Tasks {
-			if t.ID == "" || t.Issue.ID == "" || len(t.Relations) != len(t.BlockedBy) {
+			if t.ID == "" || (!g.Local() && (t.Issue.ID == "" || len(t.Relations) != len(t.BlockedBy))) {
 				return fmt.Errorf("goal store: invalid task in %s", id)
 			}
 		}
@@ -74,7 +87,7 @@ func validateSnapshot(data snapshot) error {
 		if err := ValidateDraft(Draft{Project: g.Project, Title: g.Title, Outcome: g.Outcome, Acceptance: g.Acceptance, NonGoals: g.NonGoals, Tasks: drafts}); err != nil {
 			return fmt.Errorf("goal store: %s: %w", id, err)
 		}
-		if g.TeamID == "" || g.LinearProjectID == "" {
+		if !g.Local() && (g.TeamID == "" || g.LinearProjectID == "") {
 			return fmt.Errorf("goal store: missing Linear placement")
 		}
 		if err := g.validateWorkflow(); err != nil {
@@ -91,6 +104,9 @@ func validateSnapshot(data snapshot) error {
 		}
 		if err := g.validateAdoptions(); err != nil {
 			return err
+		}
+		if g.Local() {
+			continue
 		}
 		owned := []string{g.Parent.ID}
 		for _, t := range g.Tasks {
@@ -156,6 +172,12 @@ func (s *Store) Save(g Goal) (Goal, error) {
 	defer s.mu.Unlock()
 	old, exists := s.data.Goals[g.ID]
 	if exists {
+		if old.TicketID != g.TicketID || old.Tracker != g.Tracker || !reflect.DeepEqual(old.Sources, g.Sources) {
+			return Goal{}, errors.New("goal tracker and pinned sources cannot change")
+		}
+		if old.Local() && (old.Project != g.Project || (old.Execution == nil && !reflect.DeepEqual(old.Tasks, g.Tasks))) {
+			return Goal{}, errors.New("local goal project and reviewed tasks cannot be replaced")
+		}
 		if err := preserveWorkflow(old, g); err != nil {
 			return Goal{}, err
 		}
@@ -183,7 +205,7 @@ func (s *Store) Save(g Goal) (Goal, error) {
 			return Goal{}, errors.New("human acceptance receipt must be retained unchanged")
 		}
 		if a := g.Execution.HumanAcceptance; old.Execution.HumanAcceptance == nil && a != nil {
-			if a.Revision != old.Revision || old.State != "ready" || !old.Delivered() || a.Operation != old.Execution.Final.ID || a.Receipt != old.Execution.Final.Receipt || !reflect.DeepEqual(a.Manifest, old.Execution.Manifest) {
+			if a.Revision != old.Revision || old.State != "ready" || old.acceptanceReadyAt().IsZero() || a.Operation != old.Execution.Final.ID || a.Receipt != old.Execution.Final.Receipt || !reflect.DeepEqual(a.Manifest, old.Execution.Manifest) {
 				return Goal{}, errors.New("human acceptance must refer to the existing reviewed delivery")
 			}
 		}
@@ -212,8 +234,11 @@ func (s *Store) Save(g Goal) (Goal, error) {
 	if needsAcceptanceFormat(g) && next.Version < 2 {
 		next.Version = 2
 	}
-	if needsRolloutFormat(g) {
+	if needsRolloutFormat(g) && next.Version < 3 {
 		next.Version = 3
+	}
+	if g.Local() {
+		next.Version = 4
 	}
 	for id, value := range s.data.Goals {
 		next.Goals[id] = value
@@ -225,6 +250,17 @@ func (s *Store) Save(g Goal) (Goal, error) {
 	b, err := json.MarshalIndent(next, "", "  ")
 	if err != nil {
 		return Goal{}, err
+	}
+	if next.Version == 4 && s.data.Version < 4 && len(s.data.Goals) > 0 {
+		// Keep the exact pre-migration bytes. A version 1–3 daemon refuses the
+		// new snapshot even after subsequent rollout or acceptance updates.
+		before, err := os.ReadFile(s.path)
+		if err != nil {
+			return Goal{}, err
+		}
+		if err := atomicWrite(s.path+".pre-local", before); err != nil {
+			return Goal{}, fmt.Errorf("back up goal journal: %w", err)
+		}
 	}
 	if err := s.write(s.path, append(b, '\n')); err != nil {
 		return Goal{}, fmt.Errorf("persist goal before external action: %w", err)

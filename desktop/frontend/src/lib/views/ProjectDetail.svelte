@@ -11,7 +11,7 @@
   import { ssh } from "$lib/ssh.svelte";
 
   const waiting = $derived(nav.sidebarOpen ? 0 : waitingQueue(store.rosterSessions).length);
-  const daemonOk = $derived(store.alive && store.status?.runtimeOk && store.status?.linearOk);
+  const daemonOk = $derived(store.alive && store.status?.runtimeOk && (store.status.linearDisabled || store.status.linearOk));
   // The Git workspace stays mounted (hidden, with its timers paused) after a switch to Code, so
   // coming back is instant. While hidden it holds the project it was last showing.
   let { active = true }: { active?: boolean } = $props();

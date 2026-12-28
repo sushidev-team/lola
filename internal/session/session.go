@@ -134,6 +134,8 @@ type Session struct {
 	// IsAgentless). New sessions set Kind + Agentless instead. A legacy Manual
 	// session is a detached, non-owning shell — pr semantics, agent-less.
 	Manual bool `json:"manual,omitempty"`
+	// WithoutLinear keeps a local worker isolated through restarts, agent switches and tabs.
+	WithoutLinear bool `json:"withoutLinear,omitempty"`
 	// Kind is the launch provenance (linear|pr|manual); "" for pre-Kind snapshots
 	// and resolved via EffectiveKind (fail-closed). See the Kind type. Set once,
 	// at launch, by the runtime; never post-stamped by a daemon handler.

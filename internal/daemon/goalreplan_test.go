@@ -14,16 +14,16 @@ import (
 	"github.com/sushidev-team/lola/internal/linear"
 )
 
-func goalReplanFixture(t *testing.T) (*Daemon, *linear.Fake, goal.Goal, *int, *int) {
+func goalReplanFixture(t *testing.T, changes ...func(*goal.Draft, *linear.Fake)) (*Daemon, *linear.Fake, goal.Goal, *int, *int) {
 	t.Helper()
-	d, g, _, workers := submittedGoalFixture(t, func(p *goalpolicy.Policy) { p.Replan = true; p.Limits.AttemptsPerTask = 1 })
+	d, g, _, workers := submittedGoalFixture(t, func(p *goalpolicy.Policy) { p.Replan = true; p.Limits.AttemptsPerTask = 1 }, changes...)
 	d.cfg.Sandbox.Image = "planner-image"
 	d.cfg.Defaults.Agent = "codex"
 	if err := d.repairGoal(context.Background(), g.ID, g.Execution.PendingIntegration, "Independent acceptance check reproduced missing expiry validation"); err != nil {
 		t.Fatal(err)
 	}
 	g, _ = d.goals.Get(g.ID)
-	f := d.lin.(*linear.Fake)
+	f, _ := d.lin.(*linear.Fake)
 	calls := new(int)
 	d.goalPlanRun = func(_ context.Context, _ string, args []string, input []byte, _ []string) ([]byte, error) {
 		if args[0] != "run" {

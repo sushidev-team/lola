@@ -32,7 +32,7 @@
 
   const health = $derived(
     !store.connected ? "Connecting to the daemon" : !store.alive ? "The daemon isn't running"
-      : !store.status ? "Health unknown" : `Runtime ${store.status.runtimeOk ? "works" : "fails"}, Linear ${store.status.linearOk ? "connected" : "unreachable"}`,
+      : !store.status ? "Health unknown" : `Runtime ${store.status.runtimeOk ? "works" : "fails"}, Linear ${store.status.linearDisabled ? "off" : store.status.linearOk ? "connected" : "unreachable"}`,
   );
   // The chip merges the vitals dot with the footer's liveness pill, so the one
   // place that says "is lola alive" is also the way into the doctor report.
@@ -43,7 +43,7 @@
   // surface — rendered a green "● running" and nothing else. A degraded daemon is
   // therefore warn-coloured and carries the ▲ glyph, so the alert survives at a
   // glance and the tooltip only says WHICH half is down.
-  const healthOk = $derived(!!store.status && store.status.runtimeOk && store.status.linearOk);
+  const healthOk = $derived(!!store.status && store.status.runtimeOk && (store.status.linearDisabled || store.status.linearOk));
   const degraded = $derived(store.alive && !healthOk);
   // Only the mark is coloured: a healthy daemon is not news, so its word stays quiet.
   const markCls = $derived(

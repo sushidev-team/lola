@@ -275,6 +275,39 @@ func readFile(t *testing.T, path string) string {
 	return string(b)
 }
 
+func TestLocalWorkLaunchExcludesLinearCredentials(t *testing.T) {
+	f := newFixture(t, "", "")
+	f.n.Cfg.Linear.APIKeyEnv = "LOLA_TRACKER"
+	f.n.LinearKey = func() string { t.Fatal("resolved Linear credentials for local work"); return "" }
+	t.Setenv("LOLA_TRACKER", "secret-ambient")
+	t.Setenv("LINEAR_API_KEY", "secret-ambient")
+	f.p.Env = map[string]string{"LOLA_TRACKER": "secret-custom", "LINEAR_API_KEY": "secret-explicit", "NORMAL": "kept"}
+	const check = `test -z "$LOLA_TRACKER$LINEAR_API_KEY" && test "$NORMAL" = kept`
+	f.p.PostCreate = []string{check}
+	s, err := f.n.OpenManualAgent(WithoutLinear(context.Background()), f.p, "lola-nori-open-test", "test", "main", "Do local work.", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.WithoutLinear {
+		t.Fatal("missing isolation flag")
+	}
+	env := readFile(t, filepath.Join(s.Worktree, ".lola", "env"))
+	if strings.Contains(env, "secret") {
+		t.Fatal("local env contains a tracker key")
+	}
+	cmd := exec.Command("sh", "-c", "set -a; . ./.lola/env; set +a; "+check)
+	cmd.Dir = s.Worktree
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("tmux environment not scrubbed: %v", err)
+	}
+	if f.n.LinearKey == nil || f.p.Env["LINEAR_API_KEY"] != "secret-explicit" {
+		t.Fatal("local launch mutated shared config")
+	}
+	if f.n.withoutLinear().sandboxCredential("LOLA_TRACKER") != "" {
+		t.Fatal("sandbox credential refresh bypassed isolation")
+	}
+}
+
 // TestSpawnForwardsLinearKeyViaEnvFileNotArgv is the secret-safety guarantee:
 // the resolved Linear key lands in the 0600 .lola/env file and NEVER in the
 // tmux new-session argv — neither the key value nor the string "LINEAR_API_KEY".
