@@ -260,11 +260,11 @@ describe('AI commit',()=>{
   api.PrepareAICommit.mockResolvedValue({token:'pinned',staged:1,files:2});
   api.StartAICommit.mockResolvedValue(planning);
   api.AICommitStatus.mockResolvedValue({...planning,phase:'complete',done:true,completed:2,total:2});
-  await fireEvent.click(screen.getByRole('button',{name:'Plan commits with AI'}));
+  await fireEvent.click(screen.getByRole('button',{name:'Auto-commit with AI'}));
   await waitFor(()=>expect(confirm.request?.title).toBe('Include staged changes?'));
   expect(confirm.request?.detail).toContain('both staged and unstaged');
   expect(api.StartAICommit).not.toHaveBeenCalled();confirm.cancel();
-  await fireEvent.click(screen.getByRole('button',{name:'Plan commits with AI'}));
+  await fireEvent.click(screen.getByRole('button',{name:'Auto-commit with AI'}));
   await waitFor(()=>expect(confirm.request).not.toBeNull());confirm.accept();
   await waitFor(()=>expect(oncommitted).toHaveBeenCalledOnce());
   expect(api.StartAICommit).toHaveBeenCalledWith('lola','','pinned',true);
@@ -288,7 +288,7 @@ describe('AI commit',()=>{
   const {git,view}=setup([snapshot().files[1]]);
   api.PrepareAICommit.mockResolvedValue({token:'pinned',staged:0,files:1});
   api.StartAICommit.mockResolvedValue(planning);api.AICommitStatus.mockResolvedValue(planning);
-  await fireEvent.click(screen.getByRole('button',{name:'Plan commits with AI'}));
+  await fireEvent.click(screen.getByRole('button',{name:'Auto-commit with AI'}));
   await waitFor(()=>expect(screen.getByRole('button',{name:'Cancel'})).toBeEnabled());
   expect(confirm.request).toBeNull();expect(api.StartAICommit).toHaveBeenCalledWith('lola','','pinned',false);
   expect(view.container.querySelector('.staging-panel')).toHaveAttribute('aria-busy','true');
