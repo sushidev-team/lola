@@ -63,6 +63,19 @@ describe("Work", () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it("replaces a pending custom avatar with its saved prop at rest", async () => {
+    const custom={...manager,name:"Orchard",instructions:"Harvest"};
+    const snapshot=(extra:object)=>parseWork(JSON.stringify({version:2,managers:[{...custom,...extra}]}));
+    work.data=snapshot({avatarStatus:"running"});
+    read.mockResolvedValue(JSON.stringify(work.data));
+    const {container}=render(WorkSidebar);
+    await waitFor(()=>expect(container.querySelector(".loading")).toBeTruthy());
+    work.data=snapshot({scene:{layers:[{fill:"#ffaa33",points:[0,-30,30,30,-30,30]}],
+      frames:[[60,-25,0,0,0,0],[65,-30,10,5,2,4],[70,-32,0,0,0,0]]}});
+    await waitFor(()=>expect(container.querySelector('[data-pose="idle"] polygon[fill="#ffaa33"]')).toBeTruthy());
+    expect(container.querySelector(".loading")).toBeNull();
+  });
+
   it("animates work, manager turns and successful replies, then rests", async () => {
     const { container } = render(WorkWorkspace);
     await screen.findByLabelText("Message Delivery");

@@ -309,6 +309,18 @@ func (d *Daemon) workPass(ctx context.Context) {
 		d.startTurn(ctx, q, c)
 		active++
 	}
+	for _, m := range d.workStore.View().Managers {
+		if active >= 2 || ctx.Err() != nil {
+			break
+		}
+		if m.AvatarStatus != "queued" || m.Paused || m.Busy {
+			continue
+		}
+		if _, busy := d.workTurns.Load(m.ID); !busy {
+			d.startAvatar(ctx, m)
+			active++
+		}
+	}
 	ready := slices.Clone(d.workStore.View().Tickets)
 	slices.SortStableFunc(ready, func(a, b *work.Ticket) int { return b.Priority - a.Priority })
 	for _, t := range ready {

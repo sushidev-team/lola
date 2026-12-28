@@ -1,5 +1,5 @@
 import { figure } from "./figure";
-import { outfit, outfits } from "./lola";
+import { role, outfits } from "./lola";
 
 export type Character = {
   row:number;
@@ -22,7 +22,7 @@ export function customKey(name:string, instructions:string, avatar:number) {
   const mechanic=maintenance.test(name) || (!/security|audit|vulnerabilit|cve/.test(name+" "+brief) && maintenance.test(brief));
   const row=mechanic ? 5 : /security|audit|vulnerabilit|cve/.test(name) ? 4 :
     /documentation|writer|docs|report|metrics|analytics/.test(name) ? 3 :
-    /support|inbox|intake/.test(name) ? 1 : outfit(name,brief);
+    /support|inbox|intake/.test(name) ? 1 : role(name) ?? role(brief) ?? 6;
   // Keep the draft and instructions out of the worker and the shared cache.
   return [seed,row,Number(mechanic)].join("/");
 }

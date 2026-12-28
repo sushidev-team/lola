@@ -13,6 +13,7 @@ import (
 )
 
 type Change struct {
+	CreateAvatar   bool    `json:"createAvatar,omitempty"`
 	Issue          string  `json:"issue,omitempty"`
 	Direction      string  `json:"direction,omitempty"`
 	Review         string  `json:"review,omitempty"`
@@ -97,7 +98,7 @@ func (x *Image) Apply(a Change, c Context) error {
 	a.Text = strings.TrimSpace(a.Text)
 	switch a.Op {
 	case "manager":
-		return x.saveManager(a.Manager, c)
+		return x.saveManager(a.Manager, c, a.CreateAvatar)
 	case "workflow":
 		return x.workflow(a, c)
 	case "ticket":
@@ -120,6 +121,9 @@ func (x *Image) Apply(a Change, c Context) error {
 			x.Events = slices.DeleteFunc(x.Events, func(e Event) bool { return e.Manager == m.ID })
 		} else {
 			m.Paused = a.Op == "pause"
+			if m.Paused && m.AvatarStatus == "running" {
+				m.AvatarStatus = "failed"
+			}
 			if m.Paused {
 				x.revokeRetries(m.ID, c.Now)
 			}
@@ -488,7 +492,7 @@ func (x *Image) dropQueue(id string) {
 	}
 }
 
-func (x *Image) saveManager(v Manager, c Context) error {
+func (x *Image) saveManager(v Manager, c Context, generate bool) error {
 	v.Name = strings.TrimSpace(v.Name)
 	v.Projects = distinct(v.Projects)
 	v.Exclude = distinct(v.Exclude)
@@ -551,6 +555,15 @@ func (x *Image) saveManager(v Manager, c Context) error {
 	for _, m := range x.Managers {
 		if strings.EqualFold(m.Name, v.Name) && v.ID != m.ID {
 			return errors.New("manager name already in use")
+		}
+	}
+	v.Scene, v.AvatarStatus = nil, ""
+	if v.Avatar == 0 {
+		if old := x.Manager(v.ID); old != nil && old.Name == v.Name && old.Instructions == v.Instructions && old.Agent == v.Agent {
+			v.Scene, v.AvatarStatus = old.Scene, old.AvatarStatus
+		}
+		if generate && v.Scene == nil && v.AvatarStatus != "running" {
+			v.AvatarStatus = "queued"
 		}
 	}
 	v.Busy = false

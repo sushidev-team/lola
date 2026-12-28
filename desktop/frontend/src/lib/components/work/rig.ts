@@ -54,6 +54,7 @@ export function stance(role:number, pose:Pose, seconds:number): Joints {
         farShoulder:-42, farElbow:-31+21*sway, hip:5, knee:62, farHip:-58, farKnee:65};
     case 5: // Draft a house on the easel.
       return {...j, desk:1, spine:3+1.5*sway, neck:5+4*sway, shoulder:18, elbow:-58};
+    case 6: return {...j, neck:4*sway, farShoulder:-60, farElbow:-78+14*sway};
     default: return j;
   }
 }

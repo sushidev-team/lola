@@ -8,7 +8,9 @@
   import { grip, ratchet, sketch, sortTicket, trays } from "./desk";
   import { skeleton, reach, stance, step } from "./rig";
 
-  let { row, pose, paused = false, sample, design }: { design?:Character; row:number; pose:Pose; paused?:boolean; sample?:number } = $props();
+  import type { AvatarScene } from "$lib/work";
+  import { sceneFrame } from "./scene";
+  let { scene, row, pose, paused = false, sample, design }: { scene?:AvatarScene; design?:Character; row:number; pose:Pose; paused?:boolean; sample?:number } = $props();
   // Neck anchors in the original atlas. Preserve the hair, hats and faces.
   const heads = [[159,120],[145,371],[148,618],[149,866],[144,1132],[141,1380]];
   // Extend the long hairstyles below the neckline, keeping the original
@@ -34,13 +36,21 @@
   const face = $derived(row);
   const art = $derived(design?.body);
   const head = $derived(heads[face]);
-  const mechanic = $derived(!!design?.mechanic);
+  const mechanic = $derived(!scene && !!design?.mechanic);
   const skin = "#ffceb0";
   const ink = "#180f1e";
-  let joints = $state.raw(untrack(() => stance(row,pose,0)));
+  function posture(role:number, action:Pose, seconds:number, animation?:AvatarScene) {
+    const base=stance(role,action,seconds);
+    if (!animation || action==="thinking" || action==="done") return base;
+    const [x,y,,,spine,neck]=sceneFrame(animation,action==="working" ? seconds : 0);
+    const arm=grip({x,y},spine);
+    return {...base, spine, neck, farShoulder:arm.angle, farElbow:arm.bend};
+  }
+  let joints = $state.raw(untrack(() => posture(row,pose,0,scene)));
   const velocity = stance(0,"idle",0);
   for (const key of Object.keys(velocity) as (keyof typeof velocity)[]) velocity[key] = 0;
   let elapsed = $state(0);
+  const frame = $derived(scene && sceneFrame(scene,elapsed));
   const wrench = $derived(ratchet(elapsed));
   const drafting = $derived(row === 5 && !mechanic);
   const atDesk = $derived((drafting || mechanic || row === 1) && joints.desk > .001);
@@ -56,17 +66,18 @@
     return () => observer.disconnect();
   });
   $effect(() => {
-    const role = row, action = pose;
+    const role = row, action = pose, animation = scene;
+    if (animation) elapsed=0;
     const body = {...untrack(() => joints)};
     if (sample !== undefined) {
       // Fixed seconds for the dev-only baseline gallery.
       elapsed = sample;
-      joints = stance(role,action,sample);
+      joints = posture(role,action,sample,animation);
       return;
     }
     if (!visible || paused || prefersReducedMotion.current || typeof requestAnimationFrame === "undefined") {
-      elapsed = role === 5 ? 2.5 : .48;
-      joints = stance(role,action,0);
+      elapsed = animation ? 0 : role === 5 ? 2.5 : .48;
+      joints = posture(role,action,0,animation);
       for (const k of Object.keys(velocity) as (keyof typeof velocity)[]) velocity[k] = 0;
       return;
     }
@@ -77,7 +88,9 @@
       const dt = Math.max(0,Math.min(.06,(now-last)/1000));
       last = now;
       if (action === "working" && (role === 1 || role === 5)) elapsed = Math.max(0,(now-start)/1000-.18);
-      const moving = step(body,velocity,stance(role,action,(now-start)/1000),dt);
+      const seconds=(now-start)/1000;
+      if (animation && action==="working") elapsed=seconds;
+      const moving = step(body,velocity,posture(role,action,seconds,animation),dt);
       joints = {...body};
       if (moving || action !== "idle") id = requestAnimationFrame(tick);
     }
@@ -163,7 +176,15 @@
       {/if}
       {#if side === 1 && row !== 0 && row !== 1 && row !== 5}
         <g transform="translate(0 {skeleton.forearm}) rotate({-angle-bend-joints.spine})">
-          <g class="prop" class:working={pose === "working"}>{@render tool()}</g>
+          {#if scene && frame}
+            <g transform="translate(0 {-30-frame[3]}) rotate({frame[2]})" opacity={pose==="idle" || pose==="working" ? 1 : 0}>
+              {#each scene.layers as layer,i}
+                <polygon points={layer.points.join(" ")} fill={layer.fill} stroke={i===0 ? ink : "none"}/>
+              {/each}
+            </g>
+          {:else}
+            <g class="prop" class:working={pose === "working"}>{@render tool()}</g>
+          {/if}
         </g>
       {/if}
       {#if side === 1 && drafting && atDesk}
@@ -205,7 +226,7 @@
 {/snippet}
 
 <svg bind:this={svg} viewBox="0 0 256 256" width="100%" height="100%" fill="none" stroke={ink} stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
-  <g class:sampled={sample!==undefined} data-joint="pelvis" transform="translate({row===0 ? 145 : 128-28*joints.desk} {floor})">
+  <g class:sampled={sample!==undefined} data-joint="pelvis" transform="translate({scene ? 114 : row===0 ? 145 : 128-28*joints.desk} {floor})">
     {#if row === 0 && pose === "working"}
       <g stroke="#90dff7" stroke-width="5" opacity=".8">
         <path class="trail" d="M-104 -45H-72M-116 -26H-84M-94 -7H-68"/>

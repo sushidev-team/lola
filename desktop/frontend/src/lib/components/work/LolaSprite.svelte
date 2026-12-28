@@ -7,14 +7,17 @@
   import type { WorkManager } from "$lib/work";
   import { activity, completion, outfit, outfits, poses } from "./lola";
 
-  let { name, instructions = "", avatar = 0, size = 40, manager, preview = false, loading = $bindable(false) }:
-    {name:string; instructions?:string; avatar?:number; size?:number; manager?: WorkManager; preview?:boolean; loading?:boolean} = $props();
+  let { name, instructions = "", avatar = 0, size = 40, manager, source, preview = false, loading = $bindable(false) }:
+    {name:string; instructions?:string; avatar?:number; size?:number; manager?: WorkManager; source?: WorkManager; preview?:boolean; loading?:boolean} = $props();
   const key = $derived(customKey(name,instructions,avatar));
   let ready = $state.raw<{key:string; design:Character}>();
   const design = $derived(key ? ready?.key===key ? ready.design : cachedCharacter(key) : undefined);
-  const generating = $derived(!!key && !design);
+  const origin = $derived(source ?? manager);
+  const saved = $derived(key && origin?.name===name.trim() && (origin.instructions || "")===instructions ? origin : undefined);
+  const scene = $derived(design && saved?.scene);
+  const generating = $derived(!!key && (!design || saved?.avatarStatus==="running" || (saved?.avatarStatus==="queued" && !saved.paused)));
   $effect(()=>{ loading=generating; });
-  const row = $derived(design?.row ?? outfit(name,instructions,avatar));
+  const row = $derived(scene ? 6 : design?.row ?? (key ? 0 : outfit(name,instructions,avatar)));
   $effect(()=>{
     const request=key;
     if (!request || cachedCharacter(request)) return;
@@ -51,7 +54,7 @@
     }
     function greet() {
       reset();
-      const end = row === 1 || row === 5 ? 3250 : 1050;
+      const end = row === 1 || row === 5 || scene ? 3250 : 1050;
       timers = [100, end, end+1100, end+2450].map((ms,i) => setTimeout(() => frame = (i+1)%4,ms));
     }
     button.addEventListener("pointerenter", greet);
@@ -69,9 +72,9 @@
 </script>
 
 <span bind:this={element} class="lola" class:paused={manager?.paused} aria-hidden="true"
-  data-outfit={design?.mechanic ? "Mechanic" : outfits[row]} data-generated={!!design} data-pose={pose}
+  data-outfit={row===6 ? "Custom" : design?.mechanic ? "Mechanic" : outfits[row]} data-generated={!!design} data-pose={pose}
   style:width={size+"px"} style:height={size+"px"}>
-  <LolaRig {row} {pose} {design} paused={manager?.paused}/>
+  <LolaRig {scene} {row} {pose} {design} paused={manager?.paused}/>
   {#if generating}<span class="loading"></span>{/if}
 </span>
 

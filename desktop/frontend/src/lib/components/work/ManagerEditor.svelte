@@ -16,6 +16,7 @@
   const workspace = untrack(() => work.managerID === "lola");
   const forTicket = untrack(() => work.setupForTicket);
   const seed = untrack(() => work.seed);
+  import { customKey } from "./character";
   import LolaSprite from "./LolaSprite.svelte";
   import { outfits } from "./lola";
   import { profiles } from "./profiles";
@@ -49,6 +50,9 @@
     return () => { work.previewOutfit = undefined; };
   });
   let agent = $state(initial?.agent ?? "");
+  const saved = $derived(work.data.managers.find(m=>m.id===initial?.id));
+  const avatarSource = $derived(saved && saved.name===name.trim() && (saved.instructions || "")===instructions && (saved.agent || "")===agent ? saved : undefined);
+  const createAvatar = $derived(!!customKey(name,instructions,avatar) && !avatarSource?.scene && (!avatarSource?.avatarStatus || avatarSource.avatarStatus==="failed"));
   let projects = $state(initial?.projects.slice() ?? seed.projects?.slice() ?? [...nav.scopeNames]);
   let exclude = $state(initial?.exclude.slice() ?? []);
   let all = $state(initial?.all ?? false);
@@ -88,7 +92,7 @@
   const next = $derived(checks(schedule,now,dayStart(now,8)).slice(0,3));
   async function save() {
     const ids = new Set(work.data.managers.map(m => m.id));
-    const ok = await work.change({ op: "manager", manager: {
+    const ok = await work.change({ op: "manager", createAvatar: createAvatar || undefined, manager: {
       id: workspace ? "lola" : initial?.id, rev: initial?.rev, avatar, name, instructions, memory, agent, all, watch,
       workerUSD, workerCap, autoPlan, dependabot, onAttention: onAttention && eventKind === "all", onCI: onAttention && eventKind === "ci", automations:reports, dailyRuns: paid ? dailyRuns : 0,
       projects: all ? [] : projects, exclude, ...schedule, routine,
@@ -138,7 +142,7 @@
   {/if}
   <div class="flex items-end gap-3">
     <button type="button" class="rounded-lg hover:bg-sel" aria-label="Customize avatar" aria-expanded={customizing} onclick={() => customizing = !customizing}>
-      <LolaSprite {name} {instructions} {avatar} size={72} bind:loading={creatingAvatar} preview/>
+      <LolaSprite {name} {instructions} {avatar} source={avatarSource} size={72} bind:loading={creatingAvatar} preview/>
     </button>
     <div class="grid min-w-0 flex-1 gap-1.5">
       <div class="flex flex-wrap items-center justify-between gap-x-2">
@@ -149,6 +153,9 @@
     </div>
     <Button variant="secondary" size="md" onclick={() => customizing = !customizing}>Avatar</Button>
   </div>
+  {#if createAvatar}
+    <p class="text-sm text-faint">{avatarSource?.avatarStatus==="failed" ? "Animation unavailable. Save to retry." : "Local preview."} Saving sends the name and standing instructions to the manager provider for one animation call.</p>
+  {/if}
   {#if customizing}
     <div class="flex flex-wrap items-center gap-2">
       <Button selected={!avatar} onclick={() => avatar = 0}>Automatic</Button>

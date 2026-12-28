@@ -29,7 +29,7 @@ Start with the six characters in [the sprite atlas](../desktop/frontend/src/lib/
 ## Adding a role
 
 - Append a row to the transparent, four-column atlas in idle, working, thinking, done order. The rig samples the first head. In `LolaRig.svelte` update the atlas height, neck anchor (atlas coordinates), hair polygon (cell coordinates), four palette entries and clothing details. Check for stray pixels from adjacent cells.
-- Append to `outfits` in `lola.ts`. Existing avatar IDs are persisted as row index plus one, and zero means automatic. Preserve row order and existing name mappings. Changing the fallback hash modulus can reassign custom managers, so preserve the original six-way fallback when extending the list.
+- Append to `outfits` in `lola.ts`. Existing avatar IDs are persisted as row index plus one, and zero means automatic. Preserve row order and existing name mappings. Keep the neutral custom rig separate from the atlas rows.
 - Add an explicit role matcher, a profile in `profiles.ts`, a working pose and a tool or effect. Update the avatar upper bound in `internal/work/change.go` and test saving and reopening the new ID. Keep the shared picker and sidebar preview.
 - From `desktop/frontend`, run `npm test -- --maxWorkers=2 WorkWorkspace rig.test desk.test` and `npm run check`. Add a motion test for the defining gesture. Check 30, 60 and 120 Hz, rapid interruptions, pause, reduced motion and keyboard focus. Inspect all four states at 44 and 72 px, then enlarge to 170 px to catch gaps, clipping and sliding feet.
 
@@ -45,7 +45,11 @@ From `desktop/frontend`, start `npm run dev` and open `/lola-baseline.html` on t
 
 ## Automatic characters
 
-With **Avatar → Automatic**, a custom name starts a local preview after a 450 ms typing pause. **Creating avatar…** and a ring identify a pending design. The editor remains usable. A pinned avatar, a built-in profile name or a blank name bypasses generation. Saving needs no image upload.
+With **Avatar → Automatic**, a custom name starts a local preview after a 450 ms typing pause. **Creating avatar…** and a ring identify a pending design. The editor remains usable. A pinned avatar, a built-in profile name or a blank name bypasses generation. Unrecognized roles use a neutral wave. Never use a name hash to pick a job.
+
+Saving a custom Automatic avatar queues a single tool-free manager call. Only the name and standing instructions supply design context. The model invents a prop and gesture. The local generator still draws the character. The daemon stores validated polygon layers and a loop of wrist targets, rotation, lift, spine and neck angles. The first frame holds the prop at rest. The working pose eases through the frames over 2.8 seconds and uses the same wrist solver as the desk scenes. Check the palm anchor, outline and visibility at sidebar size. Paused and reduced-motion views use the resting frame.
+
+Unchanged saves reuse the scene. Changing the name, instructions or manager provider replaces it. Invalid or interrupted generation leaves the local preview available and the next settings save retries. The baseline gallery exercises the offline generator without provider calls.
 
 `character.ts` maps the name and brief to a base motion, tool and numeric seed. Only these values reach the worker. The worker calls `figure.ts` to draw the complete character as layers of vector paths. The seed varies the silhouette, hair, face, eyes, smile, clothing cut, limbs, hands and footwear. The generated head uses no atlas image. The standing brief influences the job and action, while the name keeps the character recognizable. The same joint anchors, motion curves and work props connect stock and procedural characters. Job-specific gear may change with the brief. The shared cache holds up to 64 completed designs in memory. A worker error or timeout uses the same generator on the UI thread. Keep the recipe deterministic so a reopened manager matches its previous appearance.
 

@@ -302,6 +302,12 @@ func (x *Image) Recover(c Context) error {
 	}
 	x.Queue = slices.DeleteFunc(x.Queue, func(q Turn) bool { return q.Started })
 	for _, m := range x.Managers {
+		if m.AvatarStatus == "running" {
+			m.AvatarStatus = "failed"
+			changed = true
+		}
+	}
+	for _, m := range x.Managers {
 		m.Busy = slices.ContainsFunc(x.Queue, func(q Turn) bool { return m.ID == q.Manager })
 	}
 	for j, a := range x.Attempts {

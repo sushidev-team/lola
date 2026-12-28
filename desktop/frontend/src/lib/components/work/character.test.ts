@@ -39,3 +39,15 @@ it("keeps the mechanic's wrist on the handle and the socket on the bolt",()=>{
     expect(y+35*Math.sin(angle*r)).toBeCloseTo(-27,4);
   }
 });
+
+import { sceneFrame } from "./scene";
+
+it("keeps unfamiliar roles neutral and loops a custom gesture through its resting pose",()=>{
+  for (const name of ["Orchard","Kite maker","Moon gardener"]) {
+    expect(generateCharacter(customKey(name,"",0)).row).toBe(6);
+  }
+  const scene={layers:[],frames:[[60,-20,0,0,0,0],[70,-40,30,18,4,10],[66,-35,-5,2,1,-2]]};
+  expect(sceneFrame(scene,0)).toEqual(scene.frames[0]);
+  expect(sceneFrame(scene,2.8)).toEqual(scene.frames[0]);
+  expect(sceneFrame(scene,2.8/6)[0]).toBeCloseTo(65);
+});

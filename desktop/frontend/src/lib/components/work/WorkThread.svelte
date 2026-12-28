@@ -223,7 +223,7 @@
         {:else if picking || mention}
           <div class="flex max-h-36 flex-wrap items-center gap-2 overflow-auto px-2 py-1">
             {#each peers.filter(m => !mention || m.name.toLowerCase().startsWith(draft.text.slice(1).toLowerCase().trim()) || draft.text.toLowerCase().startsWith("@"+m.name.toLowerCase()+" ")) as peer}
-              <Button size="sm" variant="secondary" onclick={() => address(peer.id)}><LolaSprite name={peer.name} instructions={peer.instructions} avatar={peer.avatar} size={28}/>@{peer.name}</Button>
+              <Button size="sm" variant="secondary" onclick={() => address(peer.id)}><LolaSprite name={peer.name} instructions={peer.instructions} avatar={peer.avatar} source={peer} size={28}/>@{peer.name}</Button>
             {:else}<span class="text-sm text-faint">No matching active managers</span>{/each}
             <Button size="sm" onclick={() => {picking=false; if (mention) setDraft(draft.text.slice(1));}}>Cancel</Button>
           </div>

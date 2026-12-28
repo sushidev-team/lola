@@ -11,7 +11,14 @@ export type Automation = {
   pending?:boolean;
   lastRun?:string;
 };
+export type AvatarScene = {
+  layers: {fill:string; points:number[]}[];
+  frames: number[][];
+};
+
 export type WorkManager = {
+  scene?: AvatarScene;
+  avatarStatus?: "queued" | "running" | "failed";
   automations?:Automation[];
   avatar?: number;
   id: string;
@@ -91,6 +98,7 @@ export type WorkSnapshot = {
 };
 
 export type WorkChange = {
+  createAvatar?: boolean;
   winner?: string;
   recipient?: string;
   recipientRev?: number;
