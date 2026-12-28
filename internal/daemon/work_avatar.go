@@ -114,8 +114,8 @@ func (d *Daemon) drawAvatar(ctx context.Context, m *work.Manager) (*work.AvatarS
 		out, err := d.managerComplete(ctx, m.Agent, "draft", avatarPrompt, string(input))
 		if err != nil {
 			job.err = errors.New("Avatar generation failed. Check the manager provider.")
-		} else if job.scene = work.ParseAvatar(out); job.scene == nil {
-			job.err = errors.New("Invalid avatar drawing. Try regenerating.")
+		} else {
+			job.scene, job.err = work.ParseAvatarReply(out)
 		}
 	}
 	c.mu.Lock()

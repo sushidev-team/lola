@@ -81,81 +81,153 @@ func (l *providerLayer) UnmarshalJSON(data []byte) error {
 
 var avatarFill = regexp.MustCompile("^#[a-fA-F0-9]{6}$")
 
-// Accept only bounded geometry and motion. Never store model-generated markup.
+// ParseAvatar checks a complete scene, rejecting malformed layers and poses.
 func ParseAvatar(raw string) *AvatarScene {
+	scene, _ := parseAvatar(raw, false)
+	return scene
+}
+
+// ParseAvatarReply recovers independent pieces of a provider's drawing. Errors
+// go directly to the editor, so never include the reply or any draft text.
+func ParseAvatarReply(raw string) (*AvatarScene, error) {
+	return parseAvatar(raw, true)
+}
+
+func parseAvatar(raw string, allowPartial bool) (*AvatarScene, error) {
 	if len(raw) > 16384 {
-		return nil
+		return nil, errors.New("The provider returned an oversized avatar.")
 	}
 	raw = strings.TrimSpace(raw)
-	raw = strings.TrimPrefix(raw, "\x60\x60\x60json")
-	raw = strings.Trim(raw, "\x60 \r\n\t")
-	var s struct {
-		Gear   *AvatarGear
-		Layers []providerLayer
-		Frames [][]float64
-	}
-	if json.Unmarshal([]byte(raw), &s) != nil || len(s.Layers) > 24 {
-		return nil
-	}
-	if g := s.Gear; g != nil {
-		// Unknown optional accessories should not discard an otherwise valid design.
-		g.Head = choice(g.Head, "screen", "hood", "bubble", "fins", "optic")
-		g.Body = choice(g.Body, "panel", "plates", "tunic", "wisp", "tail")
-		g.Arms = choice(g.Arms, "jointed", "plated", "mittens")
-		g.Legs = choice(g.Legs, "jointed", "plated")
-		g.Back = choice(g.Back, "wings")
-		g.Form = choice(g.Form, "android", "spirit", "fae", "merfolk", "astronaut")
-		g.Effect = choice(g.Effect, "fire", "stars", "bubbles", "signal", "leaves", "wisps")
-		g.Motion = choice(g.Motion, "scan", "conjure", "present", "toss", "wave")
-		if len(s.Frames) == 0 {
-			s.Frames = gesture(g.Motion)
+	if allowPartial {
+		// Some providers wrap their single JSON object in prose or Markdown.
+		if start, end := strings.IndexByte(raw, '{'), strings.LastIndexByte(raw, '}'); start >= 0 && end > start {
+			raw = raw[start : end+1]
 		}
-		g.Hat = choice(g.Hat, "cap", "beret", "tricorn", "crown", "mitre", "toque", "wig", "brim", "beanie", "helmet")
-		g.Eyes = choice(g.Eyes, "glasses", "patch")
-		g.Neck = choice(g.Neck, "stethoscope")
-		g.Outfit = choice(g.Outfit, "coat", "suit", "robe", "apron", "vest", "scarf", "uniform")
-		g.Prop = choice(g.Prop, "clipboard", "book", "staff", "scales", "scroll", "lens", "wand", "sword")
-		if !avatarFill.MatchString(g.Cloth) {
-			g.Cloth = "#45547c"
-		}
-		if !avatarFill.MatchString(g.Trim) {
-			g.Trim = "#ffd170"
+	} else {
+		raw = strings.TrimPrefix(raw, "\x60\x60\x60json")
+		raw = strings.Trim(raw, "\x60 \r\n\t")
+	}
+	var reply struct {
+		Gear, Layers, Frames json.RawMessage
+	}
+	if json.Unmarshal([]byte(raw), &reply) != nil {
+		return nil, errors.New("The provider returned unreadable avatar data.")
+	}
+
+	var scene AvatarScene
+	if reply.Gear != nil {
+		// A wrong type in an optional field can still leave other fields
+		// populated. Only whitelisted values from those fields are used.
+		err := json.Unmarshal(reply.Gear, &scene.Gear)
+		if err != nil && !allowPartial {
+			return nil, err
 		}
 	}
-	if len(s.Frames) < 3 || len(s.Frames) > 10 || (len(s.Layers) == 0 && s.Gear == nil) {
-		return nil
+	var motion string
+	if scene.Gear != nil {
+		scene.Gear.sanitize()
+		motion = scene.Gear.Motion
 	}
-	for _, l := range s.Layers {
-		switch l.Part {
-		case "", "back", "shoulder", "cuff", "badge", "prop", "hat", "face", "torso", "leftShin", "rightShin":
-		default:
-			return nil
+
+	var layers []json.RawMessage
+	if reply.Layers != nil {
+		if err := json.Unmarshal(reply.Layers, &layers); err != nil && !allowPartial {
+			return nil, err
 		}
-		if !avatarFill.MatchString(l.Fill) || !validShape(l.Shape, l.Points) {
-			return nil
-		}
-		for _, p := range l.Points {
-			if p < -32 || p > 32 {
-				return nil
+	}
+	if len(layers) > 24 {
+		return nil, errors.New("The provider returned too many avatar layers.")
+	}
+	for _, data := range layers {
+		var layer providerLayer
+		if json.Unmarshal(data, &layer) != nil || !validLayer(layer) || (allowPartial && layer.Part == "face") {
+			if allowPartial {
+				continue
 			}
+			return nil, errors.New("invalid avatar layer")
 		}
+		scene.Layers = append(scene.Layers, AvatarLayer(layer))
+	}
+	if len(scene.Layers) == 0 && (scene.Gear == nil || (allowPartial && !scene.Gear.hasArtwork())) {
+		return nil, errors.New("The provider returned no usable artwork.")
+	}
+
+	if reply.Frames != nil && json.Unmarshal(reply.Frames, &scene.Frames) != nil {
+		if !allowPartial {
+			return nil, errors.New("invalid avatar motion")
+		}
+		scene.Frames = nil
+	}
+	if !validFrames(scene.Frames) {
+		if !allowPartial && (scene.Gear == nil || len(scene.Frames) > 0) {
+			return nil, errors.New("invalid avatar motion")
+		}
+		scene.Frames = gesture(motion)
+	}
+	return &scene, nil
+}
+
+// Palette and motion alone don't add visible artwork.
+func (g AvatarGear) hasArtwork() bool {
+	g.Cloth, g.Trim, g.Motion = "", "", ""
+	return g != (AvatarGear{})
+}
+
+func (g *AvatarGear) sanitize() {
+	g.Head = choice(g.Head, "screen", "hood", "bubble", "fins", "optic")
+	g.Body = choice(g.Body, "panel", "plates", "tunic", "wisp", "tail")
+	g.Arms = choice(g.Arms, "jointed", "plated", "mittens")
+	g.Legs = choice(g.Legs, "jointed", "plated")
+	g.Back = choice(g.Back, "wings")
+	g.Form = choice(g.Form, "android", "spirit", "fae", "merfolk", "astronaut")
+	g.Effect = choice(g.Effect, "fire", "stars", "bubbles", "signal", "leaves", "wisps")
+	g.Motion = choice(g.Motion, "scan", "conjure", "present", "toss", "wave")
+	g.Hat = choice(g.Hat, "cap", "beret", "tricorn", "crown", "mitre", "toque", "wig", "brim", "beanie", "helmet")
+	g.Eyes = choice(g.Eyes, "glasses", "patch")
+	g.Neck = choice(g.Neck, "stethoscope")
+	g.Outfit = choice(g.Outfit, "coat", "suit", "robe", "apron", "vest", "scarf", "uniform")
+	g.Prop = choice(g.Prop, "clipboard", "book", "staff", "scales", "scroll", "lens", "wand", "sword")
+	if !avatarFill.MatchString(g.Cloth) {
+		g.Cloth = "#45547c"
+	}
+	if !avatarFill.MatchString(g.Trim) {
+		g.Trim = "#ffd170"
+	}
+}
+
+func validLayer(l providerLayer) bool {
+	switch l.Part {
+	case "", "back", "shoulder", "cuff", "badge", "prop", "hat", "face", "torso", "leftShin", "rightShin":
+	default:
+		return false
+	}
+	if !avatarFill.MatchString(l.Fill) || !validShape(l.Shape, l.Points) {
+		return false
+	}
+	for _, p := range l.Points {
+		if p < -32 || p > 32 {
+			return false
+		}
+	}
+	return true
+}
+
+func validFrames(frames [][]float64) bool {
+	if len(frames) < 3 || len(frames) > 10 {
+		return false
 	}
 	bounds := [][2]float64{{55, 72}, {-48, -15}, {-90, 90}, {0, 48}, {-5, 10}, {-15, 15}}
-	for _, f := range s.Frames {
+	for _, f := range frames {
 		if len(f) != len(bounds) {
-			return nil
+			return false
 		}
 		for i, v := range f {
 			if v < bounds[i][0] || v > bounds[i][1] {
-				return nil
+				return false
 			}
 		}
 	}
-	scene := &AvatarScene{Gear: s.Gear, Frames: s.Frames}
-	for _, l := range s.Layers {
-		scene.Layers = append(scene.Layers, AvatarLayer(l))
-	}
-	return scene
+	return true
 }
 
 func validShape(shape string, p []float64) bool {

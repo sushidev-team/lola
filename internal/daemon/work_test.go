@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -460,6 +461,29 @@ func TestWorkSpendAttributesOnlyLaunchedWorkers(t *testing.T) {
 	}
 }
 
+func TestWorkAvatarRetry(t *testing.T) {
+	d, _, _ := workFixture(t)
+	calls := 0
+	d.planSummarize = func(context.Context, string, string) (string, error) {
+		calls++
+		if calls == 1 {
+			return "private provider reply", nil
+		}
+		return `{"gear":{"prop":"book"},"frames":[[1]]}`, nil
+	}
+	req := work.Change{Op: "previewAvatar", Manager: work.Manager{Name: "Librarian"}}
+	if r := workRequest(d, req); r.OK || r.Error != "The provider returned unreadable avatar data." {
+		t.Fatalf("unexpected preview error: %v", r)
+	}
+	for range 2 {
+		r := workRequest(d, req)
+		scene := work.ParseAvatar(string(r.Data))
+		if !r.OK || scene == nil || scene.Gear == nil || scene.Gear.Prop != "book" || calls != 2 {
+			t.Fatalf("expected only successful preview to be cached: %v, calls %d", r, calls)
+		}
+	}
+}
+
 func TestWorkAvatar(t *testing.T) {
 	d, _, apply := workFixture(t)
 	calls := 0
@@ -468,7 +492,7 @@ func TestWorkAvatar(t *testing.T) {
 		if !strings.Contains(input, "Orchard") || !strings.Contains(input, "Cotton apron") || !strings.Contains(input, "Harvest") || strings.Contains(input, "private") {
 			t.Error(input)
 		}
-		return `{"layers":[{"fill":"#ffaa33","points":[0,-30,30,30,-30,30]}],"frames":[[60,-25,0,0,0,0],[65,-30,10,5,2,4],[70,-32,0,0,0,0]]}`, nil
+		return `{"gear":{"outfit":"apron"},"layers":[["badge","#ffaa33","oval",20,0,28,12],{"fill":"#ffaa33","points":[0,-30,30,30,-30,30]}],"frames":[[60,-25,0,0,0,0],[65,-30,10,5,2,4],[70,-32,0,0,0,0]]}`, nil
 	}
 	save := func(m work.Manager) *work.Manager {
 		return apply(work.Change{Op: "manager", Manager: m, CreateAvatar: true}).Manager(m.ID)
@@ -479,8 +503,12 @@ func TestWorkAvatar(t *testing.T) {
 	m.AvatarBrief = "Cotton apron"
 	before := d.workStore.View().Version
 	preview := workRequest(d, work.Change{Op: "previewAvatar", Manager: m})
-	if !preview.OK || work.ParseAvatar(string(preview.Data)) == nil || calls != 1 || before != d.workStore.View().Version {
+	scene := work.ParseAvatar(string(preview.Data))
+	if !preview.OK || scene == nil || calls != 1 || before != d.workStore.View().Version {
 		t.Fatalf("preview failed: %v", preview)
+	}
+	if scene.Gear == nil || scene.Gear.Outfit != "apron" || len(scene.Layers) != 1 || len(scene.Frames) != 3 {
+		t.Fatalf("expected apron, valid layer and custom motion: %+v", scene)
 	}
 	if save(m).AvatarStatus != "queued" {
 		t.Fatal("missing job")
@@ -488,7 +516,7 @@ func TestWorkAvatar(t *testing.T) {
 	d.workPass(t.Context())
 	d.wg.Wait()
 	m = *d.workStore.View().Manager(m.ID)
-	if calls != 1 || m.Scene == nil || save(m).Scene == nil {
+	if calls != 1 || !reflect.DeepEqual(m.Scene, scene) || save(m).Scene == nil {
 		t.Fatal("missing cached scene")
 	}
 	m = *d.workStore.View().Manager(m.ID)

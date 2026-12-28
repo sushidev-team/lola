@@ -82,11 +82,11 @@
           if (!scene?.frames?.length || (!scene.layers?.length && !scene.gear)) throw new Error("Missing artwork");
           if (!stale) result={key,scene};
         } catch (error) {
-          const reason=String(error);
+          const reason=String(error).replace(/^(?:(?:Runtime)?Error:\s*)+/i,"");
           const message=/unique request ID required|unknown Work action/i.test(reason)
             ? "Update and restart the Lola daemon to preview avatars."
             : /timeout|deadline exceeded/i.test(reason) ? "Preview timed out. Restart the desktop app if it was recently updated."
-            : reason.replace(/^Error: /,"").slice(0,160);
+            : reason.slice(0,160);
           if (!stale) result={key,error:message};
         }
       })();

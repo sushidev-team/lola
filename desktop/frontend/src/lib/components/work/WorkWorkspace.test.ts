@@ -42,7 +42,7 @@ describe("Work", () => {
     expect(outfit("Delivery","",6)).toBe(5);
   });
 
-  it("previews a fresh avatar without calling the provider until save", async () => {
+  it("shows a local avatar and coalesces rapid edits before requesting artwork", async () => {
     work.go("settings");
     const {container}=render(WorkWorkspace);
     const field=await screen.findByLabelText("Name");
@@ -73,6 +73,23 @@ describe("Work", () => {
     await waitFor(()=>expect(container.querySelector('[data-costume="hat"]')).toBeTruthy(),{timeout:5000});
     expect(payload()).toEqual({op:"previewAvatar",manager:{name:"Sketch artist",instructions:"",avatarBrief:"",avatarVariant:"",agent:""}});
     expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a readable preview error and renders a gear-only retry", async () => {
+    work.go("settings");
+    const message = "The provider returned no usable artwork.";
+    write.mockRejectedValueOnce(Object.assign(new Error(message), {name:"RuntimeError"}))
+      .mockResolvedValueOnce(JSON.stringify({gear:{hat:"tricorn", eyes:"patch", cloth:"#002233", trim:"#ffaa33"},
+        layers:null, frames:[[60,-25,0,0,0,0],[65,-30,10,5,2,4],[70,-32,0,0,0,0]]}));
+    const {container}=render(WorkWorkspace);
+    const field=await screen.findByLabelText("Name");
+    await fireEvent.input(field,{target:{value:"Pirate"}});
+    await screen.findByText(message, {}, {timeout:4000});
+    await fireEvent.click(screen.getByText("Retry preview"));
+    expect(screen.queryByText(message)).toBeNull();
+    await waitFor(()=>expect(container.querySelector('[aria-label="Customize avatar"] [data-costume="eyes"]')).toBeTruthy(),{timeout:4000});
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(write.mock.calls[1][0]).manager.name).toBe("Pirate");
   });
 
   it("shows a newer form while an obsolete preview is still running",async()=>{
