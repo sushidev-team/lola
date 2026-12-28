@@ -47,6 +47,16 @@ func TestCodeIdentityUsesCommittedPathAndMode(t *testing.T) {
 	// Working-tree edits and inherited Git repository overrides are irrelevant.
 	write("src/a.txt", "dirty")
 	t.Setenv("GIT_DIR", filepath.Join(t.TempDir(), "wrong"))
+	dest := filepath.Join(t.TempDir(), "copy")
+	if err := Materialize(t.Context(), dir, first.Commit, dest); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dest, "src/a.txt")); err != nil || string(b) != "one" {
+		t.Fatal("materialized dirty checkout", err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, ".git")); !os.IsNotExist(err) {
+		t.Fatal("copied metadata")
+	}
 	if got, err := (CodeReader{}).Excerpt(t.Context(), dir, first.Commit, "src/a.txt"); err != nil || got != "one" {
 		t.Fatal("excerpt must ignore checkout changes", got, err)
 	}

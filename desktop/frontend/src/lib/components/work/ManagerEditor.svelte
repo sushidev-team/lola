@@ -38,6 +38,7 @@
   let autoPlan = $state(!!initial?.autoPlan);
   let attention = $state(!!initial?.onAttention);
   let dailyRuns = $state(initial?.dailyRuns ?? (initial?.interval ? 0 : 4));
+  let workerUSD = $state(initial?.workerUSD ?? 0);
   let workerCap = $state(initial?.workerCap ?? 0);
   const onAttention = $derived(watch && attention);
   let automatic = $state(!!initial?.interval);
@@ -45,7 +46,7 @@
     const ids = new Set(work.data.managers.map(m => m.id));
     const ok = await work.change({ op: "manager", manager: {
       id: workspace ? "lola" : initial?.id, rev: initial?.rev, avatar, name, instructions, memory, agent, all, watch,
-      workerCap, autoPlan, onAttention, dailyRuns: automatic || onAttention || autoPlan ? dailyRuns : 0,
+      workerUSD, workerCap, autoPlan, onAttention, dailyRuns: automatic || onAttention || autoPlan ? dailyRuns : 0,
       projects: all ? [] : projects, exclude, interval: automatic ? interval : 0, routine,
     }});
     if (ok && work.page === "settings") {
@@ -72,7 +73,7 @@
 
 <form class="work-form" onsubmit={submit}>
   {#if workspace}
-    <p class="text-prose text-ink-2">Your workspace manager is the default conversation. Choose which projects Lola can see. You can pause this manager at any time. Brain summaries keep their own settings.</p>
+    <p class="text-prose text-ink-2">Your workspace manager is the default conversation. Choose which projects Lola can see. You can pause this manager at any time. Watch also shows available Brain summaries here. Brain keeps its own settings.</p>
   {:else if !initial}
     {#if forTicket}
       <p class="text-prose text-ink-2">First, name the manager and choose the projects it can access. Next, you’ll enter the ticket details.</p>
@@ -95,7 +96,7 @@
       <ManagerFace {name} {instructions} {avatar} size={56} animate/>
     </button>
     <label class="min-w-0 flex-1">Name<input required maxlength="100" placeholder="Delivery" bind:value={name} /></label>
-    <Button variant="secondary" onclick={() => customizing = !customizing}>Avatar</Button>
+    <Button variant="secondary" size="md" onclick={() => customizing = !customizing}>Avatar</Button>
   </div>
   {#if customizing}
     <div class="flex flex-wrap items-center gap-2">
@@ -159,6 +160,10 @@
       {/if}
     </div>
   </fieldset>
+  <div class="grid gap-1.5">
+    <label>Daily worker budget (USD)<input type="number" min="0" max="1000000" step="0.01" required bind:value={workerUSD} /></label>
+    <p class="text-sm text-faint">Hold new Work launches once recorded costs reach this amount today. Running sessions continue. Estimates can lag and exclude manager calls. Use 0 for no limit.</p>
+  </div>
   <div class="grid gap-1.5">
     <label>Concurrent workers<input type="number" min="0" max="16" required bind:value={workerCap} /></label>
     <p class="text-sm text-faint">Limits workers launched by this manager across plans. Use 0 to keep the plan, project and workspace limits only.</p>

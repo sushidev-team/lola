@@ -52,6 +52,7 @@ func workCmd() *cobra.Command {
 	create.Flags().BoolVar(&m.AutoPlan, "auto-plan", false, "propose draft steps on new routed Linear issues (requires --daily-runs)")
 	create.Flags().BoolVar(&m.OnAttention, "on-attention", false, "run the routine on attention changes (requires --daily-runs and --watch)")
 	create.Flags().IntVar(&m.DailyRuns, "daily-runs", 0, "maximum automated routine runs per UTC day (0 disables this limit)")
+	create.Flags().Float64Var(&m.WorkerUSD, "worker-usd", 0, "hold new Work launches after this much recorded daily worker spend in USD")
 	create.Flags().IntVar(&m.WorkerCap, "worker-cap", 0, "concurrent Work launches and active workers (0 uses existing limits)")
 	create.Flags().StringVar(&m.Routine, "routine", "", "recurring manager prompt")
 	create.Flags().IntVar(&m.Interval, "interval", 0, "routine interval in minutes (15–10080, 0 disables)")
@@ -116,6 +117,49 @@ func workCmd() *cobra.Command {
 	preview.Flags().IntVar(&exportRev, "rev", 0, "reviewed root revision")
 	_ = preview.MarkFlagRequired("rev")
 	root.AddCommand(preview)
+	var check work.Change
+	integration := &cobra.Command{Use: "check <ticket-id>", Short: "Test accepted sibling commits in an isolated Docker container", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		check.Op, check.TicketID = "integration", args[0]
+		return changeWork(cmd, check)
+	}}
+	integration.Flags().IntVar(&check.Rev, "rev", 0, "reviewed plan revision")
+	integration.Flags().StringVar(&check.Image, "image", "", "local image pinned by sha256 digest")
+	integration.Flags().StringVar(&check.Text, "command", "", "command inside the offline container")
+	for _, flag := range []string{"rev", "image", "command"} {
+		_ = integration.MarkFlagRequired(flag)
+	}
+	root.AddCommand(integration)
+	var sync work.Change
+	reconcile := &cobra.Command{Use: "sync <ticket-id>", Short: "Preview linked Linear text and optionally apply a reviewed pull or push", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		sync.Op, sync.TicketID, sync.Request = "sync", args[0], rand.Text()
+		if sync.Direction != "" && sync.Direction != "push" && sync.Direction != "pull" {
+			return errors.New("choose pull or push")
+		}
+		b, err := json.Marshal(sync)
+		if err != nil {
+			return err
+		}
+		raw, err := workRequest(protocol.Request{Cmd: "workChange", Args: b})
+		if err != nil {
+			return err
+		}
+		if sync.Direction != "" {
+			fmt.Fprintln(cmd.OutOrStdout(), "Applied Linear "+sync.Direction)
+			return nil
+		}
+		var out bytes.Buffer
+		if err := json.Indent(&out, raw, "", "  "); err != nil {
+			return err
+		}
+		fmt.Fprintln(cmd.OutOrStdout(), out.String())
+		return nil
+	}}
+	reconcile.Flags().IntVar(&sync.Rev, "rev", 0, "draft revision")
+	reconcile.Flags().StringVar(&sync.Issue, "issue", "", "exported child issue under the linked parent")
+	reconcile.Flags().StringVar(&sync.Direction, "apply", "", "pull replaces local text, push replaces Linear text")
+	reconcile.Flags().StringVar(&sync.Review, "review", "", "Review value from a fresh preview")
+	_ = reconcile.MarkFlagRequired("rev")
+	root.AddCommand(reconcile)
 	root.AddCommand(&cobra.Command{Use: "change <json|->", Short: "Submit one Work change as JSON, or read it from stdin with -",
 		Example: `  lola work change '{"op":"pause","managerId":"manager-1","rev":1}'
   lola work change - < action.json`, Args: cobra.ExactArgs(1), RunE: func(c *cobra.Command, args []string) error {

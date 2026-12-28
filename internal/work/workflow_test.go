@@ -131,3 +131,85 @@ func TestAutoPlanKeepsLinearOwnership(t *testing.T) {
 		t.Fatal("started duplicate worker")
 	}
 }
+
+func TestLocalComparisonRequiresFreshReviews(t *testing.T) {
+	s, c := example(t)
+	mustChange(t, s, c, Change{Op: "workflow", Text: "compare", Ticket: Ticket{Title: "Compare", Brief: "Build", Criteria: "Tests", Manager: s.View().Managers[0].ID, Projects: []string{"server"}}})
+	x := s.View()
+	if !x.Tickets[0].Comparison || x.Tickets[1].Agent != "claude" || x.Tickets[2].Agent != "codex" {
+		t.Fatal(x.Tickets)
+	}
+	mustChange(t, s, c, Change{Op: "start", TicketID: "LOL-1"})
+	c.Sessions = map[string]Session{}
+	for _, v := range s.View().Children("LOL-1") {
+		id := v.ID
+		c.Sessions[id] = Session{ID: id, Project: "server", Head: "revision"}
+		if err := s.Update(func(x *Image) error {
+			if err := x.BeginLaunch(id, v.Rev, Attempt{Ticket: id, Session: id, Branch: id, Project: "server"}, c); err != nil {
+				return err
+			}
+			x.FinishLaunch(len(x.Attempts)-1, true, "started", c.Now)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		mustChange(t, s, c, Change{Op: "review", TicketID: id, Text: "reviewed"})
+	}
+	a := Change{Op: "done", TicketID: "LOL-1", Rev: s.View().Ticket("LOL-1").Rev, Winner: "LOL-2", Text: "simpler", Request: "pick"}
+	old := c.Sessions["LOL-3"]
+	c.Sessions["LOL-3"] = Session{ID: "LOL-3", Project: "server", Head: "new"}
+	if err := s.Update(func(x *Image) error { return x.Apply(a, c) }); err == nil {
+		t.Fatal("accepted stale attempt")
+	}
+	c.Sessions["LOL-3"] = old
+	mustChange(t, s, c, a)
+	x = s.View()
+	if x.Ticket("LOL-1").Winner != "LOL-2" || x.Ticket("LOL-2").State != "done" || x.Ticket("LOL-3").State != "cancelled" {
+		t.Fatal("incorrect result")
+	}
+}
+
+func TestBudgetAndPreapprovedRetry(t *testing.T) {
+	for _, revoke := range []bool{false, true} {
+		s, c := example(t)
+		m := *s.View().Managers[0]
+		m.WorkerUSD = 5
+		mustChange(t, s, c, Change{Op: "manager", Manager: m})
+		mustChange(t, s, c, Change{Op: "ticket", Ticket: Ticket{Title: "Fix", Manager: m.ID, Projects: []string{"server"}, Brief: "Fix", Criteria: "Tests", Limit: 2}})
+		mustChange(t, s, c, Change{Op: "start", TicketID: "LOL-1", RetryOnce: true})
+		cur := func() *Ticket { return s.View().Ticket("LOL-1") }
+		if s.View().Eligibility(cur(), c) == "" {
+			t.Fatal("missing usage allowed")
+		}
+		c.WorkerSpend = map[string]float64{m.ID: 5}
+		if s.View().Eligibility(cur(), c) == "" {
+			t.Fatal("exhausted budget allowed")
+		}
+		c.WorkerSpend[m.ID] = 1
+		if err := s.Update(func(x *Image) error {
+			if err := x.BeginLaunch("LOL-1", x.Ticket("LOL-1").Rev, Attempt{Ticket: "LOL-1", Session: "worker", Branch: "test", Project: "server"}, c); err != nil {
+				return err
+			}
+			x.FinishLaunch(0, true, "started", c.Now)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if revoke {
+			mustChange(t, s, c, Change{Op: "revokeRetry", TicketID: "LOL-1"})
+		}
+		c.Occupied = map[string]bool{"worker": true}
+		if !revoke {
+			if err := s.Update(func(x *Image) error {
+				return x.Apply(Change{Op: "fail", TicketID: "LOL-1", Rev: x.Ticket("LOL-1").Rev, Text: "failed", Request: "live"}, c)
+			}); err == nil {
+				t.Fatal("retried live worker")
+			}
+		}
+		c.Occupied = nil
+		mustChange(t, s, c, Change{Op: "fail", TicketID: "LOL-1", Text: "test failed"})
+		if cur().RetryOnce || revoke && cur().State != "failed" || !revoke && s.View().Eligibility(cur(), c) != "" {
+			t.Fatal(cur())
+		}
+	}
+}

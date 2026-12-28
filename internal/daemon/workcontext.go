@@ -8,6 +8,7 @@ import (
 
 	"github.com/sushidev-team/lola/internal/gitrepo"
 	"github.com/sushidev-team/lola/internal/knowledge"
+	"github.com/sushidev-team/lola/internal/session"
 	"github.com/sushidev-team/lola/internal/work"
 )
 
@@ -84,4 +85,35 @@ func (d *Daemon) managerEvidence(ctx context.Context, q work.Turn, src work.Sour
 		files["/approved-lessons"] = bundle.Markdown()
 	}
 	return files, nil
+}
+
+// Brain output is display-only, like a notification. Never use a prompt
+// history kind, public session status or a worker-facing ticket field.
+func (d *Daemon) workBrainNote(s session.Session, kind, summary string) {
+	if d.workStore == nil || d.workReadOnly || summary == "" {
+		return
+	}
+	m := d.workStore.View().Manager("lola")
+	if m == nil || m.Paused || !m.Watch {
+		return
+	}
+	d.mu.Lock()
+	p := d.cfg.ProjectByName(s.Project)
+	allowed := p != nil && !p.IsStack() && m.Allows(workProject(d.cfg, *p))
+	d.mu.Unlock()
+	if !allowed {
+		return
+	}
+	runes := []rune(summary)
+	err := d.workStore.Update(func(x *work.Image) error {
+		cur := x.Manager("lola")
+		if cur == nil || cur.Rev != m.Rev {
+			return work.Unchanged
+		}
+		x.Add(time.Now(), "lola", "", "brain", kind+" · "+s.Project+"\n"+string(runes[:min(4000, len(runes))]), session.BaseID(s.ID))
+		return nil
+	})
+	if err != nil && !errors.Is(err, work.Unchanged) {
+		d.logf(s.Project, "could not save workspace summary: %v", err)
+	}
 }

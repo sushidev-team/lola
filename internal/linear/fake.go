@@ -327,3 +327,19 @@ func (f *Fake) CreateBlocksRelation(ctx context.Context, blockerUUID, blockedUUI
 	f.Relations = append(f.Relations, [2]string{blockerUUID, blockedUUID})
 	return nil
 }
+
+func (f *Fake) UpdateIssueText(ctx context.Context, id, title, description string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.record("UpdateIssueText", id); err != nil {
+		return err
+	}
+	for i, v := range f.Details {
+		if v.ID == id {
+			f.Details[i].Title = title
+			f.Details[i].Description = description
+			return nil
+		}
+	}
+	return fmt.Errorf("unknown issue")
+}

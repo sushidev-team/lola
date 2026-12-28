@@ -13,7 +13,7 @@ Use **Work** to decide what to do, **Code** to inspect a worker and **Git** to r
 
 ## Profiles and handoffs
 
-Choose **Lola** in the sidebar to set up the protected workspace manager. Select its scope before saving. It starts on demand and becomes the default conversation while active. Pause it or change its settings at any time. Its stable ID is `lola`. Existing managers keep their identities. The optional Brain helper still handles bounded summaries for notifications independently.
+Choose **Lola** in the sidebar to set up the protected workspace manager. Select its scope before saving. It starts on demand and becomes the default conversation while active. Pause it or change its settings at any time. Its stable ID is `lola`. Existing managers keep their identities. The optional Brain helper still handles summaries independently. With Watch enabled, Lola displays new in-scope CI escalation and approved PR summaries for standalone repositories. These private notes never enter manager prompts or worker instructions.
 
 For specialist managers choose Delivery, Triage, Release watch, Quality, Debugging or Architecture. Each suggests instructions and a read-only prompt. Choosing a profile leaves custom text intact and never enables a paid routine. Automatic portraits use the name and role locally. Choose **Avatar** to pin a style or restore automatic selection.
 
@@ -33,12 +33,28 @@ lola work split manager-1 "Break this into reviewable steps" --ticket LOL-1
 
 **Split into tasks** preserves the original draft and asks for two to four dependent subtasks. A new ticket can also use **Implement, then verify** or **Parallel changes across repositories**. Both workflows produce editable drafts without a model call. Assign providers on each child. Start approves the displayed tasks. A verifier receives accepted checkout commit IDs when available. It must report missing revisions. Its read-only brief is an instruction, and the worker retains the project's normal execution permissions. Changes in separate repositories still need combined testing.
 
+## Comparing and checking work
+
+Choose **Compare Claude and Codex locally** for one repository without a Linear link. Review both drafts and start them as a plan. Send the attempts to review with evidence, or mark an unavailable attempt failed. Choose a reviewed winner on the parent. Lola rechecks the reviewed revisions and keeps both checkouts. Selection never merges, publishes or kills a session. Duplicate the comparison to try another round.
+
+For two to four distinct repositories, accept each child after committing the changes. While the parent is running, use its current revision to run an independent check. Supply a local image pinned by digest and a command you trust. For example, with the image reference in `CHECK_IMAGE` and two projects named api and web, run
+
+```sh
+lola work check LOL-1 --rev 9 --image "$CHECK_IMAGE" --command 'sh api/test-integration.sh web'
+```
+
+The check copies the accepted commits into project folders under `/workspace`. Each repository may contain up to 50,000 regular files and 256 MiB. Symlinks and submodules are refused. The container runs offline for up to three minutes with disposable copies, no Git metadata and no host working tree. A private ticket receipt records the revisions, command, image, result and up to 4,000 trailing characters of output. Keep secrets out of commands and logs. Inspect the receipt and accept the parent yourself.
+
 ## Choosing what runs automatically
 
 - Leave Watch and routines off to use a manager on demand. **Watch project sessions** is on by default for new managers and records attention changes locally.
 - **Run the prompt when sessions need attention** requires Watch and a daily limit. The daemon groups alerts while busy and waits at least 15 minutes after setup or the last routine. An event report can run without a recurring schedule. Pausing or editing the manager clears pending alerts.
 - **Plan incoming Linear issues** allows one planning request on a new routed draft. The issue description goes to the configured provider. A busy manager or exhausted budget leaves the draft for manual review. Planning never grants a worker permission to run.
 - **Automatic runs per UTC day** counts queued scheduled reports, attention reports and incoming plans, including failed attempts. Manual requests and coding sessions are separate. Editing settings does not refill the budget. The worker cap limits concurrent Work launches and slot-holding Work sessions across this manager's plans. Ordinary Linear dispatch and manual Best-of use their own existing capacity rules.
+
+**Daily worker budget** or `--worker-usd` holds new launches at the recorded cost of the manager’s Work attempts for the local calendar day. Usage estimates can lag or be unavailable. Running sessions continue. This excludes manager calls, ordinary Linear dispatch, and sessions linked manually. Zero disables the threshold.
+
+For a standalone draft with two launches available, you can authorize **Retry once** before starting. Marking the stopped worker failed queues a second attempt at the original base. Pausing or editing the manager, sending the result to review or choosing **Revoke retry** clears unused retry permission. A missing worker alone never triggers a retry.
 
 ### Linear routing
 
@@ -51,7 +67,9 @@ work_manager = "manager-1"
 # work_auto_label_id = "linear-label-uuid"
 ```
 
-Without a manager configured the poll behaves as before. With one configured, a new eligible match is routed into Work as a linked draft. A paused or unavailable manager holds the match. A dry run writes nothing. Existing drafts are not synchronized with later issue edits. A separate poll on another repository still follows its own rules.
+Without a manager configured the poll behaves as before. With one configured, a new eligible match is routed into Work as a linked draft. A paused or unavailable manager holds the match. A dry run writes nothing. Later edits require explicit reconciliation. A separate poll on another repository still follows its own rules.
+
+For a linked draft, run `lola work sync LOL-1 --rev 4` to compare local and Linear text. For an exported child, include `--issue ENG-42` on both commands. The sub-issue must belong to the linked parent. Repeat the command with `--apply pull --review VALUE` to replace local text, or `--apply push --review VALUE` to replace Linear text. Use the preview’s Review value. Sync rereads the issue before writing and refuses a changed preview. Linear and local writes are separate, so check both sides after an interruption or concurrent edit. Sync covers titles, descriptions and exported child acceptance criteria. It never syncs states, dependencies or approvals.
 
 The optional label ID permits ordinary dispatch for a new eligible issue carrying that label, including the normal PR, Linear write-back and Best-of rules. The manager records the resulting sessions. The label cannot release an issue that already has a Work ticket. Manual actions remain available. **Best of Claude and Codex** on a linked standalone draft starts two attempts for the original Linear issue and opens their comparison. Link the chosen worker separately.
 

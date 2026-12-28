@@ -15,11 +15,12 @@ import (
 )
 
 type Manager struct {
-	Avatar      int  `json:"avatar,omitempty"`
-	AutoPlan    bool `json:"autoPlan,omitempty"`
-	OnAttention bool `json:"onAttention,omitempty"`
-	DailyRuns   int  `json:"dailyRuns,omitempty"`
-	WorkerCap   int  `json:"workerCap,omitempty"`
+	WorkerUSD   float64 `json:"workerUSD,omitempty"`
+	Avatar      int     `json:"avatar,omitempty"`
+	AutoPlan    bool    `json:"autoPlan,omitempty"`
+	OnAttention bool    `json:"onAttention,omitempty"`
+	DailyRuns   int     `json:"dailyRuns,omitempty"`
+	WorkerCap   int     `json:"workerCap,omitempty"`
 	// Daemon-owned counters. Editing settings cannot refill the budget.
 	RunDay           string   `json:"runDay,omitempty"`
 	RunsUsed         int      `json:"runsUsed,omitempty"`
@@ -42,27 +43,30 @@ type Manager struct {
 }
 
 type Ticket struct {
-	ID       string   `json:"id"`
-	Title    string   `json:"title"`
-	Brief    string   `json:"brief"`
-	Criteria string   `json:"criteria"`
-	Manager  string   `json:"manager"`
-	Projects []string `json:"projects"`
-	Parent   string   `json:"parent"`
-	After    []string `json:"after"`
-	State    string   `json:"state"`
-	Priority int      `json:"priority"`
-	Labels   []string `json:"labels"`
-	Link     string   `json:"link"`
-	Rev      int      `json:"rev"`
-	Sessions []string `json:"sessions"`
-	Reason   string   `json:"reason"`
-	Evidence string   `json:"evidence"`
-	Agent    string   `json:"agent"`
-	Attempts int      `json:"attempts"`
-	Created  string   `json:"created"`
-	Updated  string   `json:"updated"`
-	Limit    int      `json:"limit"`
+	RetryOnce  bool     `json:"retryOnce,omitempty"`
+	Comparison bool     `json:"comparison,omitempty"`
+	Winner     string   `json:"winner,omitempty"`
+	ID         string   `json:"id"`
+	Title      string   `json:"title"`
+	Brief      string   `json:"brief"`
+	Criteria   string   `json:"criteria"`
+	Manager    string   `json:"manager"`
+	Projects   []string `json:"projects"`
+	Parent     string   `json:"parent"`
+	After      []string `json:"after"`
+	State      string   `json:"state"`
+	Priority   int      `json:"priority"`
+	Labels     []string `json:"labels"`
+	Link       string   `json:"link"`
+	Rev        int      `json:"rev"`
+	Sessions   []string `json:"sessions"`
+	Reason     string   `json:"reason"`
+	Evidence   string   `json:"evidence"`
+	Agent      string   `json:"agent"`
+	Attempts   int      `json:"attempts"`
+	Created    string   `json:"created"`
+	Updated    string   `json:"updated"`
+	Limit      int      `json:"limit"`
 }
 
 type Event struct {

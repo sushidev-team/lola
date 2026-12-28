@@ -47,6 +47,17 @@ describe("Work", () => {
     expect(write).toHaveBeenCalledTimes(1);
   });
 
+  it("sets up the workspace manager without background activity", async () => {
+    read.mockResolvedValue(JSON.stringify({version:1, managers:[],tickets:[]}));
+    write.mockResolvedValue(JSON.stringify({version:2, managers:[{...manager,id:"lola",name:"Lola"}],tickets:[]}));
+    render(WorkWorkspace);
+    await fireEvent.click(await screen.findByText("Set up Lola"));
+    await fireEvent.click(screen.getByLabelText(/All projects/));
+    await fireEvent.click(screen.getByText("Create manager"));
+    await screen.findByLabelText("Message Lola");
+    expect(payload().manager).toMatchObject({id:"lola",watch:false,interval:0,autoPlan:false,onAttention:false});
+  });
+
   it("uses configured Lola by default and hides deletion", async () => {
     read.mockResolvedValue(JSON.stringify({version:1, managers:[manager,{...manager,id:"lola",name:"Lola"}],tickets:[]}));
     render(WorkWorkspace);

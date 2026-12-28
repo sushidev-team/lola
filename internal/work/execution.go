@@ -18,6 +18,18 @@ func (x *Image) Eligibility(t *Ticket, c Context) string {
 	if m == nil || m.Paused {
 		return "Manager paused"
 	}
+	if t.Attempts > 0 && slices.ContainsFunc(t.Sessions, c.occupied) {
+		return "Waiting for earlier workers to stop"
+	}
+	if m.WorkerUSD > 0 {
+		spent, ok := c.WorkerSpend[m.ID]
+		if !ok {
+			return "Waiting for worker usage data"
+		}
+		if spent >= m.WorkerUSD {
+			return fmt.Sprintf("Daily worker budget reached ($%.2f of $%.2f)", spent, m.WorkerUSD)
+		}
+	}
 	if m.WorkerCap > 0 {
 		// Include persisted in-flight launches even before tmux reports a session.
 		active := 0
@@ -101,10 +113,30 @@ func (x *Image) BeginLaunch(id string, rev int, a Attempt, c Context) error {
 	t.Attempts++
 	t.State = "running"
 	t.Reason = "Starting worker"
-	delete(x.Grants, t.ID)
+	if !t.RetryOnce {
+		delete(x.Grants, t.ID)
+	}
 	x.Touch(t, c.Now)
 	x.Add(c.Now, t.Manager, t.ID, "status", "Starting "+a.Agent+" on "+a.Branch, a.Session)
 	return nil
+}
+
+func (x *Image) clearRetry(t *Ticket) {
+	if t.RetryOnce {
+		t.RetryOnce = false
+		if t.State != "ready" {
+			delete(x.Grants, t.ID)
+		}
+	}
+}
+
+func (x *Image) revokeRetries(manager string, now time.Time) {
+	for _, t := range x.Tickets {
+		if t.Manager == manager && t.RetryOnce {
+			x.clearRetry(t)
+			x.Touch(t, now)
+		}
+	}
 }
 
 func (x *Image) FinishLaunch(index int, ok bool, detail string, now time.Time) {
@@ -177,6 +209,7 @@ func (x *Image) Observe(c Context) error {
 			delete(x.Accepted, t.ID)
 			if p := x.Ticket(t.Parent); p != nil && p.State != "cancelled" {
 				p.State = "running"
+				p.Winner = ""
 				p.Evidence = ""
 				p.Reason = t.Reason
 				x.invalidateDependents(t, c.Now)
@@ -228,6 +261,7 @@ func (x *Image) Rename(from, to string, now time.Time) error {
 	}
 	for _, t := range x.Tickets {
 		if replace(t.Projects) {
+			x.clearRetry(t)
 			if t.State == "ready" {
 				x.withdraw(x.Root(t), now)
 				t.State = "draft"

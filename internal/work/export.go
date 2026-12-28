@@ -13,7 +13,7 @@ import (
 // uses one poll, so never flatten a cross-repository plan into that poll.
 func (x *Image) LinearPlan(id string, rev int, issue string) (protocol.PlanData, error) {
 	t := x.Ticket(id)
-	if t == nil || t.Rev != rev || t.Parent != "" || t.State != "draft" || len(t.Projects) != 1 || strings.TrimSpace(issue) == "" {
+	if t == nil || t.Comparison || t.Rev != rev || t.Parent != "" || t.State != "draft" || len(t.Projects) != 1 || strings.TrimSpace(issue) == "" {
 		return protocol.PlanData{}, errors.New("choose a current draft root for one repository and a Linear issue")
 	}
 	if v, ok := strings.CutPrefix(t.Link, "linear:"); ok && v != issue {

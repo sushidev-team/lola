@@ -97,7 +97,9 @@
         <div class="max-w-[54ch] px-4 py-7">
           <h2 class="mb-2 text-xl font-semibold">{work.data.managers.length ? "This manager is unavailable" : "Set up your first manager"}</h2>
           <p class="mb-4 text-prose text-ink-2">{phone ? "Create a manager in Work on your Mac to see its conversations here." : "Choose one project, several or all. Talk through changes, split work into tickets and review each plan before starting sessions."}</p>
-          {#if !phone}<Button size="md" variant="primary" onclick={() => work.setup()}><Icon name="plus" />Create manager</Button>{/if}
+          {#if !phone}
+            {#if !work.data.managers.length}<Button size="md" variant="primary" onclick={() => work.go("settings","lola")}>Set up Lola</Button>{/if}
+            <Button size="md" variant="secondary" onclick={() => work.setup()}><Icon name="plus" />Create manager</Button>{/if}
         </div>
       {:else if overview}
         <ManagerOverview manager={m} openSession={answer} />

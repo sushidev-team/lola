@@ -80,3 +80,22 @@ func (b *boundedOutput) Write(p []byte) (int, error) {
 	_, _ = b.Buffer.Write(p)
 	return n, nil
 }
+
+// WorkCheck runs a local, human-requested check in a disposable tree. It
+// does not issue Goal receipts or grant publication or acceptance.
+func (r *Runner) WorkCheck(ctx context.Context, dir, id string, spec Spec) (string, error) {
+	w := goalwork.ValidationWorkspace{Directory: dir, Goal: "work", ID: id}
+	args, err := containerArgs(w, id, spec)
+	if err != nil {
+		return "", err
+	}
+	timeout, cancel := context.WithTimeout(ctx, time.Duration(spec.TimeoutSeconds)*time.Second)
+	defer cancel()
+	output, err := r.command(timeout, args)
+	if err != nil {
+		clean, stop := context.WithTimeout(context.Background(), 10*time.Second)
+		defer stop()
+		_, _ = r.command(clean, []string{"rm", "-f", containerName(w.Goal, w.ID)})
+	}
+	return output, err
+}

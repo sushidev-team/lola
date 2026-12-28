@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Templates expand only into editable drafts in the same store transaction.
@@ -14,7 +15,8 @@ func (x *Image) workflow(a Change, c Context) error {
 	if root.ID != "" || root.Parent != "" || len(root.After) > 0 || len(root.Projects) == 0 || len(root.Projects) > 4 || strings.TrimSpace(root.Brief) == "" || strings.TrimSpace(root.Criteria) == "" {
 		return errors.New("provide a brief, criteria and one to four repositories")
 	}
-	verify := a.Text == "verify"
+	compare := a.Text == "compare"
+	verify := a.Text == "verify" || compare
 	if (!verify && a.Text != "parallel") || (!verify && len(root.Projects) < 2) || (verify && len(root.Projects) != 1) {
 		return errors.New("choose one repository for verification or two to four for parallel work")
 	}
@@ -30,6 +32,17 @@ func (x *Image) workflow(a Change, c Context) error {
 			return errors.New("select an app instead of its stack")
 		}
 		task := Ticket{Manager: root.Manager, Parent: parent.ID, Projects: []string{id}, Title: root.Title, Brief: root.Brief, Criteria: root.Criteria, Agent: root.Agent, Priority: root.Priority}
+		if compare {
+			parent.Comparison = true
+			for _, agent := range []string{"claude", "codex"} {
+				task.Agent = agent
+				task.Title = fmt.Sprintf("%s · %.220s", agent, root.Title)
+				if err := x.saveTicket(task, c); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
 		if err := x.saveTicket(task, c); err != nil {
 			return err
 		}
@@ -64,4 +77,16 @@ func (x *Image) Prerequisites(t *Ticket) string {
 		return ""
 	}
 	return "\n\nAccepted prerequisites (separate checkouts, no automatic merge). Verify availability before claiming integration. Do not access other checkouts.\n" + strings.Join(lines, "\n")
+}
+
+func (x *Image) RecordCheck(a Change, now time.Time, revisions string) error {
+	if err := x.recordRequest(a); err != nil {
+		return err
+	}
+	t := x.Ticket(a.TicketID)
+	if t == nil || t.Rev != a.Rev {
+		return stale
+	}
+	x.Add(now, t.Manager, t.ID, "integration", "Started · "+a.Image+"\n"+revisions+"\n"+a.Text, "")
+	return nil
 }

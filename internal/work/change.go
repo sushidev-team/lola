@@ -13,6 +13,12 @@ import (
 )
 
 type Change struct {
+	Issue          string  `json:"issue,omitempty"`
+	Direction      string  `json:"direction,omitempty"`
+	Review         string  `json:"review,omitempty"`
+	Image          string  `json:"image,omitempty"`
+	RetryOnce      bool    `json:"retryOnce,omitempty"`
+	Winner         string  `json:"winner,omitempty"`
 	Recipient      string  `json:"recipient,omitempty"`
 	RecipientRev   int     `json:"recipientRev,omitempty"`
 	CompareProject string  `json:"compareProject,omitempty"`
@@ -35,6 +41,7 @@ type Session struct {
 	Live, Attention, HoldsSlot                     bool
 }
 type Context struct {
+	WorkerSpend    map[string]float64
 	ContextCommits map[string]string
 	Evidence       map[string]map[string]string
 	DefaultAgent   string
@@ -111,6 +118,9 @@ func (x *Image) Apply(a Change, c Context) error {
 			x.Events = slices.DeleteFunc(x.Events, func(e Event) bool { return e.Manager == m.ID })
 		} else {
 			m.Paused = a.Op == "pause"
+			if m.Paused {
+				x.revokeRetries(m.ID, c.Now)
+			}
 			m.AttentionPending = false
 			m.Rev++
 			m.LastRun = stamp(c.Now)
@@ -156,7 +166,22 @@ func (x *Image) Apply(a Change, c Context) error {
 		}
 	}
 	switch a.Op {
+	case "revokeRetry":
+		if !t.RetryOnce {
+			return stale
+		}
+		x.clearRetry(t)
+		x.Touch(t, c.Now)
 	case "start", "retry":
+		if a.RetryOnce && (a.Op != "start" || len(children) > 0 || t.Parent != "" || t.Attempts+2 > t.Limit) {
+			return errors.New("one extra launch requires a standalone ticket with a spare attempt")
+		}
+		if root.Comparison {
+			attempts := x.Children(root.ID)
+			if len(attempts) != 2 || len(root.Projects) != 1 || !slices.Equal(root.Projects, attempts[0].Projects) || !slices.Equal(root.Projects, attempts[1].Projects) {
+				return errors.New("compare exactly two attempts in the same repository")
+			}
+		}
 		if strings.HasPrefix(root.Link, "linear:") {
 			return errors.New("follow the Linear worker or remove the issue link before launching separate work")
 		}
@@ -215,6 +240,7 @@ func (x *Image) Apply(a Change, c Context) error {
 			if used > root.Limit {
 				return errors.New("plan exceeds the approved launch limit")
 			}
+			v.RetryOnce = a.RetryOnce
 			x.Grants[v.ID] = p
 			v.State = "ready"
 			v.Reason = "Queued"
@@ -249,6 +275,7 @@ func (x *Image) Apply(a Change, c Context) error {
 			if v.State == "done" {
 				continue
 			}
+			v.RetryOnce = false
 			v.State = "cancelled"
 			v.Reason = "Cancelled. Existing sessions continue."
 			delete(x.Grants, v.ID)
@@ -265,6 +292,14 @@ func (x *Image) Apply(a Change, c Context) error {
 			}
 			t.State = "failed"
 			t.Reason = a.Text
+			if t.RetryOnce {
+				if m.Paused || slices.ContainsFunc(t.Sessions, c.occupied) {
+					return errors.New("stop previous sessions or revoke the retry before recording failure")
+				}
+				t.State = "ready"
+				t.RetryOnce = false
+				t.Reason = "Preapproved retry queued"
+			}
 		case "review":
 			if t.State != "running" && t.State != "blocked" {
 				return stale
@@ -275,6 +310,42 @@ func (x *Image) Apply(a Change, c Context) error {
 			t.State = "review"
 			t.Reason = ""
 		case "done":
+			if root.Comparison && t.Parent != "" {
+				return errors.New("choose the winner on the parent ticket")
+			}
+			if t.Comparison {
+				if t.State != "running" || len(children) != 2 {
+					return stale
+				}
+				var winner *Ticket
+				for _, v := range children {
+					if v.State != "review" && v.State != "failed" && v.State != "cancelled" {
+						return errors.New("review both attempts or mark unavailable attempts failed")
+					}
+					if v.ID == a.Winner && v.State == "review" && len(v.Sessions) > 0 {
+						winner = v
+					}
+					if v.State == "review" && (!inScope(m, v, c) || !x.currentEvidence(v, c)) {
+						return errors.New("candidate changed, review both attempts again")
+					}
+				}
+				if winner == nil {
+					return errors.New("choose a reviewed attempt")
+				}
+				for _, v := range children {
+					if v == winner {
+						v.State = "done"
+					} else if v.State == "review" {
+						v.State = "cancelled"
+						v.Reason = "Alternative retained. Existing session continues."
+					}
+					x.Touch(v, c.Now)
+				}
+				t.Winner = winner.ID
+				a.Text = winner.ID + " selected · " + a.Text
+				children = nil
+				t.State = "review"
+			}
 			if len(children) > 0 {
 				if t.State == "cancelled" || t.State == "done" || !allDone(children) {
 					return errors.New("finish the required children first")
@@ -286,6 +357,7 @@ func (x *Image) Apply(a Change, c Context) error {
 			t.Reason = ""
 		}
 		if a.Op != "fail" {
+			x.clearRetry(t)
 			if why := x.dependency(t, c); why != "" {
 				return errors.New(why)
 			}
@@ -308,6 +380,9 @@ func (x *Image) Apply(a Change, c Context) error {
 		t.Evidence = a.Text
 		x.Touch(t, c.Now)
 	case "reopen":
+		if root.Winner != "" {
+			return errors.New("duplicate the comparison to start a new round")
+		}
 		if t.State != "done" && t.State != "cancelled" && t.State != "failed" && t.State != "review" {
 			return stale
 		}
@@ -316,6 +391,7 @@ func (x *Image) Apply(a Change, c Context) error {
 				return errors.New("finish or stop linked sessions before reopening")
 			}
 		}
+		root.Winner = ""
 		t.State = "draft"
 		t.Reason = ""
 		t.Evidence = ""
@@ -412,6 +488,9 @@ func (x *Image) saveManager(v Manager, c Context) error {
 	if v.Name == "" || !valid(v.Name, 100) || !valid(v.Instructions, 4000) || !valid(v.Memory, 4000) || !valid(v.Routine, 4000) || v.Agent != "" && v.Agent != "claude" && v.Agent != "codex" {
 		return errors.New("invalid manager name, instructions, memory, routine or agent")
 	}
+	if v.WorkerUSD < 0 || v.WorkerUSD > 1000000 {
+		return errors.New("choose a worker budget between 0 and 1000000 USD")
+	}
 	if v.Avatar < 0 || v.Avatar > 6 {
 		return errors.New("unknown manager avatar")
 	}
@@ -459,6 +538,7 @@ func (x *Image) saveManager(v Manager, c Context) error {
 		if m.Busy {
 			return errors.New("wait for the current turn or pause first")
 		}
+		x.revokeRetries(m.ID, c.Now)
 		if m.All != v.All || !slices.Equal(m.Projects, v.Projects) || !slices.Equal(m.Exclude, v.Exclude) {
 			for _, t := range x.Tickets {
 				if t.Manager == m.ID && t.State == "ready" {
@@ -513,10 +593,14 @@ func (x *Image) saveTicket(a Ticket, c Context) error {
 	}
 	if a.Parent != "" {
 		p := x.Ticket(a.Parent)
+		if p != nil && p.Comparison && (len(a.After) > 0 || !slices.Equal(p.Projects, a.Projects) || a.ID == "" && len(x.Children(p.ID)) >= 2) {
+			return errors.New("compare two independent attempts in the same repository")
+		}
 		if p == nil || p.State != "draft" || p.Parent != "" || p.Manager != a.Manager || len(p.Sessions) != 0 {
 			return errors.New("choose a draft parent in the same manager")
 		}
 	}
+	a.Comparison, a.Winner, a.RetryOnce = false, "", false
 	a.State = "draft"
 	a.Reason = ""
 	a.Evidence = ""
@@ -535,6 +619,7 @@ func (x *Image) saveTicket(a Ticket, c Context) error {
 		if t.Manager != a.Manager && len(t.Sessions) > 0 {
 			return errors.New("cannot move a ticket with existing sessions")
 		}
+		a.Comparison = t.Comparison
 		a.Created = t.Created
 		a.Sessions = t.Sessions
 		a.Attempts = t.Attempts
@@ -618,6 +703,7 @@ func (x *Image) duplicate(t *Ticket, c Context) error {
 			if err := x.saveTicket(v, c); err != nil {
 				return err
 			}
+			x.Tickets[len(x.Tickets)-1].Comparison = orig.Comparison
 			mapping[orig.ID] = x.Tickets[len(x.Tickets)-1].ID
 		}
 		if n == len(pending) {

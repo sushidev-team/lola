@@ -5,6 +5,7 @@
   import { store } from "$lib/store.svelte";
   import { nav } from "$lib/nav.svelte";
   import { isAgentless } from "$lib/sessionview";
+  import Checkbox from "../Checkbox.svelte";
   import Button from "../Button.svelte";
   import Icon from "../Icon.svelte";
   import Select from "../Select.svelte";
@@ -26,7 +27,9 @@
   const batch = $derived((children.length ? children : [t]).filter(c => c.state === "draft"));
   const linear = $derived(root.link?.startsWith("linear:") || t.link?.startsWith("linear:") || batch.some(c => c.link?.startsWith("linear:")));
   const incomplete = $derived(batch.filter(c => c.projects.length !== 1 || !c.brief?.trim() || !c.criteria?.trim() || store.projectByName(c.projects[0])?.kind === "stack"));
-  const complete = $derived(children.length > 0 && children.every(c => c.state === "done"));
+  let retryOnce = $state(false);
+  let winner = $state("");
+  const complete = $derived(t.comparison ? children.some(c => c.state === "review") && children.every(c => ["review","failed","cancelled"].includes(c.state)) : children.length > 0 && children.every(c => c.state === "done"));
   const used = $derived(work.data.tickets.filter(v => v.parent === root.id || v.id === root.id).reduce((n,c) => n + c.attempts,0));
   const available = $derived(store.rosterSessions.filter(s => t.projects.includes(s.project) && !isAgentless(s) && !s.ssh && !work.data.tickets.some(v => v.sessions.includes(s.id))));
   const locked = $derived(!!work.saving || !!work.readError);
@@ -88,6 +91,7 @@
   function ask(op: "start" | "retry" | "cancel" | "reopen") {
     const current = t;
     const start = op === "start" || op === "retry";
+    const allowRetry = op === "start" && !children.length && retryOnce;
     const targets = op === "retry" ? [current] : batch;
     const verb = op === "retry" ? "Retry worker" : op === "cancel" ? "Cancel ticket" : op === "reopen" ? "Reopen ticket" : "Start work";
     confirm.ask({
@@ -95,15 +99,16 @@
       confirmVariant: op === "cancel" ? "danger-solid" : "primary",
       body: start ? "This authorizes the listed workers, including later launches after dependencies finish. Each uses its project's configured tools and permissions. A worktree alone does not restrict publishing."
         : op === "cancel" ? "Withdraw queued launches for this ticket and its subtasks. Already running sessions will continue." : "Return this ticket to draft and withdraw queued launches in the plan. Previous sessions remain available.",
-      detail: start ? "Plan limit · " + root.limit + " launches including retries, " + used + " already used. Agent usage may incur charges." : undefined,
+      detail: start ? "Plan limit · " + root.limit + " launches including retries, " + used + " already used. Agent usage may incur charges." + (allowRetry ? " Recording failure after the worker stops authorizes one retry at the same base." : "") : undefined,
       fileGroups: start ? [{ text: "Approved scope", files: targets.map(v => {
         const p = store.projectByName(v.projects[0]);
         return [v.id, v.title, projectNames(v.projects), p?.defaultBranch || "Default branch", v.agent || p?.agent || "Project agent", p?.sandboxed ? "Docker" : "Host"].join(" · ");
       }) }] : undefined,
-      onConfirm: () => void work.change({ op, ticketId:current.id, rev:current.rev }),
+      onConfirm: () => void work.change({ op, ticketId:current.id, rev:current.rev, retryOnce:allowRetry || undefined }),
     });
   }
   function begin(next: typeof action) {
+    winner = "";
     action = next;
     revision = t.rev;
     session = "";
@@ -112,7 +117,7 @@
   async function submit(e: SubmitEvent) {
     e.preventDefault();
     if (!action) return;
-    if (await work.change({ op:action, ticketId:t.id, rev:revision, text:evidence, session })) action = null;
+    if (await work.change({ op:action, winner:winner || undefined, ticketId:t.id, rev:revision, text:evidence, session })) action = null;
   }
 </script>
 
@@ -147,7 +152,11 @@
   {/if}
   {#if children.length}
     <div><h3 class="label mb-1 text-faint">Subtasks · {children.filter(c => c.state === "done").length}/{children.length}</h3>
-      {#each children as child (child.id)}<TicketRow ticket={child} />{/each}
+      {#each children as child (child.id)}
+        <TicketRow ticket={child} />
+        {#if child.evidence}<p class="mb-2 ml-6 select-text whitespace-pre-wrap text-sm text-ink-2">{child.id === t.winner ? "Winner · " : ""}{child.evidence}</p>{/if}
+      {/each}
+      {#if t.comparison && active}<p class="mt-2 text-sm text-ink-2">Send each attempt to review, then choose a winner here. Both checkouts and sessions remain available.</p>{/if}
     </div>
   {/if}
   {#if t.sessions.length}
@@ -186,8 +195,20 @@
     </div>
   {/if}
   {#if !phone}
+    {#if canEdit && !linear && !parent && !children.length && t.limit-used >= 2}
+      <label class="mb-2 flex items-center gap-2"><Checkbox bind:checked={retryOnce}/> Retry once if I mark a stopped worker as failed</label>
+    {/if}
+    {#if t.retryOnce}
+      <div class="mb-2 flex flex-wrap items-center gap-2 text-sm text-ink-2">
+        Recording failure after the worker stops queues one retry.
+        <Button size="xs" disabled={locked} onclick={() => work.change({op:"revokeRetry",ticketId:t.id,rev:t.rev})}>Revoke retry</Button>
+      </div>
+    {/if}
+    {#if !parent && !t.comparison && complete && t.state === "running" && t.projects.length > 1}
+      <p class="mb-2 select-text text-sm text-ink-2">Test accepted commits together before closing this plan. Run <code>lola work check {t.id} --rev {t.rev} --image IMAGE@sha256:DIGEST --command '…'</code> with a local Docker image.</p>
+    {/if}
     {#if canEdit && linear}
-      <p class="mb-2 text-sm text-ink-2">Following a Linear issue. Link its existing session to track progress. To start a separate worker, edit the ticket and clear the Linear reference.</p>
+      <p class="mb-2 text-sm text-ink-2">Following a Linear issue. Preview text changes with <code class="select-text">lola work sync {t.id} --rev {t.rev}</code>. Link its existing session to track progress. To start a separate worker, edit the ticket and clear the Linear reference.</p>
     {:else if canEdit && !parent && incomplete.length}
       <p class="mb-2 text-sm text-ink-2">Before starting, add a brief, acceptance criteria and one repository to {incomplete.map(c => c.id).join(", ")}.</p>
     {/if}
@@ -201,13 +222,13 @@
       {#if !handedOff && t.state === "failed" && !children.length}<Button variant="primary" disabled={locked || linear || work.manager?.paused} onclick={() => ask("retry")}>Retry worker</Button>{/if}
       {#if canEdit}
         <Button variant="secondary" onclick={() => work.go("edit",t.manager,t.id)}>Edit ticket</Button>
-        {#if !parent && !t.sessions.length && t.projects.length}
+        {#if !parent && !t.comparison && !t.sessions.length && t.projects.length}
           <Button variant="secondary" onclick={() => work.create({ parent:t.id, manager:t.manager })}><Icon name="plus" size={14} />Add subtask</Button>
         {/if}
         {#if !children.length && available.length}<Button onclick={() => begin("link")}>Link session</Button>{/if}
       {/if}
-      {#if active && (complete || (!children.length && ["review","draft"].includes(t.state)))}
-        <Button variant={canEdit ? "ghost" : "primary"} onclick={() => begin("done")}>{canEdit ? "Verify manually" : "Accept work"}</Button>
+      {#if active && !parent?.comparison && (complete || (!children.length && ["review","draft"].includes(t.state)))}
+        <Button variant={canEdit ? "ghost" : "primary"} onclick={() => begin("done")}>{t.comparison ? "Choose winner" : canEdit ? "Verify manually" : "Accept work"}</Button>
       {/if}
       {#if !children.length && ["running","blocked"].includes(t.state)}
         <Button variant="primary" onclick={() => begin("review")}>Send to review</Button>
@@ -216,7 +237,7 @@
       {#if !t.parent && !handedOff}
         <Button disabled={locked} loading={work.saving === "duplicate"} title="Copy this work and its dependencies into a draft without references, session links or approvals" onclick={duplicate}>Duplicate {children.length ? "plan" : "ticket"} as draft</Button>
       {/if}
-      {#if !handedOff && ["done","cancelled","failed","review"].includes(t.state)}<Button disabled={locked} onclick={() => ask("reopen")}>Reopen</Button>{/if}
+      {#if !handedOff && !root.winner && ["done","cancelled","failed","review"].includes(t.state)}<Button disabled={locked} onclick={() => ask("reopen")}>Reopen</Button>{/if}
       {#if active && !handedOff}<Button variant="danger" disabled={locked} onclick={() => ask("cancel")}>Cancel ticket</Button>{/if}
     </div>
     {#if canEdit && !parent && !children.length && !t.link && !t.sessions.length && t.projects.length === 1}
@@ -232,13 +253,19 @@
             </Select>
           </label>
         {:else}
+          {#if t.comparison && action === "done"}
+            <label>Winning attempt<Select bind:value={winner}>
+              <option value="" disabled>Choose an attempt</option>
+              {#each children.filter(c => c.state === "review") as child}<option value={child.id}>{child.id} · {child.title}</option>{/each}
+            </Select></label>
+          {/if}
           <label>{action === "fail" ? "Reason for failure" : "What did you check?"}
             <textarea required rows="3" maxlength="8000" bind:value={evidence}></textarea>
           </label>
         {/if}
         {#if revision !== t.rev}<p class="text-orange">The ticket changed. Cancel and review the current revision first.</p>{/if}
         <div class="flex items-center gap-2">
-          <Button type="submit" variant="primary" loading={work.saving === action} disabled={revision !== t.rev || locked || !(session || evidence.trim())}>{action === "link" ? "Link session" : action === "done" ? "Mark done" : action === "review" ? "Record for review" : "Confirm failure"}</Button>
+          <Button type="submit" variant="primary" loading={work.saving === action} disabled={revision !== t.rev || (t.comparison && action === "done" && !winner) || locked || !(session || evidence.trim())}>{action === "link" ? "Link session" : action === "done" ? "Mark done" : action === "review" ? "Record for review" : t.retryOnce ? "Record failure and retry" : "Confirm failure"}</Button>
           <Button onclick={() => begin(null)}>Cancel</Button>
         </div>
       </form>

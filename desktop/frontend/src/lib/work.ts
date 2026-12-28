@@ -13,6 +13,7 @@ export type WorkManager = {
   autoPlan?: boolean;
   onAttention?: boolean;
   dailyRuns?: number;
+  workerUSD?: number;
   workerCap?: number;
   runsUsed?: number;
   runDay?: string;
@@ -28,6 +29,9 @@ export type WorkManager = {
 };
 
 export type WorkTicket = {
+  retryOnce?: boolean;
+  comparison?: boolean;
+  winner?: string;
   id: string;
   title: string;
   brief: string;
@@ -70,9 +74,11 @@ export type WorkSnapshot = {
 };
 
 export type WorkChange = {
+  winner?: string;
   recipient?: string;
   recipientRev?: number;
-  op: "handoff" | "split" | "workflow" | "manager" | "pause" | "resume" | "removeManager" | "chat" | "plan" | "run" | "ticket" | "duplicate" |
+  retryOnce?: boolean;
+  op: "revokeRetry" | "handoff" | "split" | "workflow" | "manager" | "pause" | "resume" | "removeManager" | "chat" | "plan" | "run" | "ticket" | "duplicate" |
     "start" | "retry" | "fail" | "cancel" | "review" | "done" | "reopen" | "link" | "releaseGoal";
   request: string;
   manager?: Partial<WorkManager>;

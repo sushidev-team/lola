@@ -567,12 +567,13 @@ func (d *Daemon) reactCIFailed(ctx context.Context, s session.Session, r config.
 		// one-shot claude summary of WHY the session is blocked. This fires once
 		// per escalation because it is inside the Escalated one-shot guard above.
 		// The summary is UNTRUSTED (its context — pane tail, CI logs — is
-		// attacker-influenceable): it goes only into this notify body and the P4
+		// attacker-influenceable): it goes into notifications, local display and the P4
 		// blocked Linear comment (stashed for writeBackEscalation), NEVER into
 		// tmux send-keys. On any error/disabled it stays the generic body.
 		if summary := d.escalationSummary(ctx, s); summary != "" {
 			body = summary
 			d.stashEscalationSummary(s.ID, summary)
+			d.workBrainNote(s, "CI escalation", summary)
 		}
 		notifier.Notify(ctx, notify.Note{
 			SessionID: session.BaseID(s.ID),
@@ -618,10 +619,11 @@ func (d *Daemon) reactApproved(ctx context.Context, s session.Session, notifier 
 	// one-shot claude risk summary of the PR diff. Fires once per entry into
 	// "approved" (inside the LastReactedStatus guard consumed above). The diff is
 	// attacker-authored, so the summary is UNTRUSTED: it goes into this notify
-	// body only, NEVER into tmux send-keys. On any error/disabled it stays
+	// body and local display, NEVER into tmux send-keys. On any error/disabled it stays
 	// generic. A Linear comment would be added only if a comment toggle existed
-	// for this transition — none does in P4, so this is notify-only.
+	// for this transition — none does in P4.
 	if summary := d.approvedSummary(ctx, s); summary != "" {
+		d.workBrainNote(s, "PR approved", summary)
 		body = summary
 	}
 	notifier.Notify(ctx, notify.Note{

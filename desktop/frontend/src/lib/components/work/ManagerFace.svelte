@@ -3,13 +3,22 @@
     {name:string; instructions?:string; avatar?:number; size?:number; animate?:boolean} = $props();
   const colors = ["#92daec","#ffd093","#c2b2ff","#96e2bf","#ffaead","#ebbae5"];
   const seed = $derived(Array.from(name.trim().toLowerCase()).reduce((n,c) => (Math.imul(n,31) + c.codePointAt(0)!) >>> 0, 7));
-  const brief = $derived((name+" "+instructions).toLowerCase());
-  const style = $derived(avatar ? avatar-1 : /release|deploy|ship/.test(brief) ? 1 : /quality|test|review/.test(brief) ? 2 : /triage|backlog/.test(brief) ? 3 : /bug|debug|incident/.test(brief) ? 4 : /design|architecture/.test(brief) ? 5 : seed%6);
+  function role(text:string) {
+    if (/delivery|coordinate|feature/.test(text)) return 0;
+    if (/release|deploy|ship/.test(text)) return 1;
+    if (/triage|backlog/.test(text)) return 3;
+    if (/bug|debug|incident/.test(text)) return 4;
+    if (/design|architecture/.test(text)) return 5;
+    if (/quality|test|review/.test(text)) return 2;
+    return undefined;
+  }
+  const style = $derived(avatar ? avatar-1 : role(name.toLowerCase()) ?? role(instructions.toLowerCase()) ?? seed%6);
+  const color = $derived(colors[avatar ? style : (style + seed%3)%6]);
 </script>
 
-<svg width={size} height={size} viewBox="0 0 56 56" class="shrink-0" class:animate aria-hidden="true" fill={colors[avatar ? style : seed%6]}>
+<svg width={size} height={size} viewBox="0 0 56 56" class="shrink-0" class:animate aria-hidden="true" fill={color}>
   {#if style === 0 || style === 4}
-    <path d="M28 17V8" stroke={colors[avatar ? style : seed%6]} stroke-width="4"/>
+    <path d="M28 17V8" stroke={color} stroke-width="4"/>
     <circle cx="28" cy="7" r="4"/>
   {:else if style === 1 || style === 3}
     <path d="M8 24Q4 -4 23 14H33Q52 -4 48 24Z"/>

@@ -14,9 +14,11 @@ import (
 	"github.com/sushidev-team/lola/internal/brain"
 	"github.com/sushidev-team/lola/internal/config"
 	"github.com/sushidev-team/lola/internal/gitrepo"
+	"github.com/sushidev-team/lola/internal/goalcheck"
 	"github.com/sushidev-team/lola/internal/protocol"
 	"github.com/sushidev-team/lola/internal/runtime"
 	"github.com/sushidev-team/lola/internal/state"
+	"github.com/sushidev-team/lola/internal/usage"
 	"github.com/sushidev-team/lola/internal/work"
 )
 
@@ -37,6 +39,19 @@ func (d *Daemon) handleWork(ctx context.Context, req protocol.Request) protocol.
 		var a work.Change
 		if len(req.Args) > 128<<10 || json.Unmarshal(req.Args, &a) != nil {
 			return protocol.Response{Error: "invalid Work action"}
+		}
+		if a.Op == "sync" {
+			v, err := d.syncWork(ctx, a)
+			if err != nil {
+				return protocol.Response{Error: err.Error()}
+			}
+			return dataResponse(v)
+		}
+		if a.Op == "integration" {
+			if err := d.checkWork(ctx, a, &goalcheck.Runner{}); err != nil {
+				return protocol.Response{Error: err.Error()}
+			}
+			return dataResponse(d.workStore.View().Snapshot)
 		}
 		if a.Op == "releaseGoal" {
 			return d.releaseWorkGoal(a)
@@ -407,8 +422,38 @@ func (d *Daemon) managerComplete(ctx context.Context, kind, instruction, input s
 	return cl.Complete(ctx, instruction, input)
 }
 
+// Include retired sessions from the persisted daily ledger. Helper calls
+// share a global source and cannot be attributed to individual managers.
+func (d *Daemon) workSpend(x *work.Image, now time.Time) map[string]float64 {
+	if d.spend == nil {
+		return nil
+	}
+	owners := make(map[string]string, len(x.Tickets))
+	for _, t := range x.Tickets {
+		owners[t.ID] = t.Manager
+	}
+	out := map[string]float64{}
+	for _, m := range x.Managers {
+		out[m.ID] = 0
+	}
+	d.spend.mu.Lock()
+	defer d.spend.mu.Unlock()
+	if d.spend.ledger == nil {
+		return nil
+	}
+	entries := d.spend.ledger.Days[now.Format(usage.DayFormat)]
+	for _, a := range x.Attempts {
+		out[owners[a.Ticket]] += entries[a.Session].CostUSD
+	}
+	return out
+}
+
 func (d *Daemon) tryWorkLaunch(ctx context.Context, t *work.Ticket, c work.Context) string {
-	if hold := d.workStore.View().Eligibility(t, c); hold != "" {
+	snap := d.workStore.View()
+	if m := snap.Manager(t.Manager); m != nil && m.WorkerUSD > 0 {
+		c.WorkerSpend = d.workSpend(snap, c.Now)
+	}
+	if hold := snap.Eligibility(t, c); hold != "" {
 		return hold
 	}
 	base := d.workStore.View().Grants[t.ID].Commit

@@ -4,16 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/sushidev-team/lola/internal/gitrepo"
+	"github.com/sushidev-team/lola/internal/goalcheck"
 	"github.com/sushidev-team/lola/internal/linear"
 	"github.com/sushidev-team/lola/internal/protocol"
 	"github.com/sushidev-team/lola/internal/scm"
 	"github.com/sushidev-team/lola/internal/session"
 	"github.com/sushidev-team/lola/internal/state"
+	"github.com/sushidev-team/lola/internal/usage"
 	"github.com/sushidev-team/lola/internal/work"
 )
 
@@ -319,4 +324,138 @@ func TestWorkPinsBothRepositoriesBeforeEnqueue(t *testing.T) {
 		p.Path, p.DefaultBranch = gitRepo(t), "main"
 	}
 	apply(work.Change{Op: "chat", ManagerID: "manager-1", Text: "Compare layouts", ContextProject: "nori", Files: ".", CompareProject: "donso", CompareFiles: "."})
+}
+
+func TestWorkSyncReviewedText(t *testing.T) {
+	d, _, apply := workFixture(t)
+	issue := linear.IssueDetail{TeamID: "team-1", ID: "abc", Identifier: "ENG-2", Title: "Original", Description: "old"}
+	f := &linear.Fake{Details: []linear.IssueDetail{issue}}
+	d.lin = f
+	draft := fixtureTicket()
+	draft.Link = "linear:abc"
+	x := apply(work.Change{Op: "ticket", Ticket: draft})
+	a := work.Change{Op: "sync", TicketID: "LOL-1", Rev: x.Tickets[0].Rev, Request: "sync1"}
+	view, err := d.syncWork(t.Context(), a)
+	if err != nil || view.Linear.Title != "Original" {
+		t.Fatal(err, view)
+	}
+	a.Review, a.Direction = view.Review, "push"
+	f.Details[0].Title = "changed"
+	if _, err := d.syncWork(t.Context(), a); err == nil || f.Details[0].Title != "changed" {
+		t.Fatal("overwrote concurrent edit")
+	}
+	f.Details[0] = issue
+	if _, err := d.syncWork(t.Context(), a); err != nil || f.Details[0].Title != draft.Title {
+		t.Fatal(err)
+	}
+	f.Details[0].Description = "remote change"
+	a.Rev, a.Direction, a.Request = d.workStore.View().Tickets[0].Rev, "", "sync2"
+	view, err = d.syncWork(t.Context(), a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Review, a.Direction = view.Review, "pull"
+	if _, err := d.syncWork(t.Context(), a); err != nil || d.workStore.View().Tickets[0].Brief != "remote change" {
+		t.Fatal(err)
+	}
+}
+
+func TestWorkIntegratedCommits(t *testing.T) {
+	d, _, apply := workFixture(t)
+	repos := []string{"nori", "donso"}
+	commits := map[string]string{}
+	for _, id := range repos {
+		dir := gitRepo(t)
+		d.cfg.ProjectByName(id).Path = dir
+		if err := os.WriteFile(filepath.Join(dir, "value"), []byte(id), 0600); err != nil {
+			t.Fatal(err)
+		}
+		goalFixtureGit(t, dir, "add", "value")
+		goalFixtureGit(t, dir, "commit", "-m", "fixture")
+		h, err := (gitrepo.CodeReader{}).Head(t.Context(), dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		commits[id] = h
+	}
+	ticket := fixtureTicket()
+	ticket.Projects = repos
+	apply(work.Change{Op: "workflow", Text: "parallel", Ticket: ticket})
+	apply(work.Change{Op: "start", TicketID: "LOL-1"})
+	for range 2 {
+		d.workPass(t.Context())
+		d.wg.Wait()
+	}
+	for _, v := range d.workStore.View().Children("LOL-1") {
+		if len(v.Sessions) == 0 {
+			t.Fatal(v)
+		}
+		s, _ := d.sessions.Get(v.Sessions[0])
+		s.PR = &scm.PR{HeadSHA: ":" + commits[s.Project]}
+		d.sessions.Upsert(s)
+		apply(work.Change{Op: "review", TicketID: v.ID, Text: "review"})
+		apply(work.Change{Op: "done", TicketID: v.ID, Text: "accept"})
+	}
+	a := work.Change{Op: "integration", TicketID: "LOL-1", Rev: d.workStore.View().Ticket("LOL-1").Rev, Request: "check", Image: "local@sha256:" + strings.Repeat("a", 64), Text: "test -d nori"}
+	var mounted string
+	runner := goalcheck.Runner{Run: func(ctx context.Context, bin string, args []string) (string, error) {
+		for _, arg := range args {
+			if strings.HasPrefix(arg, "type=bind,source=") {
+				mounted = strings.TrimSuffix(strings.TrimPrefix(arg, "type=bind,source="), ",target=/workspace")
+			}
+		}
+		for _, id := range repos {
+			if b, err := os.ReadFile(filepath.Join(mounted, id, "value")); err != nil || string(b) != id {
+				t.Fatal(err, id)
+			}
+		}
+		return "ok", nil
+	}}
+	if err := d.checkWork(t.Context(), a, &runner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(mounted); !os.IsNotExist(err) {
+		t.Fatal("workspace not removed")
+	}
+	x := d.workStore.View()
+	if !strings.Contains(x.Events[len(x.Events)-1].Text, "Passed") || x.Ticket("LOL-1").State != "running" {
+		t.Fatal("missing receipt or auto-accepted")
+	}
+}
+
+func TestWorkBrainDisplayOnly(t *testing.T) {
+	d, _, apply := workFixture(t)
+	apply(work.Change{Op: "manager", Manager: work.Manager{ID: "lola", Name: "Lola", Projects: []string{"nori"}, Watch: true}})
+	s := session.Session{ID: "worker", Project: "donso"}
+	before := d.workStore.View()
+	d.workBrainNote(s, "Blocked", "private")
+	if d.workStore.View() != before {
+		t.Fatal("out of scope summary")
+	}
+	s.Project = "nori"
+	d.workBrainNote(s, "Blocked", "private")
+	x := apply(work.Change{Op: "chat", ManagerID: "lola", Text: "What happened?"})
+	if x.Events[len(x.Events)-2].Kind != "brain" || len(x.Public().Events) > 0 {
+		t.Fatal("wrong summary visibility")
+	}
+	_, input, err := x.Prompt(x.Queue[0], d.workContext(t.Context(), false))
+	if err != nil || strings.Contains(input, "private") {
+		t.Fatal("summary in prompt", err)
+	}
+}
+
+func TestWorkSpendAttributesOnlyLaunchedWorkers(t *testing.T) {
+	d, _, apply := workFixture(t)
+	snap := apply(work.Change{Op: "ticket", Ticket: fixtureTicket()})
+	x := &work.Image{Snapshot: snap.Snapshot, Attempts: []work.Attempt{{Ticket: "LOL-1", Session: "retired"}}}
+	now := time.Now()
+	for _, id := range []string{"retired", "unrelated", helperSource} {
+		d.spend.ledger.Set(now.Format(usage.DayFormat), id, usage.Entry{Totals: usage.Totals{CostUSD: 1.75}})
+	}
+	if got := d.workSpend(x, now)["manager-1"]; got != 1.75 {
+		t.Fatal(got)
+	}
+	if got := d.workSpend(x, now.AddDate(0, 0, 1))["manager-1"]; got != 0 {
+		t.Fatal(got)
+	}
 }

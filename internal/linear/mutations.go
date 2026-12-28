@@ -177,3 +177,16 @@ func (c *Client) CreateBlocksRelation(ctx context.Context, blockerUUID, blockedU
 	}
 	return nil
 }
+
+// UpdateIssueText changes only fields reviewed in the Work sync preview.
+func (c *Client) UpdateIssueText(ctx context.Context, id, title, description string) error {
+	const q = `mutation($id:String!,$title:String!,$description:String!){issueUpdate(id:$id,input:{title:$title,description:$description}){success}}`
+	var r struct{ IssueUpdate struct{ Success bool } }
+	if err := c.do(ctx, q, map[string]any{"id": id, "title": title, "description": description}, &r); err != nil {
+		return err
+	}
+	if !r.IssueUpdate.Success {
+		return fmt.Errorf("Linear did not confirm the update")
+	}
+	return nil
+}

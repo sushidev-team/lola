@@ -98,7 +98,7 @@ func (r CodeReader) readCommit(ctx context.Context, dir, commit, file string) (C
 	out.Exists = true
 	return out, nil
 }
-func readCodeGit(ctx context.Context, dir string, args ...string) ([]byte, error) {
+func codeGitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	argv := []string{"--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C", dir}
 	cmd := exec.CommandContext(ctx, "git", append(argv, args...)...)
 	// Remove inherited repository/config redirection and forbid lazy promisor IO.
@@ -108,7 +108,11 @@ func readCodeGit(ctx context.Context, dir string, args ...string) ([]byte, error
 		}
 	}
 	cmd.Env = append(cmd.Env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=", "GIT_TERMINAL_PROMPT=0")
-	return cmd.Output()
+	return cmd
+}
+
+func readCodeGit(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	return codeGitCommand(ctx, dir, args...).Output()
 }
 
 // Head reads only the checkout's current commit, without filters, hooks or fetches.

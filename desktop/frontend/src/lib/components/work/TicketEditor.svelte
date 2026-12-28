@@ -51,12 +51,13 @@
       <label>Workflow
         <Select bind:value={workflow}>
           <option value="">Single ticket</option>
+          <option value="compare">Compare Claude and Codex locally</option>
           <option value="verify">Implement, then verify</option>
           <option value="parallel">Parallel changes across repositories</option>
         </Select>
       </label>
       {#if workflow}
-        <p class="text-sm text-ink-2">{workflow === "verify" ? "Choose one repository. A second worker can verify the commit after you accept the implementation." : "Choose two to four repositories. Each gets an editable copy of the brief. Verify integration on the parent ticket."} Review the drafts before starting work.</p>
+        <p class="text-sm text-ink-2">{workflow === "compare" ? "Choose one repository. Compare two independent attempts and pick a winner after review." : workflow === "verify" ? "Choose one repository. A second worker can verify the commit after you accept the implementation." : "Choose two to four repositories. Each gets an editable copy of the brief. Verify integration on the parent ticket."} Review the drafts before starting work.</p>
       {/if}
     </div>
   {/if}

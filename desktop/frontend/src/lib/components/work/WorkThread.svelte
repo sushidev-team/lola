@@ -32,7 +32,7 @@
   let picking = $state(false);
   const peers = $derived(work.data.managers.filter(m => !m.paused && m.id !== manager?.id));
   const recipient = $derived(peers.find(m => m.id === draft?.recipient));
-  const mention = $derived(!contextProject && !work.ticketID && !draft?.recipient && draft?.text.startsWith("@"));
+  const mention = $derived(peers.length > 0 && !contextProject && !work.ticketID && !draft?.recipient && draft?.text.startsWith("@"));
   const stale = $derived(!!draft && ((!!draft.recipient && (!recipient || recipient.rev !== draft.recipientRev)) || draft.rev !== manager?.rev || draft.ticketRev !== work.ticket?.rev));
 
   // A poll can change the focused draft or manager scope while the user
@@ -116,6 +116,8 @@
     switch (e.kind) {
       case "user": return "You";
       case "handoff": return "Sent to";
+      case "brain": return "Brain summary";
+      case "integration": return "Integration check";
       case "routine": return "Routine";
       case "decision": return "Decision";
       case "context": return "Attached context";
