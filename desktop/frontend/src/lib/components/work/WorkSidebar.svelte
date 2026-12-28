@@ -1,7 +1,7 @@
 <script lang="ts">
   import { work, scopeOf, phase } from "$lib/work.svelte";
   import Button from "../Button.svelte";
-  import ManagerFace from "./ManagerFace.svelte";
+  import LolaSprite from "./LolaSprite.svelte";
   import Icon from "../Icon.svelte";
 
   let { phone = false, close = () => {} }: { phone?: boolean; close?: () => void } = $props();
@@ -24,15 +24,15 @@
     {/if}
   </div>
   {#if !phone && !work.data.managers.some(m => m.id === "lola")}
-    <Button block class="h-auto! gap-2! py-2! text-left" onclick={() => { work.go("settings","lola"); close(); }}>
-      <ManagerFace name="Lola" avatar={1}/>
+    <Button block class="h-auto! gap-2! py-2! text-left {work.page === 'settings' && work.managerID === 'lola' ? 'bg-sel' : ''}" onclick={() => { work.go("settings","lola"); close(); }}>
+      <LolaSprite name="Lola" avatar={work.previewOutfit?.id === "lola" ? work.previewOutfit.avatar : 1} size={44} preview/>
       <span><span class="block font-medium">Lola</span><span class="block text-sm text-faint">Set up workspace manager</span></span>
     </Button>
   {/if}
   {#each work.data.managers as m (m.id)}
     <Button block class="h-auto! min-w-0 gap-2! py-2! text-left text-ink! {work.manager?.id === m.id && (work.page === 'chat' || work.page === 'overview') ? 'bg-sel' : ''}"
       onclick={() => { work.go("chat", m.id); close(); }}>
-      <ManagerFace name={m.name} instructions={m.instructions} avatar={m.avatar} manager={m} size={44}/>
+      <LolaSprite name={m.name} instructions={m.instructions} avatar={work.previewOutfit?.id === m.id ? work.previewOutfit.avatar : m.avatar} manager={m} size={44}/>
       <span class="min-w-0">
         <span class="block truncate font-medium">{m.name}</span>
         <span class="block truncate text-sm text-faint">{m.paused ? "Paused · " : ""}{m.id === "lola" ? "Workspace · " : ""}{scopeOf(m)}</span>

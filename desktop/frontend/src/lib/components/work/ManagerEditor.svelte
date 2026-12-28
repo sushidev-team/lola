@@ -14,8 +14,8 @@
   const workspace = untrack(() => work.managerID === "lola");
   const forTicket = untrack(() => work.setupForTicket);
   const seed = untrack(() => work.seed);
-  import ManagerFace from "./ManagerFace.svelte";
-  import { outfits } from "./lola";
+  import LolaSprite from "./LolaSprite.svelte";
+  import { outfit, outfits } from "./lola";
   import { profiles } from "./profiles";
   let avatar = $state(initial?.avatar ?? 0);
   let selected = $state<(typeof profiles)[number]>();
@@ -28,6 +28,13 @@
   }
   let name = $state(initial?.name ?? (workspace ? "Lola" : ""));
   let instructions = $state(initial?.instructions ?? (workspace ? "Help me prioritize work across the selected projects. Summarize blockers, review risks and next steps. Ask before assuming priorities." : ""));
+  // Mirror the draft costume in the sidebar without editing saved settings.
+  $effect(() => {
+    const id = initial?.id ?? (workspace ? "lola" : "");
+    if (!id) return;
+    work.previewOutfit = { id, avatar:outfit(name,instructions,avatar)+1 };
+    return () => { work.previewOutfit = undefined; };
+  });
   let agent = $state(initial?.agent ?? "");
   let projects = $state(initial?.projects.slice() ?? seed.projects?.slice() ?? [...nav.scopeNames]);
   let exclude = $state(initial?.exclude.slice() ?? []);
@@ -85,7 +92,7 @@
       {#each profiles as p}
         <button type="button" class="flex items-center gap-3 rounded-lg border border-edge px-3 py-2 text-left hover:bg-sel aria-pressed:border-accent aria-pressed:bg-sel"
           aria-pressed={selected?.name === p.name} onclick={() => choose(p)}>
-          <ManagerFace name={p.name} instructions={p.purpose} size={52} preview/>
+          <LolaSprite name={p.name} instructions={p.purpose} size={52} preview/>
           <span><span class="block font-medium">{p.name}</span><span class="block text-sm text-ink-2">{p.hint}</span></span>
         </button>
       {/each}
@@ -94,7 +101,7 @@
   {/if}
   <div class="flex items-end gap-3">
     <button type="button" class="rounded-lg hover:bg-sel" aria-label="Customize avatar" aria-expanded={customizing} onclick={() => customizing = !customizing}>
-      <ManagerFace {name} {instructions} {avatar} size={72} preview/>
+      <LolaSprite {name} {instructions} {avatar} size={72} preview/>
     </button>
     <label class="min-w-0 flex-1">Name<input required maxlength="100" placeholder="Delivery" bind:value={name} /></label>
     <Button variant="secondary" size="md" onclick={() => customizing = !customizing}>Avatar</Button>
@@ -104,7 +111,7 @@
       <Button selected={!avatar} onclick={() => avatar = 0}>Automatic</Button>
       {#each outfits as outfit,i}
         <button type="button" class="rounded-lg border border-transparent p-1 hover:bg-sel aria-pressed:border-accent" aria-pressed={avatar === i+1} aria-label={"Choose " + outfit + " Lola"} title={outfit} onclick={() => avatar = i+1}>
-          <ManagerFace {name} avatar={i+1} size={54} preview/>
+          <LolaSprite {name} avatar={i+1} size={54} preview/>
         </button>
       {/each}
       <p class="w-full text-sm text-faint">Automatic matches Lola’s outfit to the name and instructions. Hover or focus to preview her poses.</p>

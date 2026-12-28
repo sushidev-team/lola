@@ -8,7 +8,7 @@
   import { agoPhrase, exactTime } from "$lib/time";
   import Button from "../Button.svelte";
   import Icon from "../Icon.svelte";
-  import ManagerFace from "./ManagerFace.svelte";
+  import LolaSprite from "./LolaSprite.svelte";
   import TicketDetail from "./TicketDetail.svelte";
 
   let { phone, openSession }: { phone: boolean; openSession: (id:string) => void } = $props();
@@ -135,7 +135,7 @@
       <TicketDetail ticket={work.ticket} {openSession} {phone} />
     {:else if manager && !phone && !visible.some(e => e.kind === "user")}
       <div class="mb-6">
-        <ManagerFace name={manager.name} instructions={manager.instructions} avatar={manager.avatar} size={74} {manager}/>
+        <LolaSprite name={manager.name} instructions={manager.instructions} avatar={manager.avatar} size={74} {manager}/>
         <h2 class="mb-1 mt-2 text-lg font-semibold">What would you like to work on?</h2>
         <p class="text-prose text-ink-2">Ask {manager.name} a question or describe a change. Request a plan to create draft tickets. Starting a worker takes a separate decision.</p>
         <div class="mt-4 flex flex-wrap gap-2">
@@ -223,7 +223,7 @@
         {:else if picking || mention}
           <div class="flex max-h-36 flex-wrap items-center gap-2 overflow-auto px-2 py-1">
             {#each peers.filter(m => !mention || m.name.toLowerCase().startsWith(draft.text.slice(1).toLowerCase().trim()) || draft.text.toLowerCase().startsWith("@"+m.name.toLowerCase()+" ")) as peer}
-              <Button size="sm" variant="secondary" onclick={() => address(peer.id)}><ManagerFace name={peer.name} instructions={peer.instructions} avatar={peer.avatar} size={28}/>@{peer.name}</Button>
+              <Button size="sm" variant="secondary" onclick={() => address(peer.id)}><LolaSprite name={peer.name} instructions={peer.instructions} avatar={peer.avatar} size={28}/>@{peer.name}</Button>
             {:else}<span class="text-sm text-faint">No matching active managers</span>{/each}
             <Button size="sm" onclick={() => {picking=false; if (mention) setDraft(draft.text.slice(1));}}>Cancel</Button>
           </div>

@@ -6,6 +6,7 @@ import { confirm } from "$lib/confirm.svelte";
 import { managerAllows, parseWork, scopeOf, work } from "$lib/work.svelte";
 import { outfit, outfits } from "./lola";
 import { profiles } from "./profiles";
+import WorkSidebar from "./WorkSidebar.svelte";
 import WorkWorkspace from "./WorkWorkspace.svelte";
 
 vi.mock("@bindings/desktop", async importOriginal => ({
@@ -83,6 +84,23 @@ describe("Work", () => {
     await fireEvent.click(screen.getByText("Create manager"));
     await screen.findByLabelText("Message Lola");
     expect(payload().manager).toMatchObject({id:"lola",watch:false,interval:0,autoPlan:false,onAttention:false});
+  });
+
+  it("previews the same Lola in the sidebar and settings until cancel", async () => {
+    read.mockResolvedValue(JSON.stringify({version:1, managers:[],tickets:[]}));
+    work.go("settings","lola");
+    const sidebar = render(WorkSidebar).container;
+    const editor = render(WorkWorkspace).container;
+    const sprite = () => sidebar.querySelector("[data-outfit]");
+    await screen.findByLabelText("Customize avatar");
+    expect(sprite()?.getAttribute("data-outfit")).toBe("Delivery");
+    await fireEvent.click(screen.getByLabelText("Customize avatar"));
+    await fireEvent.click(screen.getByLabelText("Choose Debugging Lola"));
+    expect(sprite()?.getAttribute("data-outfit")).toBe("Debugging");
+    expect(editor.querySelector("[aria-label='Customize avatar'] [data-outfit]")?.getAttribute("data-outfit")).toBe("Debugging");
+    await fireEvent.click(screen.getByText("Cancel"));
+    expect(sprite()?.getAttribute("data-outfit")).toBe("Delivery");
+    expect(write).not.toHaveBeenCalled();
   });
 
   it("uses configured Lola by default and hides deletion", async () => {
