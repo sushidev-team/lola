@@ -147,15 +147,17 @@
         {#if m.watch && !m.paused}
           <p class="mt-2 text-sm text-faint">Watching project sessions</p>
         {/if}
-        {#if !phone && m.routine}
-          <h3 class="mt-4 border-t border-edge pt-4 font-medium">Routine</h3>
-          <p class="mt-1 text-sm text-faint">{m.paused ? "Paused" : [m.onAttention && "On attention", m.interval && "Every " + m.interval + " minutes"].filter(Boolean).join(" · ") || "On demand"}</p>
+        {#if !phone && (m.routine || m.autoPlan)}
+          <h3 class="mt-4 border-t border-edge pt-4 font-medium">Triggers</h3>
+          <p class="mt-1 text-sm text-faint">{m.paused ? "Paused" : [m.onAttention && "On attention", m.autoPlan && "Plan routed Linear issues", !!m.interval && "Every " + m.interval + " minutes"].filter(Boolean).join(" · ") || "On demand"}</p>
           {#if m.dailyRuns}
             <p class="mt-1 text-sm text-ink-2">{m.runDay === new Date().toISOString().slice(0,10) ? m.runsUsed ?? 0 : 0} of {m.dailyRuns} automatic runs used today (UTC)</p>
           {/if}
           {#if m.attentionPending}<p class="mt-1 text-sm text-orange">Attention report pending</p>{/if}
-          <p class="my-2 whitespace-pre-wrap text-ink-2">{m.routine}</p>
-          <Button variant="secondary" disabled={m.paused || m.busy || !!work.saving} onclick={() => work.change({op:"run", managerId:m?.id, rev:m?.rev})}><Icon name="play" size={13} />Run once</Button>
+          {#if m.routine}
+            <p class="my-2 whitespace-pre-wrap text-ink-2">{m.routine}</p>
+            <Button variant="secondary" disabled={m.paused || m.busy || !!work.saving} onclick={() => work.change({op:"run", managerId:m?.id, rev:m?.rev})}><Icon name="play" size={13} />Run once</Button>
+          {/if}
         {/if}
         {#if !phone}
           <h3 class="mt-4 border-t border-edge pt-4 font-medium">Projects</h3>

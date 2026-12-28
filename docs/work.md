@@ -47,6 +47,8 @@ The check copies the accepted commits into project folders under `/workspace`. E
 
 ## Choosing what runs automatically
 
+In manager settings, **Triggers** controls when work happens. **Reports** supplies the shared read-only prompt for scheduled and attention reports. Save a prompt with both triggers off to run it manually from **Work details → Run once**. Linear planning works without a report prompt. **Run limits** applies to automatic manager calls and **Worker limits** applies to coding sessions.
+
 - Leave Watch and routines off to use a manager on demand. **Watch project sessions** is on by default for new managers and records attention changes locally.
 - **Run the prompt when sessions need attention** requires Watch and a daily limit. The daemon groups alerts while busy and waits at least 15 minutes after setup or the last routine. An event report can run without a recurring schedule. Pausing or editing the manager clears pending alerts.
 - **Plan incoming Linear issues** allows one planning request on a new routed draft. The issue description goes to the configured provider. A busy manager or exhausted budget leaves the draft for manual review. Planning never grants a worker permission to run.

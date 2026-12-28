@@ -120,6 +120,34 @@ describe("Work", () => {
     expect(screen.getByLabelText("Message Delivery")).toBeTruthy();
   });
 
+  it("keeps local watch independent from model triggers", async () => {
+    work.go("settings", manager.id);
+    render(WorkWorkspace);
+    const watch = await screen.findByLabelText("Watch project sessions");
+    const prompt = screen.getByLabelText("Read-only prompt");
+    await fireEvent.click(watch);
+    expect(prompt).not.toBeRequired();
+    expect(screen.queryByLabelText("Automatic runs per UTC day")).toBeNull();
+    await fireEvent.click(screen.getByLabelText(/when sessions need attention/));
+    expect(prompt).toBeRequired();
+    expect(screen.getByLabelText("Automatic runs per UTC day")).toHaveAttribute("min","1");
+    await fireEvent.click(watch);
+    expect(prompt).not.toBeRequired();
+    await fireEvent.click(screen.getByLabelText(/on a schedule/));
+    expect(prompt).toBeRequired();
+    expect(screen.getByLabelText("Automatic runs per UTC day")).toHaveAttribute("min","0");
+  });
+
+  it("shows Linear-only triggers without offering an empty report", async () => {
+    read.mockResolvedValue(JSON.stringify({version:1, managers:[{...manager,autoPlan:true,dailyRuns:3}],tickets:[]}));
+    render(WorkWorkspace);
+    await screen.findByLabelText("Message Delivery");
+    if (!screen.queryByRole("complementary")) await fireEvent.click(screen.getByRole("button",{name:"Work details"}));
+    expect(screen.getByText("Plan routed Linear issues")).toBeTruthy();
+    expect(screen.getByText(/0 of 3 automatic runs/)).toBeTruthy();
+    expect(screen.queryByText("Run once")).toBeNull();
+  });
+
   it("only enables paid intake planning after confirmation", async () => {
     work.go("settings", manager.id);
     render(WorkWorkspace);

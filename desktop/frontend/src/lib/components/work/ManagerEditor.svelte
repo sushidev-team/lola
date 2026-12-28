@@ -67,14 +67,14 @@
     e.preventDefault();
     if (automatic || onAttention || autoPlan) {
       const triggers = [automatic && "every " + interval + " minutes when work changes", onAttention && "when sessions need attention", autoPlan && "on new routed Linear issues"].filter(Boolean).join(" and ");
-      confirm.ask({ title: "Enable automatic routines?", subject: name, body: "Run " + triggers + ". Each run uses a model call. Reports and draft plans cannot start workers.",
+      confirm.ask({ title: "Confirm automatic triggers?", subject: name, body: "Run " + triggers + ". Each run uses a model call. Reports and draft plans cannot start workers.",
         detail: dailyRuns ? "Up to " + dailyRuns + " automatic runs per UTC day." : "No daily limit on scheduled calls.",
-        confirmLabel: "Save routine", confirmVariant: "primary", onConfirm: () => void save() });
+        confirmLabel: "Save manager", confirmVariant: "primary", onConfirm: () => void save() });
     } else void save();
   }
   function remove() {
     if (!initial) return;
-    confirm.ask({ title: "Remove manager?", subject: initial.name, body: "Its scheduled routine will also stop.", confirmLabel: "Remove manager",
+    confirm.ask({ title: "Remove manager?", subject: initial.name, body: "Its automatic triggers will also stop.", confirmLabel: "Remove manager",
       onConfirm: async () => { if (await work.change({ op:"removeManager", managerId:initial.id, rev:initial.rev })) work.go("chat"); } });
   }
 </script>
@@ -136,21 +136,20 @@
     <p class="text-sm text-faint">Review memory when changing scope. Leave out credentials and private data.</p>
   </div>
   <fieldset class="mt-2 border-t border-edge pt-3">
-    <legend class="pr-3 font-medium">Routine</legend>
+    <legend class="pr-3 font-medium">Triggers</legend>
     <div class="grid min-w-0 grid-cols-1 gap-4">
       <div class="grid gap-1">
         <label class="flex items-center gap-2"><Checkbox bind:checked={watch} /> Watch project sessions</label>
-        <p class="pl-[22px] text-sm text-faint">Report new PR failures and questions within scope. Uses no model calls.</p>
+        <p class="pl-[22px] text-sm text-faint">Record PR failures and questions locally without a model call. {watch ? "" : "Turn this on to enable attention reports."}</p>
+        {#if watch}
+          <div class="ml-[22px] mt-2 grid gap-1">
+            <label class="flex items-center gap-2"><Checkbox bind:checked={attention} /> Run the prompt when sessions need attention</label>
+            <p class="pl-[22px] text-sm text-faint">Uses a model call. Groups new alerts and waits at least 15 minutes after setup or the last run.</p>
+          </div>
+        {/if}
       </div>
-      <label>Read-only prompt<textarea rows="2" maxlength="4000" placeholder="Summarize changes that need my attention." bind:value={routine}></textarea></label>
-      {#if watch}
-        <div class="grid gap-1">
-          <label class="flex items-center gap-2"><Checkbox bind:checked={attention} /> Run the prompt when sessions need attention</label>
-          <p class="pl-[22px] text-sm text-faint">Uses a model call. Groups new alerts and waits at least 15 minutes after setup or the last run.</p>
-        </div>
-      {/if}
       <div class="grid gap-2">
-        <label class="flex items-center gap-2"><Checkbox bind:checked={automatic} /> Run on a schedule</label>
+        <label class="flex items-center gap-2"><Checkbox bind:checked={automatic} /> Run the prompt on a schedule</label>
         {#if automatic}
           <div class="grid gap-1.5 pl-[22px]">
             <label>Repeat every (minutes)<input type="number" min="15" max="10080" required bind:value={interval} /></label>
@@ -162,20 +161,35 @@
         <label class="flex items-center gap-2"><Checkbox bind:checked={autoPlan} /> Plan incoming Linear issues</label>
         <p class="pl-[22px] text-sm text-faint">Send new routed issue descriptions to the manager provider for draft subtasks. Set work_manager in the project configuration to route issues here.</p>
       </div>
-      {#if onAttention || automatic || autoPlan}
-        <label>Automatic runs per UTC day<input type="number" min={onAttention || autoPlan ? 1 : 0} max="96" required bind:value={dailyRuns} /></label>
-        {#if !onAttention && !autoPlan}<p class="text-sm text-faint">Use 0 for no daily limit.</p>{/if}
-      {/if}
     </div>
   </fieldset>
-  <div class="grid gap-1.5">
-    <label>Daily worker budget (USD)<input type="number" min="0" max="1000000" step="0.01" required bind:value={workerUSD} /></label>
-    <p class="text-sm text-faint">Hold new Work launches once recorded costs reach this amount today. Running sessions continue. Estimates can lag and exclude manager calls. Use 0 for no limit.</p>
-  </div>
-  <div class="grid gap-1.5">
-    <label>Concurrent workers<input type="number" min="0" max="16" required bind:value={workerCap} /></label>
-    <p class="text-sm text-faint">Limits workers launched by this manager across plans. Use 0 to keep the plan, project and workspace limits only.</p>
-  </div>
+  <fieldset class="mt-2 border-t border-edge pt-3">
+    <legend class="pr-3 font-medium">Reports</legend>
+    <div class="grid gap-1.5">
+      <label>Read-only prompt<textarea required={automatic || onAttention} rows="2" maxlength="4000" placeholder="Summarize changes that need my attention." bind:value={routine}></textarea></label>
+      <p class="text-sm text-faint">{automatic || onAttention ? "Required for scheduled and attention reports." : "Optional. Save a prompt to use Run once in Work details."} Linear plans use the incoming issue separately.</p>
+    </div>
+  </fieldset>
+  {#if onAttention || automatic || autoPlan}
+    <fieldset class="mt-2 border-t border-edge pt-3">
+      <legend class="pr-3 font-medium">Run limits</legend>
+      <div class="grid gap-1.5">
+        <label>Automatic runs per UTC day<input type="number" min={onAttention || autoPlan ? 1 : 0} max="96" required bind:value={dailyRuns} /></label>
+        <p class="text-sm text-faint">Reports and Linear plans share this limit, including failed attempts. Manual runs are excluded. {onAttention || autoPlan ? "Choose 1–96 runs." : "Use 0 for no daily limit."}</p>
+      </div>
+    </fieldset>
+  {/if}
+  <fieldset class="mt-2 grid gap-4 border-t border-edge pt-3">
+    <legend class="pr-3 font-medium">Worker limits</legend>
+    <div class="grid gap-1.5">
+      <label>Daily worker budget (USD)<input type="number" min="0" max="1000000" step="0.01" required bind:value={workerUSD} /></label>
+      <p class="text-sm text-faint">Hold new Work launches once recorded costs reach this amount today. Running sessions continue. Estimates can lag and exclude manager calls. Use 0 for no limit.</p>
+    </div>
+    <div class="grid gap-1.5">
+      <label>Concurrent workers<input type="number" min="0" max="16" required bind:value={workerCap} /></label>
+      <p class="text-sm text-faint">Limits workers launched by this manager across plans. Use 0 to keep the plan, project and workspace limits only.</p>
+    </div>
+  </fieldset>
   <div class="flex flex-wrap items-center gap-2 border-t border-edge pt-4">
     <Button type="submit" variant="primary" size="md" loading={work.saving === "manager"} disabled={!!work.saving || !name.trim() || (!all && !projects.length) || ((automatic || onAttention) && !routine.trim())}>{initial ? "Save manager" : forTicket ? "Create manager and continue" : "Create manager"}</Button>
     <Button onclick={() => forTicket ? work.go("tickets") : work.go("chat", initial?.id)}>Cancel</Button>
