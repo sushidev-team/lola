@@ -204,3 +204,20 @@ it('lets a rich trigger own its preview inside a titled row', () => {
   } finally { action.destroy(); stop(); }
   expect(row.title).toBe('Row hint');
 });
+
+it('centers sidebar hints below their controls and keeps them inside the window', () => {
+  vi.useFakeTimers();
+  const node = document.createElement('button');
+  node.dataset.tooltipPlacement = 'bottom';
+  document.body.append(node);
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function(this: HTMLElement) {
+    return this === node ? new DOMRect(80, 52, 70, 24) : new DOMRect(0, 0, 130, 22);
+  });
+  const action = tooltip(node, {text:'Sessions and code', instant:true});
+  node.dispatchEvent(new MouseEvent('mouseenter'));
+  vi.advanceTimersByTime(600);
+  const tip = document.querySelector<HTMLElement>('[role=tooltip]')!;
+  expect(tip.style.left).toBe('50px');
+  expect(tip.style.top).toBe('84px');
+  action.destroy();
+});

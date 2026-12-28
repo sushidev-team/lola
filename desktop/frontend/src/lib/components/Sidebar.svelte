@@ -126,13 +126,13 @@
         <button
           type="button"
           aria-pressed={m.id === (git ? "git" : work ? "work" : "code")}
-          class="mode-btn"
+          class="mode-btn" data-tooltip-placement="bottom" data-tooltip-compact
           title={m.id === "work" ? "Managers and tickets" : m.id === "git" ? "Git workspace (⌘⇧G)" : "Sessions and code"}
           onclick={() => pickMode(m.id)}><Icon name={m.id === "work" ? "layers" : m.id === "git" ? "git-branch" : "code"} size={13} /><span>{m.label}</span></button
         >
       {/each}
     </div>
-    <button type="button" class="palette-hint" class:compact={width < 380} aria-label="Search projects and sessions" title="Search projects, sessions and actions (⌘K)" onclick={() => nav.openOverlay("commands")}>
+    <button type="button" class="palette-hint" data-tooltip-placement="bottom" data-tooltip-compact class:compact={width < 380} aria-label="Search projects and sessions" title="Search projects, sessions and actions (⌘K)" onclick={() => nav.openOverlay("commands")}>
       <Icon name="search" size={13} /><span class="min-w-0 flex-1 truncate text-left">Search</span><kbd>⌘K</kbd>
     </button>
   </div>

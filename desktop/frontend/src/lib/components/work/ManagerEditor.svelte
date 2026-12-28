@@ -80,7 +80,12 @@
           if (!scene?.frames?.length || !scene.layers?.length) throw new Error("Missing artwork");
           if (!stale) result={key,scene};
         } catch (error) {
-          if (!stale) result={key,error:String(error)};
+          const reason=String(error);
+          const message=/unique request ID required|unknown Work action/i.test(reason)
+            ? "Update and restart the Lola daemon to preview avatars."
+            : /timeout|deadline exceeded/i.test(reason) ? "Preview timed out. Restart the desktop app if it was recently updated."
+            : reason.replace(/^Error: /,"").slice(0,160);
+          if (!stale) result={key,error:message};
         }
       });
     },1200);
@@ -183,7 +188,7 @@
         {#if waiting}
           <span role="status" class="text-sm text-accent-ink" title="After a typing pause, the manager provider receives your draft name, instructions and appearance preferences.">Creating avatar… · 1 model call</span>
         {:else if preview?.error}
-          <button type="button" class="text-sm text-orange" title={preview.error} onclick={regenerate}>Preview failed · Retry</button>
+          <button type="button" class="text-sm text-orange" onclick={regenerate}>Retry preview</button>
         {:else if creatingAvatar}
           <span role="status" class="text-sm text-accent-ink">Creating avatar…</span>
         {:else if createAvatar && !preview}
@@ -194,6 +199,9 @@
     </div>
     <Button variant="secondary" size="md" onclick={() => customizing = !customizing}>Customize</Button>
   </div>
+  {#if preview?.error}
+    <p role="status" class="text-sm text-orange">{preview.error}</p>
+  {/if}
   {#if customizing}
     <div class="grid gap-3 rounded-lg border border-line p-3">
       <label>Appearance and motion

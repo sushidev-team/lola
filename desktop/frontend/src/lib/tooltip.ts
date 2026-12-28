@@ -140,7 +140,11 @@ function bindTooltip(node: HTMLElement, content: TooltipContent, delegated = fal
     const cursor = typeof content !== 'string' && content.anchor === 'pointer' ? pointer : undefined;
     let left = cursor ? cursor.x + 12 : anchor.left + 12;
     let top = cursor ? (cursor.y + 18 + rect.height <= window.innerHeight - 8 ? cursor.y + 18 : cursor.y - rect.height - 12) : anchor.top >= rect.height + 8 ? anchor.top - rect.height - 6 : anchor.bottom + 6;
-    if (node.dataset.tooltipPlacement === 'right') {
+    if (node.dataset.tooltipPlacement === 'bottom') {
+      left = anchor.left + (anchor.width - rect.width) / 2;
+      top = anchor.bottom + 8;
+      if (top + rect.height > window.innerHeight - 8) top = anchor.top - rect.height - 8;
+    } else if (node.dataset.tooltipPlacement === 'right') {
       left = anchor.right + 6;
       if (left + rect.width > window.innerWidth - 8) left = anchor.left - rect.width - 6;
       top = anchor.top + (anchor.height - rect.height) / 2;
