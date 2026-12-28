@@ -7,6 +7,7 @@ import (
 )
 
 type AvatarLayer struct {
+	Part   string    `json:"part,omitempty"`
 	Fill   string    `json:"fill"`
 	Points []float64 `json:"points"`
 }
@@ -30,6 +31,11 @@ func ParseAvatar(raw string) *AvatarScene {
 		return nil
 	}
 	for _, l := range s.Layers {
+		switch l.Part {
+		case "", "prop", "hat", "face", "torso", "leftShin", "rightShin":
+		default:
+			return nil
+		}
 		if !avatarFill.MatchString(l.Fill) || len(l.Points) < 6 || len(l.Points) > 64 || len(l.Points)%2 != 0 {
 			return nil
 		}

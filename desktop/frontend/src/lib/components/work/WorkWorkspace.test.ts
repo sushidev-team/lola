@@ -42,7 +42,7 @@ describe("Work", () => {
     expect(outfit("Delivery","",6)).toBe(5);
   });
 
-  it("generates a custom avatar, respects a manual choice and restores automatic mode", async () => {
+  it("previews a fresh avatar without calling the provider until save", async () => {
     work.go("settings");
     const {container}=render(WorkWorkspace);
     const field=await screen.findByLabelText("Name");
@@ -55,11 +55,10 @@ describe("Work", () => {
     expect(screen.queryByText("Creating avatar…")).toBeNull();
     await fireEvent.input(field,{target:{value:"Maintenance bot"}});
     await fireEvent.click(screen.getByLabelText("Customize avatar"));
-    await fireEvent.click(screen.getByLabelText("Choose Delivery Lola"));
-    expect(screen.queryByText("Creating avatar…")).toBeNull();
-    expect(look()).toBe("Delivery");
-    await fireEvent.click(screen.getByText("Automatic"));
-    await waitFor(()=>expect(look()).toBe("Mechanic"),{timeout:4000});
+    expect(screen.queryByText("Automatic")).toBeNull();
+    await fireEvent.click(screen.getByText("Regenerate"));
+    await waitFor(()=>expect(look()).toBe("Custom"),{timeout:4000});
+    expect(screen.getByText("New design on save")).toBeTruthy();
     expect(write).not.toHaveBeenCalled();
   });
 
@@ -70,10 +69,13 @@ describe("Work", () => {
     read.mockResolvedValue(JSON.stringify(work.data));
     const {container}=render(WorkSidebar);
     await waitFor(()=>expect(container.querySelector(".loading")).toBeTruthy());
-    work.data=snapshot({scene:{layers:[{fill:"#ffaa33",points:[0,-30,30,30,-30,30]}],
+    work.data=snapshot({scene:{layers:["prop","hat","face","leftShin","torso"].map(part=>({part,fill:"#ffaa33",points:[0,-30,30,30,-30,30]})),
       frames:[[60,-25,0,0,0,0],[65,-30,10,5,2,4],[70,-32,0,0,0,0]]}});
     await waitFor(()=>expect(container.querySelector('[data-pose="idle"] polygon[fill="#ffaa33"]')).toBeTruthy());
     expect(container.querySelector(".loading")).toBeNull();
+    expect(container.querySelectorAll("[data-costume]")).toHaveLength(5);
+    expect(container.querySelector('[data-joint="neck"] [data-costume="face"]')).toBeTruthy();
+    expect(container.querySelector('[data-joint="hip"] [data-costume="leftShin"]')).toBeTruthy();
   });
 
   it("animates work, manager turns and successful replies, then rests", async () => {
@@ -130,9 +132,9 @@ describe("Work", () => {
     await screen.findByLabelText("Customize avatar");
     expect(sprite()?.getAttribute("data-outfit")).toBe("Delivery");
     await fireEvent.click(screen.getByLabelText("Customize avatar"));
-    await fireEvent.click(screen.getByLabelText("Choose Debugging Lola"));
-    expect(sprite()?.getAttribute("data-outfit")).toBe("Debugging");
-    expect(editor.querySelector("[aria-label='Customize avatar'] [data-outfit]")?.getAttribute("data-outfit")).toBe("Debugging");
+    await fireEvent.click(screen.getByText("Regenerate"));
+    await waitFor(()=>expect(sprite()?.getAttribute("data-outfit")).toBe("Custom"));
+    expect(editor.querySelector("[aria-label='Customize avatar'] [data-outfit]")?.getAttribute("data-outfit")).toBe("Custom");
     await fireEvent.click(screen.getByText("Cancel"));
     expect(sprite()?.getAttribute("data-outfit")).toBe("Delivery");
     expect(write).not.toHaveBeenCalled();
@@ -243,12 +245,14 @@ describe("Work", () => {
     await fireEvent.click(screen.getByText("Create your first ticket"));
     await fireEvent.click(screen.getByText("Delivery"));
     await fireEvent.click(screen.getByLabelText("Customize avatar"));
-    await fireEvent.click(screen.getByLabelText("Choose Quality Lola"));
+    await fireEvent.input(screen.getByLabelText("Appearance and motion"),{target:{value:"A feathered cap"}});
     await fireEvent.click(screen.getByLabelText(/All projects/));
     await fireEvent.click(screen.getByText("Create manager and continue"));
     await screen.findByText("Create ticket");
     expect(payload().manager.watch).toBe(false);
-    expect(payload().manager.avatar).toBe(4);
+    expect(payload().manager.avatarBrief).toBe("A feathered cap");
+    expect(payload().manager.avatarVariant).toBeTruthy();
+    expect(payload().createAvatar).toBe(true);
     expect(payload().manager.interval).toBe(0);
     expect(work.managerID).toBe(manager.id);
     expect(write).toHaveBeenCalledTimes(1);

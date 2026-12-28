@@ -12,11 +12,13 @@ export type Automation = {
   lastRun?:string;
 };
 export type AvatarScene = {
-  layers: {fill:string; points:number[]}[];
+  layers: {part?: "hat"|"face"|"torso"|"leftShin"|"rightShin"|"prop"; fill:string; points:number[]}[];
   frames: number[][];
 };
 
 export type WorkManager = {
+  avatarBrief?: string;
+  avatarVariant?: string;
   scene?: AvatarScene;
   avatarStatus?: "queued" | "running" | "failed";
   automations?:Automation[];

@@ -18,7 +18,12 @@
   const seed = untrack(() => work.seed);
   import { customKey } from "./character";
   import LolaSprite from "./LolaSprite.svelte";
-  import { outfits } from "./lola";
+  let avatarBrief = $state(initial?.avatarBrief ?? "");
+  let variant = $state(initial?.avatarVariant ?? "");
+  function regenerate() {
+    avatar=0;
+    variant=crypto.randomUUID();
+  }
   import { profiles } from "./profiles";
   const preset = untrack(() => work.automation);
   const additional = !!initial && (preset==="security" || preset==="schedule" || preset==="ci");
@@ -46,13 +51,13 @@
   $effect(() => {
     const id = initial?.id ?? (workspace ? "lola" : "");
     if (!id) return;
-    work.previewOutfit = { id, avatar, name, instructions };
+    work.previewOutfit = { id, avatar, name, instructions, variant };
     return () => { work.previewOutfit = undefined; };
   });
   let agent = $state(initial?.agent ?? "");
   const saved = $derived(work.data.managers.find(m=>m.id===initial?.id));
-  const avatarSource = $derived(saved && saved.name===name.trim() && (saved.instructions || "")===instructions && (saved.agent || "")===agent ? saved : undefined);
-  const createAvatar = $derived(!!customKey(name,instructions,avatar) && !avatarSource?.scene && (!avatarSource?.avatarStatus || avatarSource.avatarStatus==="failed"));
+  const avatarSource = $derived(saved && (saved.avatarBrief || "")===avatarBrief && (saved.avatarVariant || "")===variant && saved.name===name.trim() && (saved.instructions || "")===instructions && (saved.agent || "")===agent ? saved : undefined);
+  const createAvatar = $derived(!!customKey(name,instructions,avatar,variant) && !avatarSource?.scene && (!avatarSource?.avatarStatus || avatarSource.avatarStatus==="failed"));
   let projects = $state(initial?.projects.slice() ?? seed.projects?.slice() ?? [...nav.scopeNames]);
   let exclude = $state(initial?.exclude.slice() ?? []);
   let all = $state(initial?.all ?? false);
@@ -93,7 +98,7 @@
   async function save() {
     const ids = new Set(work.data.managers.map(m => m.id));
     const ok = await work.change({ op: "manager", createAvatar: createAvatar || undefined, manager: {
-      id: workspace ? "lola" : initial?.id, rev: initial?.rev, avatar, name, instructions, memory, agent, all, watch,
+      id: workspace ? "lola" : initial?.id, rev: initial?.rev, avatar, avatarBrief, avatarVariant:variant, name, instructions, memory, agent, all, watch,
       workerUSD, workerCap, autoPlan, dependabot, onAttention: onAttention && eventKind === "all", onCI: onAttention && eventKind === "ci", automations:reports, dailyRuns: paid ? dailyRuns : 0,
       projects: all ? [] : projects, exclude, ...schedule, routine,
     }});
@@ -142,29 +147,29 @@
   {/if}
   <div class="flex items-end gap-3">
     <button type="button" class="rounded-lg hover:bg-sel" aria-label="Customize avatar" aria-expanded={customizing} onclick={() => customizing = !customizing}>
-      <LolaSprite {name} {instructions} {avatar} source={avatarSource} size={72} bind:loading={creatingAvatar} preview/>
+      <LolaSprite {name} {instructions} {avatar} {variant} source={avatarSource} size={72} bind:loading={creatingAvatar} preview/>
     </button>
     <div class="grid min-w-0 flex-1 gap-1.5">
       <div class="flex flex-wrap items-center justify-between gap-x-2">
         <label for="manager-name">Name</label>
-        {#if creatingAvatar}<span role="status" class="text-sm text-accent-ink">Creating avatar…</span>{/if}
+        {#if creatingAvatar}<span role="status" class="text-sm text-accent-ink">Creating avatar…</span>
+        {:else if createAvatar}
+          <span class="cursor-help text-sm text-faint" title="One model call sends the name, standing instructions and avatar preferences to the manager provider.">{avatarSource?.avatarStatus==="failed" ? "Save to retry" : variant!==initial?.avatarVariant && variant ? "New design on save" : "Generated on save"}</span>
+        {/if}
       </div>
       <input id="manager-name" required maxlength="100" placeholder="Delivery" bind:value={name} />
     </div>
-    <Button variant="secondary" size="md" onclick={() => customizing = !customizing}>Avatar</Button>
+    <Button variant="secondary" size="md" onclick={() => customizing = !customizing}>Customize</Button>
   </div>
-  {#if createAvatar}
-    <p class="text-sm text-faint">{avatarSource?.avatarStatus==="failed" ? "Animation unavailable. Save to retry." : "Local preview."} Saving sends the name and standing instructions to the manager provider for one animation call.</p>
-  {/if}
   {#if customizing}
-    <div class="flex flex-wrap items-center gap-2">
-      <Button selected={!avatar} onclick={() => avatar = 0}>Automatic</Button>
-      {#each outfits as outfit,i}
-        <button type="button" class="rounded-lg border border-transparent p-1 hover:bg-sel aria-pressed:border-accent" aria-pressed={avatar === i+1} aria-label={"Choose " + outfit + " Lola"} title={outfit} onclick={() => avatar = i+1}>
-          <LolaSprite {name} avatar={i+1} size={54} preview/>
-        </button>
-      {/each}
-      <p class="w-full text-sm text-faint">Automatic matches Lola’s outfit to the name and instructions. Hover or focus to preview her poses.</p>
+    <div class="grid gap-3 rounded-lg border border-line p-3">
+      <label>Appearance and motion
+        <textarea rows="2" maxlength="500" placeholder="Optional outfit, accessories or signature gesture" bind:value={avatarBrief} oninput={() => { if (!variant || variant===initial?.avatarVariant) regenerate(); }}></textarea>
+      </label>
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-sm text-faint">Changes apply when you save.</span>
+        <Button variant="secondary" disabled={!name.trim()} onclick={regenerate}>Regenerate</Button>
+      </div>
     </div>
   {/if}
   <label>Standing instructions<textarea rows="3" maxlength="4000" placeholder="What should this manager do?" bind:value={instructions}></textarea></label>

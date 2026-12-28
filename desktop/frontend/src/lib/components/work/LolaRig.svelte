@@ -50,6 +50,7 @@
   const velocity = stance(0,"idle",0);
   for (const key of Object.keys(velocity) as (keyof typeof velocity)[]) velocity[key] = 0;
   let elapsed = $state(0);
+  const parts = $derived(Object.groupBy(scene?.layers ?? [], layer => layer.part || "prop"));
   const frame = $derived(scene && sceneFrame(scene,elapsed));
   const wrench = $derived(ratchet(elapsed));
   const drafting = $derived(row === 5 && !mechanic);
@@ -99,6 +100,16 @@
   });
   const floor = $derived(skeleton.ankleY-Math.max(reach(joints.hip,joints.knee),reach(joints.farHip,joints.farKnee))-joints.lift);
 </script>
+
+{#snippet costume(part:keyof typeof parts, transform:string)}
+  {#if parts[part]}
+    <g data-costume={part} {transform}>
+      {#each parts[part] ?? [] as layer,i}
+        <polygon points={layer.points.join(" ")} fill={layer.fill} stroke={i===0 ? ink : "none"}/>
+      {/each}
+    </g>
+  {/if}
+{/snippet}
 
 {#snippet paint(paths:Stroke[])}
   {#each paths as path}
@@ -178,9 +189,7 @@
         <g transform="translate(0 {skeleton.forearm}) rotate({-angle-bend-joints.spine})">
           {#if scene && frame}
             <g transform="translate(0 {-30-frame[3]}) rotate({frame[2]})" opacity={pose==="idle" || pose==="working" ? 1 : 0}>
-              {#each scene.layers as layer,i}
-                <polygon points={layer.points.join(" ")} fill={layer.fill} stroke={i===0 ? ink : "none"}/>
-              {/each}
+              {@render costume("prop","")}
             </g>
           {:else}
             <g class="prop" class:working={pose === "working"}>{@render tool()}</g>
@@ -203,12 +212,16 @@
 {/snippet}
 
 {#snippet leg(angle:number,bend:number,side:number)}
+  {@const shin = side===1 ? "rightShin" : "leftShin"}
   <g data-joint={side===1 ? "farHip" : "hip"} transform="translate({side*skeleton.hipX} 0) rotate({angle})">
     {#if art}{@render paint([art.upperLeg])}{:else}
       <path d="M0 0V26" stroke-width="31"/>
       <path d="M0 0V26" stroke={row===0 ? skin : colors[2]} stroke-width="23"/>
     {/if}
     <g transform="translate(0 {skeleton.thigh}) rotate({bend})">
+      {#if parts[shin]}
+        {@render costume(shin,"translate(0 21) scale(.8 .65625)")}
+      {:else}
       {#if art}{@render paint(art.lowerLeg)}{:else}
         <path d="M0 0V24" stroke-width="29"/>
         <path d="M0 0V24" stroke={row===0 ? skin : colors[2]} stroke-width="21"/>
@@ -220,6 +233,7 @@
           <path d="M-13 12H27M3 0H13M4 5H15" stroke-width="3" opacity=".5"/>
         {/if}
       </g>
+      {/if}
     </g>
     {#if !art && row===0}<path d="M-15 -6H14V17H-15Z" fill={colors[2]}/>{/if}
   </g>
@@ -269,7 +283,9 @@
             <path d="M-18 -18L-12 -11M21 -18L27 -11" stroke={colors[1]}/>
           {/if}
         {/if}
-        {#if design}
+        {#if parts.torso}
+          {@render costume("torso","translate(0 -23) scale(1 .8)")}
+        {:else if design}
           <g transform="translate(-10 -28)">
             <rect x="-3" y="-3" width="21" height="21" rx="5" fill={colors[2]} stroke-width="2"/>
             <path d={design.emblem} fill={design.accent} stroke="none"/>
@@ -284,6 +300,8 @@
             {@render paint(pose==="done" ? art.joy : art.eyes)}
             {@render paint([pose==="done" ? art.cheering : art.mouth])}
             {@render paint(art.top)}
+            {@render costume("face","translate(0 -31) scale(1.2 .85)")}
+            {@render costume("hat","translate(0 -80) scale(1.65 .82)")}
           {:else}
             <path d="M-10 -8V5L6 11L13 -8" fill={skin}/>
             <g transform="translate({-head[0]} {face*256-head[1]})">

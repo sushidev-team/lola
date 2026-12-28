@@ -31,7 +31,7 @@
   </div>
   {#if !phone && !work.data.managers.some(m => m.id === "lola")}
     <Button block class="h-auto! gap-2! py-2! text-left {work.page === 'settings' && work.managerID === 'lola' ? 'bg-sel' : ''}" onclick={() => { work.go("settings","lola"); close(); }}>
-      <LolaSprite name="Lola" avatar={work.previewOutfit?.id === "lola" ? work.previewOutfit.avatar : 1} size={44} preview/>
+      <LolaSprite name={work.previewOutfit?.id==="lola" ? work.previewOutfit.name : "Lola"} variant={work.previewOutfit?.id==="lola" ? work.previewOutfit.variant : ""} avatar={work.previewOutfit?.id === "lola" ? work.previewOutfit.avatar : 1} size={44} preview/>
       <span><span class="block font-medium">Lola</span><span class="block text-sm text-faint">Set up workspace manager</span></span>
     </Button>
   {/if}
@@ -39,7 +39,7 @@
     {@const look = work.previewOutfit?.id === m.id ? work.previewOutfit : m}
     <Button block class="h-auto! min-w-0 gap-2! py-2! text-left text-ink! {work.manager?.id === m.id && (work.page === 'chat' || work.page === 'overview') ? 'bg-sel' : ''}"
       onclick={() => { work.go("chat", m.id); close(); }}>
-      <LolaSprite name={look.name} instructions={look.instructions} avatar={look.avatar} manager={m} size={44}/>
+      <LolaSprite name={look.name} variant={work.previewOutfit?.id===m.id ? work.previewOutfit.variant : m.avatarVariant} instructions={look.instructions} avatar={look.avatar} manager={m} size={44}/>
       <span class="min-w-0">
         <span class="block truncate font-medium">{m.name}</span>
         <span class="block truncate text-sm text-faint">{m.paused ? "Paused · " : ""}{m.id === "lola" ? "Workspace · " : ""}{scopeOf(m)}</span>

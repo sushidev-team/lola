@@ -557,9 +557,12 @@ func (x *Image) saveManager(v Manager, c Context, generate bool) error {
 			return errors.New("manager name already in use")
 		}
 	}
+	if !valid(v.AvatarBrief, 500) || !valid(v.AvatarVariant, 64) {
+		return errors.New("invalid avatar preferences")
+	}
 	v.Scene, v.AvatarStatus = nil, ""
 	if v.Avatar == 0 {
-		if old := x.Manager(v.ID); old != nil && old.Name == v.Name && old.Instructions == v.Instructions && old.Agent == v.Agent {
+		if old := x.Manager(v.ID); old != nil && old.Name == v.Name && old.Instructions == v.Instructions && old.Agent == v.Agent && old.AvatarBrief == v.AvatarBrief && old.AvatarVariant == v.AvatarVariant {
 			v.Scene, v.AvatarStatus = old.Scene, old.AvatarStatus
 		}
 		if generate && v.Scene == nil && v.AvatarStatus != "running" {

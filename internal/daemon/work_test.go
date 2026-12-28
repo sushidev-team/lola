@@ -465,7 +465,7 @@ func TestWorkAvatar(t *testing.T) {
 	calls := 0
 	d.planSummarize = func(_ context.Context, _, input string) (string, error) {
 		calls++
-		if !strings.Contains(input, "Orchard") || !strings.Contains(input, "Harvest") || strings.Contains(input, "private") {
+		if !strings.Contains(input, "Orchard") || !strings.Contains(input, "Cotton apron") || !strings.Contains(input, "Harvest") || strings.Contains(input, "private") {
 			t.Error(input)
 		}
 		return `{"layers":[{"fill":"#ffaa33","points":[0,-30,30,30,-30,30]}],"frames":[[60,-25,0,0,0,0],[65,-30,10,5,2,4],[70,-32,0,0,0,0]]}`, nil
@@ -476,6 +476,7 @@ func TestWorkAvatar(t *testing.T) {
 	m := *d.workStore.View().Managers[0]
 	m.Name = "Orchard"
 	m.Instructions = "Harvest"
+	m.AvatarBrief = "Cotton apron"
 	if save(m).AvatarStatus != "queued" {
 		t.Fatal("missing job")
 	}
@@ -486,6 +487,16 @@ func TestWorkAvatar(t *testing.T) {
 		t.Fatal("missing cached scene")
 	}
 	m = *d.workStore.View().Manager(m.ID)
+	m.AvatarVariant = "fresh"
+	if next := save(m); next.Scene != nil || next.AvatarStatus != "queued" {
+		t.Fatal("did not regenerate")
+	}
+	d.workPass(t.Context())
+	d.wg.Wait()
+	m = *d.workStore.View().Manager(m.ID)
+	if calls != 2 || m.Scene == nil {
+		t.Fatal("missing replacement")
+	}
 	m.Instructions = "Changed"
 	if next := save(m); next.Scene != nil || next.AvatarStatus != "queued" {
 		t.Fatal("stale scene")

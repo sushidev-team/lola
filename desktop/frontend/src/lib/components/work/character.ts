@@ -12,12 +12,13 @@ export type Character = {
 
 const originals = new Set([...outfits,"Lola","Security"].map(s=>s.toLowerCase()));
 
-export function customKey(name:string, instructions:string, avatar:number) {
+export function customKey(name:string, instructions:string, avatar:number, variant="") {
   name=name.trim().toLowerCase();
-  if (avatar || !name || originals.has(name)) return "";
+  if (avatar || !name || (!variant && originals.has(name))) return "";
   const brief=instructions.toLowerCase();
   let seed=2166136261;
-  for (const c of name) seed=Math.imul(seed^c.codePointAt(0)!,16777619)>>>0;
+  for (const c of name+variant) seed=Math.imul(seed^c.codePointAt(0)!,16777619)>>>0;
+  if (variant) return [seed,6,0].join("/");
   const maintenance=/\b(updater|updates?|upgrades?|maintenance|maintainer|renovate|dependabot|patching|mechanic)\b/;
   const mechanic=maintenance.test(name) || (!/security|audit|vulnerabilit|cve/.test(name+" "+brief) && maintenance.test(brief));
   const row=mechanic ? 5 : /security|audit|vulnerabilit|cve/.test(name) ? 4 :

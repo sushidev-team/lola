@@ -7,13 +7,14 @@
   import type { WorkManager } from "$lib/work";
   import { activity, completion, outfit, outfits, poses } from "./lola";
 
-  let { name, instructions = "", avatar = 0, size = 40, manager, source, preview = false, loading = $bindable(false) }:
-    {name:string; instructions?:string; avatar?:number; size?:number; manager?: WorkManager; source?: WorkManager; preview?:boolean; loading?:boolean} = $props();
-  const key = $derived(customKey(name,instructions,avatar));
+  let { name, instructions = "", avatar = 0, size = 40, manager, source, variant, preview = false, loading = $bindable(false) }:
+    {name:string; instructions?:string; avatar?:number; size?:number; manager?: WorkManager; source?: WorkManager; variant?:string; preview?:boolean; loading?:boolean} = $props();
+  const origin = $derived(source ?? manager);
+  const recipe = $derived(variant ?? origin?.avatarVariant ?? "");
+  const key = $derived(customKey(name,instructions,avatar,recipe));
   let ready = $state.raw<{key:string; design:Character}>();
   const design = $derived(key ? ready?.key===key ? ready.design : cachedCharacter(key) : undefined);
-  const origin = $derived(source ?? manager);
-  const saved = $derived(key && origin?.name===name.trim() && (origin.instructions || "")===instructions ? origin : undefined);
+  const saved = $derived(key && recipe===(origin?.avatarVariant ?? "") && origin?.name===name.trim() && (origin.instructions || "")===instructions ? origin : undefined);
   const scene = $derived(design && saved?.scene);
   const generating = $derived(!!key && (!design || saved?.avatarStatus==="running" || (saved?.avatarStatus==="queued" && !saved.paused)));
   $effect(()=>{ loading=generating; });
