@@ -34,6 +34,20 @@
     if (!store.flash) return;
     void [nav.view, nav.overlay, nav.focusedTerm, nav.sidebarOpen, confirm.request];
     void place();
+    if (nav.view === "work" && typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(() => void place());
+      const pane = document.querySelector("main [data-work-pane]");
+      if (pane) {
+        const observe = () => {
+          observer.disconnect();
+          observer.observe(pane.querySelector("[data-work-messages]") ?? pane);
+        };
+        observe();
+        const pages = new MutationObserver(observe);
+        pages.observe(pane, {childList:true});
+        return () => { pages.disconnect(); observer.disconnect(); };
+      }
+    }
   });
 
   const ICON: Record<"good" | "warn" | "bad", IconName> = {
@@ -64,7 +78,7 @@
       duration: reduced || overlapsNativePreview(node) ? 0 : 220,
       easing: cubicOut,
       css: (t: number, u: number) =>
-        `opacity:${t}; transform: translateY(${u * -10}px) scale(${0.97 + 0.03 * t});`,
+        `opacity:${t}; transform: translateY(${u * (anchor?.bottom ? 10 : -10)}px) scale(${0.97 + 0.03 * t});`,
     };
   }
   function leave(node: Element) {
@@ -72,7 +86,7 @@
       duration: reduced || overlapsNativePreview(node) ? 0 : 160,
       easing: cubicIn,
       css: (t: number, u: number) =>
-        `opacity:${t}; transform: translateY(${u * -6}px) scale(${0.98 + 0.02 * t});`,
+        `opacity:${t}; transform: translateY(${u * (anchor?.bottom ? 6 : -6)}px) scale(${0.98 + 0.02 * t});`,
     };
   }
 </script>
@@ -86,7 +100,8 @@
 <div
   class="pointer-events-none no-drag fixed top-3 left-1/2 z-[45] w-[min(24rem,calc(100vw-2rem))] -translate-x-1/2 empty:hidden"
   style:left={anchor ? `${anchor.left}px` : undefined}
-  style:top={anchor ? `${anchor.top}px` : undefined}
+  style:top={anchor?.bottom !== undefined ? "auto" : anchor ? `${anchor.top}px` : undefined}
+  style:bottom={anchor?.bottom !== undefined ? `${anchor.bottom}px` : undefined}
   style:width={anchor ? `${anchor.width}px` : undefined}
   role="status"
   aria-live="polite"

@@ -23,6 +23,16 @@ describe("where a toast sits", () => {
     expect(measureToast(document, true)?.top).toBe(92);
     expect(measureToast(document, false)).toEqual({ left: 960, top: 56, width: 384 });
   });
+  it("anchors Work notices below the form and above a conversation composer", () => {
+    box('<main><header></header><div data-work-pane><div data-work-messages></div></div></main>', {
+      main:[300,44,1140,856], header:[300,44,1140,52],
+      "[data-work-pane]":[300,128,860,772], "[data-work-messages]":[300,128,860,640],
+    });
+    vi.spyOn(document.documentElement,"clientHeight","get").mockReturnValue(900);
+    expect(measureToast(document,false)).toEqual({left:730,width:384,bottom:144});
+    document.querySelector("[data-work-messages]")!.remove();
+    expect(measureToast(document,false)).toEqual({left:730,width:384,bottom:12});
+  });
   it("clears a view's own toolbar", () => {
     box(`<main><header></header></main>`, { main: [480, 0, 960, 900], header: [480, 0, 960, 48] });
     expect(measureToast(document, false)?.top).toBe(60);

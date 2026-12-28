@@ -1,8 +1,8 @@
 // Where a toast sits: centred over the pane it speaks about, just under that pane's own chrome, so
-// the title, the tabs and the turn rail stay readable. Never at the bottom: permission cards and the
+// the title, the tabs and the turn rail stay readable. Work anchors above its composer. In sessions, permission cards and the
 // composer live there. Measured from what is on screen, because each view has different chrome.
 
-export type ToastAnchor = { left: number; top: number; width: number };
+export type ToastAnchor = { left: number; top?: number; bottom?: number; width: number };
 
 export const TOAST_GAP = 12;
 const MAX_WIDTH = 384;
@@ -34,6 +34,12 @@ export function measureToast(doc: Document, session: boolean): ToastAnchor | nul
   const main = doc.querySelector("main");
   if (!main || !visible(main)) return null;
   const box = main.getBoundingClientRect();
+  const work = main.querySelector("[data-work-messages]") ?? main.querySelector("[data-work-pane]");
+  if (work && visible(work)) {
+    const pane = work.getBoundingClientRect();
+    const { left, width } = placeToast(pane, pane.top, viewport);
+    return { left, width, bottom: Math.max(0, doc.documentElement.clientHeight - pane.bottom) + TOAST_GAP };
+  }
   const strip = session ? [...main.querySelectorAll("[data-view-strip]")].find(visible) : undefined;
   if (!strip) {
     // A view with its own toolbar draws it at the very top of the pane.

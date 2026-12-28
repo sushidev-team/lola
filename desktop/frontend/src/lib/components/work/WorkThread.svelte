@@ -129,7 +129,7 @@
   }
 </script>
 
-<div class="min-h-0 overflow-y-auto" bind:this={region} onscroll={scroll}>
+<div data-work-messages class="min-h-0 overflow-y-auto" bind:this={region} onscroll={scroll}>
   <div class="mx-auto max-w-[740px] px-5 py-5 [overflow-wrap:anywhere] @2xl:px-8">
     {#if work.ticket}
       <TicketDetail ticket={work.ticket} {openSession} {phone} />

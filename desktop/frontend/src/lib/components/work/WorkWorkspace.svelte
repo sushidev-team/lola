@@ -90,7 +90,7 @@
   </div>
 
   <div class="grid min-h-0 min-w-0" style="grid-template-columns:minmax(0,1fr) {details && !overlay ? '272px' : ''}">
-    <div inert={menu || !!(details && overlay)} class="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
+    <div data-work-pane inert={menu || !!(details && overlay)} class="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
       {#if !work.loaded}
         <p class="px-4 py-6 text-faint" role="status">{work.readError ? "Refresh to reconnect to Work." : "Loading work…"}</p>
       {:else if work.page === "automations" && !phone}
