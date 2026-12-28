@@ -15,13 +15,30 @@ import (
 	"github.com/sushidev-team/lola/internal/agent"
 )
 
+func TestLocalManagerOmitsLinearCredentials(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "helper")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nprintf '%s' \"$LINEAR_API_KEY$CUSTOM_LINEAR$NORMAL\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LINEAR_API_KEY", "secret")
+	t.Setenv("CUSTOM_LINEAR", "secret")
+	t.Setenv("NORMAL", "kept")
+	for _, kind := range []agent.Kind{agent.Claude, agent.Codex} {
+		c := Client{Bin: bin, Agent: kind, OmitEnv: []string{"LINEAR_API_KEY", "CUSTOM_LINEAR"}}
+		out, err := c.Complete(context.Background(), "test", "context")
+		if err != nil || out != "kept" {
+			t.Fatalf("helper %s inherited wrong environment: %v", kind, err)
+		}
+	}
+}
+
 func TestOpenCodeHelperUsesDedicatedDeniedAgent(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "opencode")
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\nprintf '%s' \"$OPENCODE_CONFIG_CONTENT\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("OPENCODE_CONFIG_CONTENT", `{"permission":{"bash":"allow"}}`)
-	out, err := runHelper(context.Background(), agent.OpenCode, bin, t.TempDir(), "", "", "summarize", "untrusted context", time.Second)
+	out, err := runHelper(context.Background(), agent.OpenCode, bin, t.TempDir(), "", "", "summarize", "untrusted context", time.Second, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +58,7 @@ func TestProviderProfilesReachBoundedHelper(t *testing.T) {
 	for _, kind := range []agent.Kind{agent.Claude, agent.Codex, agent.OpenCode} {
 		t.Run(string(kind), func(t *testing.T) {
 			called := false
-			runHelper = func(_ context.Context, got agent.Kind, bin, dir, model, effort, instruction, input string, timeout time.Duration) (string, error) {
+			runHelper = func(_ context.Context, got agent.Kind, bin, dir, model, effort, instruction, input string, timeout time.Duration, omitEnv []string) (string, error) {
 				called = true
 				if got != kind || model != "selected-model" || effort != "high" || input != "context" || instruction != "summarize" || timeout != time.Minute {
 					t.Fatal("profile or context lost")

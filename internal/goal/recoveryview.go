@@ -61,7 +61,7 @@ func (g Goal) Recovery(now time.Time) RecoveryView {
 	}
 	if e := g.Execution; e != nil {
 		v.DeliveryEvidenceURL = e.DeliveryEvidenceURL
-		if g.State == "ready" && e.Final != nil && e.Final.Receipt != "" && e.Delivery == nil {
+		if !g.LocalResult() && g.State == "ready" && e.Final != nil && e.Final.Receipt != "" && e.Delivery == nil {
 			v.Actions = append(v.Actions, "delivery-evidence")
 		}
 		if g.SyncError == "" && g.PendingBrief == "" && (g.State == "paused" || g.State == "blocked") {

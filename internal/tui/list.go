@@ -80,7 +80,7 @@ func (m *rootModel) listView() string {
 		fmt.Fprintf(&b, "daemon: %s   runtime: %s   linear: %s\n\n",
 			goodText.Render("running"),
 			runtimeState,
-			yesNoStyled(l.status.LinearOK, "ok", "error"))
+			linearHealth(l.status.LinearDisabled, l.status.LinearOK, "ok", "error"))
 	} else {
 		b.WriteString(badText.Render("daemon: not running") + faintText.Render("  (start with: lola run)"))
 		if l.statusErr != "" {

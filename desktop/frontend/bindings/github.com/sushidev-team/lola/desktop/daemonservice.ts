@@ -672,3 +672,11 @@ export function Tickets(project: string, scope: string): $CancellablePromise<pro
 export function WorktreeCleanup(scan: boolean): $CancellablePromise<protocol$0.WorktreeCleanupData> {
     return $Call.ByID(719611720, scan);
 }
+
+export function Work(): $CancellablePromise<string> {
+    return $Call.ByID(3636482548);
+}
+
+export function WorkChange(payload: string): $CancellablePromise<string> {
+    return $Call.ByID(3659969892, payload);
+}

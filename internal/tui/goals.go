@@ -347,9 +347,12 @@ func (m *rootModel) goalsLines() []string {
 			"accept-delivery": "Record acceptance of this verified, merged goal revision. Describe what you checked. This does not merge or deploy code.",
 			"publish":         "Create or reconcile the goal parent issue, task issues, dependencies and optional milestone in the configured Linear project. This does not authorize execution.",
 			"pause":           "Hold dispatch, verification and integration. Running workers continue.",
-			"resume":          "Recheck Linear and policy, then resume within accepted budgets.",
+			"resume":          "Recheck project access and policy, then resume within accepted budgets.",
 			"stop-workers":    "Stop current workers; keep files and evidence. Resume to dispatch again.",
 			"cancel":          "End this goal and stop workers. Keep all work. Cannot be resumed.",
+		}
+		if g != nil && g.LocalResult {
+			descriptions["accept-delivery"] = "Accept the verified local commits. Describe what you checked. No push or merge."
 		}
 		body = append(body, descriptions[v.confirm.Action])
 		if v.confirm.Action == "accept-delivery" && g != nil {
@@ -357,15 +360,22 @@ func (m *rootModel) goalsLines() []string {
 			for _, criterion := range g.Acceptance {
 				body = append(body, "  - "+goalText(criterion))
 			}
-			body = append(body, "Delivered revisions:")
+			if g.LocalResult {
+				body = append(body, "Verified local commits:")
+			} else {
+				body = append(body, "Delivered revisions:")
+			}
 			for _, member := range g.Members {
 				body = append(body, fmt.Sprintf("  %s → %s · %s", goalText(member.Repo), goalText(member.Target), goalText(member.Commit)))
 			}
 		}
 		if v.confirm.Action == "publish" && g != nil {
 			body = append(body, fmt.Sprintf("%d tasks. Existing confirmed resources are retained on retry.", len(g.Tasks)))
-			if g.MilestoneName != "" {
+			if len(g.Publication) == 0 && g.MilestoneName != "" {
 				body = append(body, "New milestone: "+goalText(g.MilestoneName))
+			}
+			for _, operation := range g.Publication {
+				body = append(body, goalText(operation))
 			}
 		} else if v.confirm.Action == "accept-delivery" {
 			body = append(body, "", "Acceptance evidence (required): "+goalText(v.reason))
@@ -384,7 +394,11 @@ func (m *rootModel) goalsLines() []string {
 	} else if g != nil {
 		body = append(body, goalText(g.Title)+" · "+g.State, goalText(g.Outcome))
 		if g.SyncError != "" {
-			body = append(body, "Linear needs reconciliation: "+goalText(g.SyncError))
+			if g.Tracker == goal.TrackerLocal {
+				body = append(body, "Project needs review: "+goalText(g.SyncError))
+			} else {
+				body = append(body, "Linear needs reconciliation: "+goalText(g.SyncError))
+			}
 		}
 		if g.Reason != "" && g.HumanAcceptance == nil {
 			body = append(body, goalText(g.Reason))
@@ -392,10 +406,16 @@ func (m *rootModel) goalsLines() []string {
 		if g.Stopping {
 			body = append(body, "Workers stopping or stopped; files retained")
 		}
-		body = append(body, fmt.Sprintf("Revision %d · Linear %s", g.Revision, g.Parent.Identifier))
+		if g.Tracker == goal.TrackerLocal {
+			body = append(body, fmt.Sprintf("Revision %d · Local %s", g.Revision, goalText(g.TicketID)))
+		} else {
+			body = append(body, fmt.Sprintf("Revision %d · Linear %s", g.Revision, g.Parent.Identifier))
+		}
 		if g.RequireHumanAcceptance {
 			if a := g.HumanAcceptance; a != nil {
 				body = append(body, fmt.Sprintf("Human acceptance recorded · reviewed revision %d · %s", a.Revision, goalText(a.AcceptedAt)), goalText(a.Evidence))
+			} else if g.LocalResult {
+				body = append(body, "Awaiting acceptance of verified local commits.")
 			} else if g.Delivered {
 				body = append(body, "Awaiting human acceptance: final deliveries are observed merged.")
 			} else {
@@ -499,6 +519,13 @@ func (m *rootModel) goalsLines() []string {
 		if g != nil {
 			labels := map[string]string{"pause": "p pause", "resume": "r resume", "stop-workers": "x stop workers", "cancel": "c cancel", "accept-delivery": "h accept delivery"}
 			actions := []string{"e recovery and Linear"}
+			if g.Tracker == goal.TrackerLocal {
+				footer = "↑↓ scroll · tab task · s session · f refresh · esc back"
+				actions[0] = "e recovery"
+				if g.LocalResult {
+					labels["accept-delivery"] = "h accept local commits"
+				}
+			}
 			for _, a := range g.Actions {
 				actions = append(actions, labels[a])
 			}

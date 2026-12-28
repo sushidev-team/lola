@@ -11,7 +11,7 @@ import (
 func (g Goal) validateExecution() error {
 	e := g.Execution
 	if e == nil {
-		if !slices.Contains([]string{"draft", "provisioning", "planned"}, g.State) {
+		if !g.canceledHandoff() && !slices.Contains([]string{"draft", "provisioning", "planned"}, g.State) {
 			return errors.New("execution state has no authorization record")
 		}
 		return nil

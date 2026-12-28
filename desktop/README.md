@@ -44,12 +44,16 @@ can reuse `internal/protocol`, `internal/config`, `internal/doctor`, etc.
 
 ## Setup and settings
 
-First-run setup requires only a Linear API key. General settings offer optional
-defaults for the coding agent, theme, agent limits and polling interval. Setup
-opens an empty workspace; use **Add project** when you are ready to choose a
-repository. The TUI follows the same flow: connect Linear, then press Enter to
-finish or use the arrow keys to edit general settings. Press **n** afterward to
-add a project.
+Choose **Start Lola** to open a local Git folder. General settings offer
+optional defaults for the coding agent, theme, agent limits and polling
+interval. Open [Work](../docs/work.md) to create managers and draft local
+tickets. In the TUI, press Enter to skip the key, then Enter to start. Press
+**p** and **n** to add a project or **W** to inspect Work.
+
+To browse Linear issues, add an API key during setup or in **Settings →
+Linear**, then choose the project's team. Automatic pickup is a separate
+project setting and starts off for new projects. Existing projects keep their
+settings.
 
 Model, polling, executable, branch-prefix and review base-flag fields offer
 presets plus a Custom option. Existing values outside the preset list remain

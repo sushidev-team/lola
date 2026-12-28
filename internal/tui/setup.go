@@ -1,4 +1,4 @@
-// First-run setup wizard (P0/P6): a bubbletea flow that collects the Linear
+// First-run setup wizard (P0/P6): a bubbletea flow that accepts an optional Linear
 // API key (validated live and stored in the Keychain) and optional workspace
 // defaults, then writes config.toml (0600) via
 // config.Save. The key value is NEVER logged, written to config.toml, or
@@ -49,7 +49,7 @@ type setupModel struct {
 	key         string // Linear API key (masked in the view, never persisted)
 	validating  bool
 	keyErr      string // last validation error (never contains the key)
-	keySource   string // "keychain" or "env" once the key is stored
+	keySource   string // "skip" leaves any existing source alone, otherwise "keychain" or "env"
 	agent       string
 	theme       string
 	concurrency string
@@ -93,7 +93,7 @@ func Setup() error {
 		return err
 	}
 	if wrote {
-		fmt.Println("setup complete — run `lola` and press n to add a project")
+		fmt.Println("setup complete — run `lola`, press p for projects, then n to add a project")
 	}
 	return nil
 }
@@ -141,7 +141,7 @@ func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.keySource = "keychain"
 		}
-		// Only the key is required. Focus Finish; optional defaults remain
+		// Focus Finish. Optional defaults remain
 		// editable with the arrow keys without walking every field first.
 		m.key = ""
 		m.step = stepConfirm
@@ -243,7 +243,8 @@ func (m *setupModel) advance() (tea.Model, tea.Cmd) {
 	switch m.step {
 	case stepKey:
 		if strings.TrimSpace(m.key) == "" {
-			m.keyErr = "enter your Linear API key"
+			m.key, m.keySource, m.keyErr = "", "skip", ""
+			m.step = stepConfirm
 			return m, nil
 		}
 		m.key = strings.TrimSpace(m.key)
@@ -300,7 +301,7 @@ func (m *setupModel) write() error {
 	if err != nil {
 		return err
 	}
-	if m.keySource != "keychain" && m.keySource != "env" {
+	if m.keySource != "skip" && m.keySource != "keychain" && m.keySource != "env" {
 		return fmt.Errorf("validate your Linear API key first")
 	}
 	interval := config.DefaultPollInterval
@@ -328,12 +329,14 @@ func (m *setupModel) write() error {
 	if err != nil {
 		return err
 	}
-	cfg.Linear.Endpoint = m.endpoint
-	cfg.Linear.APIKeyKeychain, cfg.Linear.APIKeyEnv = "", ""
-	if m.keySource == "keychain" {
-		cfg.Linear.APIKeyKeychain = setupKeychainService
-	} else {
-		cfg.Linear.APIKeyEnv = setupEnvVar
+	if m.keySource != "skip" {
+		cfg.Linear.Endpoint = m.endpoint
+		cfg.Linear.APIKeyKeychain, cfg.Linear.APIKeyEnv = "", ""
+		if m.keySource == "keychain" {
+			cfg.Linear.APIKeyKeychain = setupKeychainService
+		} else {
+			cfg.Linear.APIKeyEnv = setupEnvVar
+		}
 	}
 	cfg.Defaults.ConcurrencyCap = conc
 	cfg.Defaults.GlobalCap = gcap
@@ -419,12 +422,12 @@ func (m *setupModel) viewString() string {
 	if m.fieldErr != "" {
 		footer = append(footer, wrap(badText.Render(m.fieldErr))...)
 	}
-	hint := "enter connect · esc cancel"
+	hint := "enter continue · esc cancel"
 	if m.keySource != "" {
 		hint = "↑/↓ field · ←/→ choice · enter next/start · esc cancel"
 	}
 	footer = append(footer, wrap(faintText.Render(hint))...)
-	header := []string{titleStyle.Render("Lola setup"), ""}
+	header := []string{titleStyle.Render("Lola setup · open a project next"), ""}
 	if m.height > 0 {
 		available := max(1, m.height-len(header)-len(footer)-1)
 		start := max(0, focus-available+1)
@@ -453,11 +456,14 @@ func (m *setupModel) viewString() string {
 
 func (m *setupModel) fieldView(step int) string {
 	if step == stepKey {
+		if m.keySource == "skip" {
+			return "Skipped"
+		}
 		if m.keySource != "" {
 			return "Connected"
 		}
 		if m.key == "" {
-			return "(paste your Linear API key)"
+			return "(optional · enter to skip)"
 		}
 		return maskKey(m.key)
 	}

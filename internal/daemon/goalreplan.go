@@ -81,7 +81,7 @@ func (d *Daemon) runGoalReplan(ctx context.Context, id, operation string) error 
 		}
 		d.mu.Lock()
 		sandbox := d.cfg.Sandbox
-		sandbox.PassEnv = slices.Clone(sandbox.EffectivePassEnv())
+		sandbox.PassEnv = goalPassEnv(d.cfg)
 		p := d.cfg.ProjectByName(g.Project)
 		kind := d.cfg.AgentForProject(g.Project)
 		image := d.cfg.SandboxImageFor(p)
@@ -133,10 +133,7 @@ func (d *Daemon) runGoalReplan(ctx context.Context, id, operation string) error 
 		d.goalMu.Unlock()
 		return err
 	}
-	api, err := d.goalAPI()
-	if err == nil {
-		_, err = d.goalPlacement(ctx, api, current.Project, record.Output.Draft(record.Input.Request).Tasks)
-	}
+	_, _, err := d.goalRoute(ctx, current.Tracker, current.Project, record.Output.Draft(record.Input.Request).Tasks)
 	if err == nil {
 		err = current.Decompose(operation, record.Output.Tasks, time.Now().UTC())
 	}
@@ -160,7 +157,7 @@ func (d *Daemon) goalRepairInput(ctx context.Context, g goal.Goal, r goal.Replan
 			parent = t
 		}
 	}
-	request := goalplan.Request{ID: r.ID, Project: g.Project, Title: parent.Title, Outcome: g.Outcome, Acceptance: slices.Clone(parent.Acceptance), NonGoals: slices.Clone(g.NonGoals), MaxTasks: min(10, g.Execution.Policy.Limits.MaxTasks-len(g.Tasks)), TimeoutSeconds: 180}
+	request := goalplan.Request{Tracker: g.Tracker, ID: r.ID, Project: g.Project, Title: parent.Title, Outcome: g.Outcome, Acceptance: slices.Clone(parent.Acceptance), NonGoals: slices.Clone(g.NonGoals), MaxTasks: min(10, g.Execution.Policy.Limits.MaxTasks-len(g.Tasks)), TimeoutSeconds: 180}
 	if err := request.Normalize(); err != nil {
 		return goalplan.Input{}, err
 	}
@@ -204,27 +201,29 @@ func (d *Daemon) goalRepairInput(ctx context.Context, g goal.Goal, r goal.Replan
 		}
 		in.Members = append(in.Members, goalplan.Member{ID: id, Snapshot: snapshot})
 	}
-	api, err := d.goalAPI()
-	if err != nil {
-		return in, err
-	}
-	labels, err := api.Labels(ctx, g.TeamID)
-	if err != nil {
-		return in, err
-	}
-	workspace, err := api.WorkspaceLabels(ctx)
-	if err != nil {
-		return in, err
-	}
-	for _, l := range append(labels, workspace...) {
-		if !slices.Contains(parent.LabelIDs, l.ID) {
-			continue
+	if !g.Local() {
+		api, err := d.goalAPI()
+		if err != nil {
+			return in, err
 		}
-		item := goalplan.Label{ID: l.ID, Name: l.Name}
-		if l.Parent != nil {
-			item.Group = l.Parent.Name
+		labels, err := api.Labels(ctx, g.TeamID)
+		if err != nil {
+			return in, err
 		}
-		in.Labels = append(in.Labels, item)
+		workspace, err := api.WorkspaceLabels(ctx)
+		if err != nil {
+			return in, err
+		}
+		for _, l := range append(labels, workspace...) {
+			if !slices.Contains(parent.LabelIDs, l.ID) {
+				continue
+			}
+			item := goalplan.Label{ID: l.ID, Name: l.Name}
+			if l.Parent != nil {
+				item.Group = l.Parent.Name
+			}
+			in.Labels = append(in.Labels, item)
+		}
 	}
 	if d.knowledge != nil {
 		in.Knowledge = d.selectKnowledge(ctx, knowledge.Query{Project: g.Project, GoalID: g.ID, Text: parent.Description, MaxBytes: 8000})
@@ -254,58 +253,61 @@ func (d *Daemon) publishGoalReplan(ctx context.Context, id, operation string) er
 	if err := d.goalBindingsCurrent(cctx, g); err != nil {
 		return err
 	}
-	api, err := d.goalAPI()
-	if err != nil {
-		return err
-	}
 	save := func() error { var err error; g, err = d.goals.Save(g); return err }
-	for i, t := range g.Tasks {
-		if !slices.Contains(r.Children, t.ID) {
-			continue
-		}
-		if err := cctx.Err(); err != nil {
-			return err
-		}
-		input := linear.IssueCreate{ID: t.Issue.ID, TeamID: g.TeamID, ProjectID: g.LinearProjectID, MilestoneID: g.Milestone.ID, ParentID: g.Parent.ID, Title: t.Title, Description: g.TaskDescription(t), LabelIDs: t.LabelIDs}
-		binding, err := ensureGoalIssue(cctx, api, t.Issue, input)
+	if !g.Local() {
+		api, err := d.goalAPI()
 		if err != nil {
 			return err
 		}
-		g.Tasks[i].Issue = binding
-		if err = save(); err != nil {
-			return err
-		}
-	}
-	for i, t := range g.Tasks {
-		if !slices.Contains(r.Children, t.ID) {
-			continue
-		}
-		for j, dep := range t.BlockedBy {
+
+		for i, t := range g.Tasks {
+			if !slices.Contains(r.Children, t.ID) {
+				continue
+			}
 			if err := cctx.Err(); err != nil {
 				return err
 			}
-			binding := t.Relations[j]
-			want := linear.GoalRelation{ID: binding.ID, IssueID: g.Tasks[dep-1].Issue.ID, RelatedIssueID: t.Issue.ID, Type: "blocks"}
-			actual, err := api.LookupGoalRelation(cctx, want.IssueID, want.ID)
+			input := linear.IssueCreate{ID: t.Issue.ID, TeamID: g.TeamID, ProjectID: g.LinearProjectID, MilestoneID: g.Milestone.ID, ParentID: g.Parent.ID, Title: t.Title, Description: g.TaskDescription(t), LabelIDs: t.LabelIDs}
+			binding, err := ensureGoalIssue(cctx, api, t.Issue, input)
 			if err != nil {
 				return err
 			}
-			if actual == nil {
-				if binding.Confirmed {
-					return errors.New("replacement dependency removed; refusing recreation")
-				}
-				createErr := api.CreateGoalRelation(cctx, want)
-				actual, err = api.LookupGoalRelation(cctx, want.IssueID, want.ID)
-				if err != nil || actual == nil {
-					return fmt.Errorf("replacement dependency creation unconfirmed: %w", errors.Join(createErr, err, errors.New("missing authoritative relation")))
-				}
-			}
-			if *actual != want {
-				return errors.New("replacement dependency drift")
-			}
-			g.Tasks[i].Relations[j].Confirmed = true
+			g.Tasks[i].Issue = binding
 			if err = save(); err != nil {
 				return err
+			}
+		}
+		for i, t := range g.Tasks {
+			if !slices.Contains(r.Children, t.ID) {
+				continue
+			}
+			for j, dep := range t.BlockedBy {
+				if err := cctx.Err(); err != nil {
+					return err
+				}
+				binding := t.Relations[j]
+				want := linear.GoalRelation{ID: binding.ID, IssueID: g.Tasks[dep-1].Issue.ID, RelatedIssueID: t.Issue.ID, Type: "blocks"}
+				actual, err := api.LookupGoalRelation(cctx, want.IssueID, want.ID)
+				if err != nil {
+					return err
+				}
+				if actual == nil {
+					if binding.Confirmed {
+						return errors.New("replacement dependency removed; refusing recreation")
+					}
+					createErr := api.CreateGoalRelation(cctx, want)
+					actual, err = api.LookupGoalRelation(cctx, want.IssueID, want.ID)
+					if err != nil || actual == nil {
+						return fmt.Errorf("replacement dependency creation unconfirmed: %w", errors.Join(createErr, err, errors.New("missing authoritative relation")))
+					}
+				}
+				if *actual != want {
+					return errors.New("replacement dependency drift")
+				}
+				g.Tasks[i].Relations[j].Confirmed = true
+				if err = save(); err != nil {
+					return err
+				}
 			}
 		}
 	}

@@ -219,10 +219,6 @@
   // the human types an id of their own, after which it is never rewritten.
   let origName = $state("");
   let idAuto = $state(false);
-  // A NEW project turns pickup on once it has a team, since a team is what it
-  // polls. Only until the human sets the Enabled box: after that the box is
-  // theirs, the same fill-only rule as repoAuto/branchAuto.
-  let enabledAuto = $state(false);
 
   // The checkout's branches, offered as suggestions on Default branch. A
   // custom option keeps the input free text, so a path that is not a checkout — or a
@@ -461,7 +457,6 @@
       // Only a NEW project derives its id from the label. An existing id is
       // load-bearing and must not drift when someone edits the label.
       idAuto = d.isNew;
-      enabledAuto = d.isNew && !d.enabled;
       // The seeded "main" is a placeholder, not a choice — the checkout's own
       // default branch replaces it. An existing project's branch is a decision.
       branchAuto = d.isNew;
@@ -496,10 +491,10 @@
       } catch {
         // A stack that cannot be read leaves the picker on its text fallback.
       }
-    } else {
+    } else if (!f.linearDisabled) {
       void loadTeams();
     }
-    if (metaTeam) void loadMeta(metaTeam);
+    if (!f.linearDisabled && metaTeam) void loadMeta(metaTeam);
   });
 
   /**
@@ -534,7 +529,7 @@
   function onTeam(v: string) {
     if (!f || v === f.teamId) return;
     f.teamId = v;
-    if (f.isNew && enabledAuto) f.enabled = !!v;
+    if (!v) f.enabled = false;
     // Team-specific drafts cannot be restored into another team's picker.
     for (const key of ["matchLabels", "onSentSetLabel", "blockedLabelId"] as const) overrideDrafts.delete(key);
     f.projectId = "";
@@ -1090,14 +1085,15 @@
           {/if}
         {/snippet}
         {@render section(role === "stack" ? "Stack and agent" : role === "member" ? "Repository" : "Repository and agent", repository)}
-        {#if d.isNew && role !== "member"}
+        {#if d.isNew && role !== "member" && !d.linearDisabled}
           <!-- The short path for a new project: folder, then team, then the
                states to pick up, all on this first tab. Issue pickup has every
                other filter. -->
           {#snippet newPickup()}
-            <p class="text-sm text-faint">Choose the Linear team whose issues this {role === "stack" ? "stack" : "project"} works on, then the workflow states to pick up. Issue pickup has every other filter.</p>
+            <p class="text-sm text-faint">Choose a team to browse its Linear issues. Automatic pickup is optional.</p>
             {@render teamRow("Linear team")}
             {#if d.teamId}
+              {@render boolRow("Automatic pickup", d.enabled, () => { d.enabled = !d.enabled; }, "Start a session for each matching Linear issue")}
               {#if metaLoading}<p class="text-sm text-faint">Loading workflow states…</p>{/if}
               {@render multiRow("Workflow states", d.stateIds, meta?.states ?? null, (v) => { d.stateIds = v; })}
             {/if}
@@ -1165,7 +1161,7 @@
           {#snippet goals()}
             <label class="flex items-center gap-2 text-ink">
               <Checkbox checked={execution.goalMode}
-                disabled={!execution.goalMode && (execution.sandbox !== "docker" || !d.teamId || !d.projectId)}
+                disabled={!execution.goalMode && (execution.sandbox !== "docker" || !!d.teamId !== !!d.projectId)}
                 onchange={(event) => { execution.goalMode = event.currentTarget.checked; }} />
               Make autonomous goals available
             </label>
@@ -1173,8 +1169,10 @@
             {#if execution.sandbox !== "docker"}
               <p class="text-sm text-warn">Choose Docker workspace above to enable goal mode{execution.goalMode ? ", or turn goal mode off before saving" : ""}.</p>
             {/if}
-            {#if !d.teamId || !d.projectId}
-              <p class="text-sm text-faint">Choose an existing Linear team and project to track goals.</p>
+            {#if !d.teamId && !d.projectId}
+              <p class="text-sm text-faint">Goals are tracked locally in Lola.</p>
+            {:else if !d.teamId || !d.projectId}
+              <p class="text-sm text-faint">Choose both a team and project, or clear both for local tracking.</p>
               <Button size="sm" onclick={() => { tab = "filter"; }}>Choose Linear project</Button>
             {/if}
           {/snippet}
@@ -1393,7 +1391,11 @@
         {/if}
 
         {#snippet pickup()}
-          {@render boolRow("Enabled", d.enabled, () => { d.enabled = !d.enabled; enabledAuto = false; }, "Start a session for each matching Linear issue")}
+          {#if d.linearDisabled}
+            <p class="text-sm text-faint">Connect Linear in Settings to browse issues or enable automatic pickup. You can use local tickets without a connection.</p>
+          {:else}
+            {@render boolRow("Enabled", d.enabled, () => { d.enabled = !d.enabled; }, "Start a session for each matching Linear issue")}
+          {/if}
 
           <div class={rowCls}>
             <span class={labelCls}>Concurrency cap</span>
@@ -1415,7 +1417,7 @@
             </div>
           </div>
         {/snippet}
-        {@render section("Automatic pickup", pickup)}
+        {@render section(d.linearDisabled ? "Session limits" : "Automatic pickup", pickup)}
         {#snippet planGate()}
           {@render inheritBoolRow(
             "Require plan",
@@ -1473,7 +1475,6 @@
           {/if}
 
         {/snippet}
-        {@render section("Issue filters", filters)}
         {#snippet labels()}
           {@render multiRow("Match labels", d.matchLabels, meta?.labels ?? null, (v) => { d.matchLabels = v; }, "matchLabels")}
           {@render idRow(
@@ -1504,8 +1505,13 @@
           {/if}
           <HelpText label="team labels" summary="Labels follow the team." detail="Changing the team clears this project’s label overrides. Inherited workspace labels stay unchanged." />
         {/snippet}
-        {@render section("Labels and repeat pickup", labels)}
+        {#if !d.linearDisabled}
+          {@render section("Issue filters", filters)}
+          {@render section("Labels and repeat pickup", labels)}
+        {/if}
       </div>
+    {:else if shownTab === "writeback" && d.linearDisabled}
+      <p class="text-sm text-faint">Linear write-back is off. Connect Linear in Settings to configure issue updates.</p>
     {:else if shownTab === "writeback"}
       <p class="copy mb-4 text-sm text-faint">What Lola writes back to Linear. “None” leaves the issue as it is.</p>
       <div class="space-y-5">

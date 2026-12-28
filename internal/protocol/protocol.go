@@ -280,6 +280,7 @@ type StatusData struct {
 	WorktreeCleanup *WorktreeCleanupStatus `json:"worktreeCleanup,omitempty"`
 	RuntimeOK       bool                   `json:"runtimeOk"`
 	RuntimeErr      string                 `json:"runtimeErr,omitempty"`
+	LinearDisabled  bool                   `json:"linearDisabled,omitempty"`
 	LinearOK        bool                   `json:"linearOk"`
 	Polls           []PollStatus           `json:"polls"`
 

@@ -10,8 +10,21 @@ package lolaenv
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 )
+
+// Omit removes every assignment for the named credentials, including
+// duplicates in a child process environment. It modifies env in place.
+func Omit(env, names []string) []string {
+	if len(names) == 0 {
+		return env
+	}
+	return slices.DeleteFunc(env, func(pair string) bool {
+		name, _, _ := strings.Cut(pair, "=")
+		return slices.Contains(names, name)
+	})
+}
 
 // Dir is the per-worktree directory lola keeps its session artifacts in,
 // relative to the worktree root. Git-excluded, mode 0700.

@@ -71,5 +71,6 @@ describe("usageGlance", () => {
       ["linear", "Not reachable", undefined, "danger"],
     ]);
     expect(usageGlance(ok(), NOW).health).toEqual([]);
+    expect(usageGlance(ok({ linearDisabled: true, linearOk: false }), NOW).health).toEqual([]);
   });
 });

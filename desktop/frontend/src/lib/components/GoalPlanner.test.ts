@@ -1,14 +1,18 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import GoalPlanner from "./GoalPlanner.svelte";
+import WorkGoal from "./work/WorkGoal.svelte";
+import type { WorkTicket } from "$lib/work";
 import type { Record as Proposal } from "@bindings/internal/goalplan";
 
 const api = vi.hoisted(() => ({ GoalProposals: vi.fn(), GoalProposal: vi.fn(), GoalPropose: vi.fn(), GoalAcceptPlan: vi.fn(), GoalEditPlan: vi.fn() }));
-vi.mock("@bindings/desktop", () => ({ DaemonService: api }));
+const config = vi.hoisted(() => ({ GetProject: vi.fn() }));
+vi.mock("@bindings/desktop", () => ({ DaemonService: api, ConfigService: config }));
 function sample(): Proposal {
  return { id:"proposal-id", goal_id:"goal-id", revision:7, state:"proposed", agent:"codex", image:"image", input_sha256:"digest", started_at:"2026-10-21T12:00:00Z", input:{ request:{id:"proposal-id",project:"nori",title:"Invitations",outcome:"Invite a colleague",acceptance:["Recipient accepts"],non_goals:["Billing"],max_tasks:10,timeout_seconds:180},team_id:"team",linear_project_id:"linear-project",stack:false,members:[],labels:[],knowledge:{lessons:[],references:[]}},output:{tasks:[{title:"Invitation API",description:"Implement invitation endpoints",acceptance:["Acceptance test passes"],apps:["api"],paths:{api:["src/invitations"]},covers:[1]}],unknowns:["Which mail provider is configured?"]} };
 }
 beforeEach(() => {
+ config.GetProject.mockReset().mockResolvedValue({teamId:"",projectId:"",stack:"",execution:{goalMode:true,sandbox:"docker"}});
  api.GoalEditPlan.mockReset().mockResolvedValue({...sample(),revision:8});
  api.GoalProposals.mockReset().mockResolvedValue([]);
  api.GoalProposal.mockReset().mockResolvedValue(sample());
@@ -26,6 +30,38 @@ async function fill() {
  await fireEvent.input(screen.getByLabelText("Acceptance criteria"),{target:{value:"Recipient accepts\n  Expired links fail "}});
 }
 describe("GoalPlanner",()=>{
+ it("shows a connected project its tracker choice and omits the milestone when local",async()=>{
+  config.GetProject.mockResolvedValue({teamId:"team",projectId:"project"});
+  render(GoalPlanner,{project:"nori",onaccepted:vi.fn()});
+  await open(); await fill();
+  await fireEvent.click(screen.getByRole("checkbox",{name:"Keep this goal local"}));
+  expect(screen.queryByText("New milestone name (optional)")).not.toBeInTheDocument();
+  await fireEvent.click(screen.getByRole("button",{name:"Request task proposal"}));
+  expect(api.GoalPropose.mock.calls[0][0]).toMatchObject({tracker:"local",milestone_name:""});
+ });
+ it("transfers only the reviewed ticket revision with an explicit local plan",async()=>{
+  const ticket: WorkTicket = {manager:"manager-1",priority:0,labels:[],reason:"",evidence:"",agent:"",limit:4,created:"",updated:"",id:"LOL-42",rev:9,projects:["nori"],title:"Invitations",brief:"Invite a colleague",criteria:"Recipient accepts",state:"draft",parent:"",link:"",attempts:0,sessions:[],after:[]};
+  const accepted=vi.fn();
+  const proposal=sample();
+  Object.assign(proposal.input.request,{tracker:"local",ticket_id:ticket.id,ticket_revision:ticket.rev});
+  api.GoalPropose.mockResolvedValue(proposal);
+  const {rerender}=render(WorkGoal,{ticket,onaccepted:accepted});
+  await screen.findByRole("button",{name:"Plan a goal"});
+  await open();
+  expect(screen.getByLabelText("Desired outcome")).toHaveValue(ticket.brief);
+  expect(screen.queryByText("Saved proposals")).not.toBeInTheDocument();
+  await fireEvent.click(screen.getByRole("button",{name:"Request task proposal"}));
+  expect(api.GoalPropose.mock.calls[0][0]).toMatchObject({tracker:"local",ticket_id:ticket.id,ticket_revision:9,project:"nori",title:ticket.title,acceptance:[ticket.criteria]});
+  expect(accepted).not.toHaveBeenCalled();
+  await fireEvent.click(await screen.findByRole("checkbox"));
+  // A refresh replaces the ticket object even when the ticket itself is unchanged.
+  await rerender({ticket:{...ticket,projects:[...ticket.projects]},onaccepted:accepted});
+  expect(config.GetProject).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("checkbox")).toBeChecked();
+  await fireEvent.click(screen.getByRole("button",{name:"Accept as local goal"}));
+  await waitFor(()=>expect(accepted).toHaveBeenCalledExactlyOnceWith("goal-id"));
+ });
+
  it("requires review after one bounded proposal and keeps the exact acceptance revision",async()=>{
   const accepted=vi.fn();render(GoalPlanner,{project:"nori",onaccepted:accepted});
   expect(api.GoalProposals).not.toHaveBeenCalled();await open();await fill();

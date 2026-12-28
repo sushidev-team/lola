@@ -13,6 +13,8 @@ import (
 )
 
 func plannerBrief(m *rootModel) *goalPlannerModel {
+	project := m.cfg.ProjectByName(m.goals.project)
+	project.TeamID, project.ProjectID = "team", "project"
 	m.openGoalPlanner(false)
 	p := m.goals.planner
 	p.editor.field("title").text = "Invite teammates"
@@ -333,5 +335,26 @@ func TestGoalPlannerCtrlCProtectsUnsentBriefAndLineEditing(t *testing.T) {
 	m.Update(keyMsg("y"))
 	if _, cmd := m.Update(keyMsg("ctrl+c")); cmd == nil {
 		t.Fatal("ctrl-c should still quit outside a planner")
+	}
+}
+
+func TestLocalGoalPlannerHidesTrackingFieldsAndBuildsLocalRequest(t *testing.T) {
+	m := goalsRoot(t)
+	project := m.cfg.ProjectByName(m.goals.project)
+	project.TeamID, project.ProjectID = "", ""
+	m.openGoalPlanner(false)
+	p := m.goals.planner
+	for _, i := range p.editor.visible() {
+		key := p.editor.fields[i].key
+		if key == "local" || strings.HasPrefix(key, "milestone") {
+			t.Fatal("unbound project offers tracker controls")
+		}
+	}
+	p.editor.field("title").text = "Invitations"
+	p.editor.field("outcome").lines = []string{"Invite a colleague"}
+	p.editor.field("acceptance").lines = []string{"Recipient accepts"}
+	r, err := p.briefRequest(m.goals.project)
+	if err != nil || r.Tracker != goal.TrackerLocal || r.MilestoneName != "" || r.MilestoneID != "" {
+		t.Fatal("incorrect local proposal", err)
 	}
 }

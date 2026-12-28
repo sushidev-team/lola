@@ -200,8 +200,8 @@ func TestLinearNoSourceNotCritical(t *testing.T) {
 	r := Check(context.Background(), cfg)
 
 	lin := result(t, r, checkLinear)
-	if lin.OK {
-		t.Error("linear: OK=true, want false (no source)")
+	if !lin.OK || lin.Detail != "Linear is off." {
+		t.Error("local-only setup should be healthy with Linear off")
 	}
 	if lin.Critical {
 		t.Error("linear: Critical=true, want false (no key source configured)")

@@ -33,7 +33,7 @@ func (g *Goal) Control(action, reason string, now time.Time) error {
 		}
 		verified := e.Final != nil && e.Final.Receipt != ""
 		if g.SyncError != "" || g.PendingBrief != "" || (!verified && !now.Before(e.Deadline)) {
-			return errors.New("reconcile Linear and runtime budget before resuming")
+			return errors.New("reconcile goal status and runtime budget before resuming")
 		}
 		if !verified && (e.ObservedTokens >= e.Policy.Limits.Tokens || (e.Policy.Limits.SpendUSD > 0 && e.ObservedSpendUSD >= e.Policy.Limits.SpendUSD)) {
 			return errors.New("goal usage budget exhausted")

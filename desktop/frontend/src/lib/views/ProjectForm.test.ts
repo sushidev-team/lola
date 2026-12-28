@@ -1324,7 +1324,17 @@ describe("ProjectForm", () => {
       expect(applyPorts).toHaveBeenCalledWith("web", "review", [{ ...ports, after: "3" }]);
     });
 
-    it("picks the team and states on General, and turns pickup on", async () => {
+    it("never loads Linear teams or metadata for a local project", async () => {
+      getProject.mockResolvedValue({ ...fresh(), linearDisabled: true });
+      render(ProjectForm);
+      await fireEvent.click(await screen.findByRole("tab", { name: "Issue pickup" }));
+      expect(await screen.findByText(/Connect Linear in Settings/)).toBeVisible();
+      expect(screen.getByLabelText("Concurrency")).toBeVisible();
+      expect(screen.queryByLabelText("Team")).toBeNull();
+      expect(teamsFn).not.toHaveBeenCalled();
+    });
+
+    it("picks the team and states on General without enabling pickup", async () => {
       getProject.mockResolvedValue(fresh());
       pickFolder.mockResolvedValue("/Users/me/code/nori");
       inspectPath.mockResolvedValue(pathInfo({ path: "/Users/me/code/nori", isRepo: true, repo: "acme/nori", suggestedLabel: "Nori" }));
@@ -1337,7 +1347,7 @@ describe("ProjectForm", () => {
       await fireEvent.click(await screen.findByRole("checkbox", { name: "Todo" }));
       await fireEvent.click(screen.getByRole("button", { name: "Add project" }));
       await waitFor(() => expect(saveProject).toHaveBeenCalled());
-      expect(saveProject.mock.calls[0][0]).toMatchObject({ name: "nori", teamId: "team-uuid-1", stateIds: ["state-1"], enabled: true, path: "/Users/me/code/nori" });
+      expect(saveProject.mock.calls[0][0]).toMatchObject({ name: "nori", teamId: "team-uuid-1", stateIds: ["state-1"], enabled: false, path: "/Users/me/code/nori" });
     });
 
     it("never overrides an Enabled box the human set", async () => {
@@ -1368,6 +1378,7 @@ describe("ProjectForm", () => {
       const team = screen.getByLabelText("Linear team");
       expect(screen.queryByText(/picks up every issue in this team/)).not.toBeInTheDocument();
       await fireEvent.change(team, { target: { value: "team-uuid-1" } });
+      await fireEvent.click(await screen.findByRole("checkbox", { name: "Automatic pickup" }));
       expect(await screen.findByText(/picks up every issue in this team/)).toBeInTheDocument();
       await fireEvent.click(await screen.findByRole("checkbox", { name: "Todo" }));
       expect(screen.queryByText(/picks up every issue in this team/)).not.toBeInTheDocument();

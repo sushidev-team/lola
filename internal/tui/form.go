@@ -438,10 +438,10 @@ func newFormModelKind(cfg *config.Config, existing *config.Project, kind string)
 		f.poll.RequirePlan = cfg.Defaults.RequirePlan
 	}
 	var cmd tea.Cmd
-	if f.poll.TeamID != "" {
+	if cfg.Linear.Configured() && f.poll.TeamID != "" {
 		f.loading = "loading team metadata…"
 		cmd = loadMetaCmd(cfg, f.poll.TeamID, false)
-	} else {
+	} else if cfg.Linear.Configured() {
 		f.loading = "loading teams…"
 		cmd = fetchTeamsCmd(cfg)
 	}
@@ -572,8 +572,8 @@ func (f *formModel) fields() []fieldID {
 			if f.poll.AssigneeMode == "user" {
 				fs = append(fs, fAssigneeUser)
 			}
-			fs = append(fs, fCap)
 		}
+		fs = append(fs, fCap)
 		// Not team-scoped: a teamless project can still set or override the gate.
 		fs = append(fs, fRequirePlan)
 	case tabLabels:
@@ -1019,8 +1019,8 @@ func (f *formModel) cycleAgent() {
 func (f *formModel) toggleBool(cur fieldID) {
 	switch cur {
 	case fGoalMode:
-		if !f.poll.GoalMode && (f.poll.Sandbox != "docker" || f.poll.TeamID == "" || f.poll.ProjectID == "") {
-			f.loadErr = "Goal mode needs Docker workspace and an existing Linear team and project."
+		if !f.poll.GoalMode && (f.poll.Sandbox != "docker" || (f.poll.TeamID == "") != (f.poll.ProjectID == "")) {
+			f.loadErr = "Goal mode needs Docker. Select both Linear IDs or leave both empty."
 			return
 		}
 		f.loadErr = ""
@@ -1793,7 +1793,7 @@ func fieldHelp(fd fieldID) string {
 	case fSandboxImage:
 		return "Container image with the project toolchain and coding agent. Empty uses [sandbox].image, else lola's sandbox image (" + config.DefaultSandboxImage() + ")."
 	case fGoalMode:
-		return "Make goals available for this project or stack. Requires Docker and Linear placement. Each goal still needs a reviewed plan, limits and execution authorization; draft PRs require human merge."
+		return "Make goals available for this project or stack. Requires Docker. Linear tracking is optional. Each goal still needs a reviewed plan, limits and execution authorization; draft PRs require human merge."
 	case fAgent:
 		return "Coding agent this project's sessions spawn; empty inherits [defaults].agent. enter cycles."
 	case fSymlinks:
@@ -1819,7 +1819,7 @@ func fieldHelp(fd fieldID) string {
 	case fEnabled:
 		return "enter toggles · off pauses pickup for this project without discarding its filter."
 	case fTeam:
-		return "Linear team the poll queries issues from."
+		return "Choose a Linear team to browse its issues. Enable polling separately for automatic pickup."
 	case fProject:
 		return "Optional Linear project scope; (none) matches any project."
 	case fCycleMode:

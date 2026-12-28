@@ -26,7 +26,7 @@ func buildCommandTiers() map[string]string {
 	}
 
 	set(protocol.TierRead,
-		"status", "sessions", "projects", protocol.CmdHubStatus,
+		"work", "status", "sessions", "projects", protocol.CmdHubStatus,
 		"panes", "pane",
 		"diff", "checkpoints", "checkpointDiff",
 		"prReadiness", "prs", "tickets",
@@ -66,7 +66,7 @@ func buildCommandTiers() map[string]string {
 
 	set(protocol.TierNever,
 		// Daemon lifecycle and config.
-		"stop", "reload", "renameProject", "bulkProjects",
+		"workChange", "stop", "reload", "renameProject", "bulkProjects",
 		// The agent's in-pane channels.
 		"hookEvent", "agentReport", "planSubmit", "planGate", protocol.CmdReviewPublish, protocol.CmdReviewComplete,
 		// Asked from the Mac's branch graph, which a phone does not have.

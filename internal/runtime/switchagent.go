@@ -40,6 +40,9 @@ func handoffLaunchPrompt(id string, from agent.Kind) string {
 // the kill leaves the worktree intact and the session reads dead — the
 // existing revive path covers it.
 func (n *Native) SwitchAgent(ctx context.Context, s session.Session, kind agent.Kind, reason, paneTail string) (session.Session, error) {
+	if s.WithoutLinear {
+		n = n.withoutLinear()
+	}
 	if s.Kind == session.KindLocal {
 		return s, fmt.Errorf("create a new session to use another agent in this directory")
 	}

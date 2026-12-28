@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"sync"
 	"time"
@@ -80,6 +81,9 @@ func linearClient() (linear.API, error) {
 }
 
 func linearClientFor(cfg *config.Config) (linear.API, error) {
+	if !cfg.Linear.Configured() {
+		return nil, fmt.Errorf("connect Linear in Settings to use this feature")
+	}
 	key, err := secrets.LinearAPIKey(cfg.Linear.APIKeyKeychain, cfg.Linear.APIKeyEnv)
 	if err != nil {
 		return nil, err

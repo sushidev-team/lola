@@ -134,6 +134,9 @@ func (d *Daemon) runGoal(ctx context.Context, id string) error {
 			if err != nil {
 				return d.holdGoal(id, err, false)
 			}
+			if g.Local() && r.Start != g.Sources[member.ID].Commit {
+				return d.holdGoal(id, fmt.Errorf("repository %s advanced during preparation", member.ID), false)
+			}
 			manifest[member.ID] = r.Start
 		}
 		current, _ := d.goals.Get(id)

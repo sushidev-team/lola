@@ -94,6 +94,9 @@ export interface MemberView {
  * all runtime gates when a human submits one.
  */
 export interface Overview {
+    "publication"?: string[] | null;
+    "ticketId"?: string;
+    "tracker"?: string;
     "id": string;
     "revision": number;
     "project": string;
@@ -122,6 +125,7 @@ export interface Overview {
     "runLimit": number;
     "coverage": UsageCoverage;
     "requireHumanAcceptance"?: boolean;
+    "localResult"?: boolean;
     "delivered"?: boolean;
     "humanAcceptance"?: HumanAcceptanceView | null;
     "rollout"?: goalpolicy$0.Rollout | null;

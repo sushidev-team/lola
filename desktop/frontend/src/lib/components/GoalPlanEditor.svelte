@@ -82,7 +82,7 @@
       <Button disabled={busy} onclick={() => void refresh()}>Refresh saved proposal</Button>
     {:else}
       <label class="flex items-start gap-2 text-sm text-ink"><Checkbox bind:checked={acknowledged} disabled={busy} />I reviewed this revision, including dependencies, repository scope and acceptance coverage.</label>
-      <p class="max-w-prose text-sm text-faint">Saving rechecks Linear routing. It makes no model call, creates no issues and starts no workers. Accepting the saved revision as a goal is a separate step.</p>
+      <p class="max-w-prose text-sm text-faint">Saving rechecks repository routing. It makes no model call, creates no issues and starts no workers. Accepting the saved revision as a goal is a separate step.</p>
       <div class="flex flex-wrap gap-2">
         <Button variant="primary" disabled={!acknowledged || busy} onclick={() => void save()}>Save proposal revision</Button>
         <Button disabled={busy} onclick={() => { reviewed = null; acknowledged = false; void focusHeading(); }}>Back to editing</Button>

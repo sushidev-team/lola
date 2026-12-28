@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sushidev-team/lola/internal/work"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"time"
 
 	"github.com/sushidev-team/lola/internal/config"
 	"github.com/sushidev-team/lola/internal/protocol"
@@ -140,6 +142,11 @@ func (d *Daemon) handleRenameProject(ctx context.Context, raw json.RawMessage) (
 		return protocol.RenameProjectData{}, fmt.Errorf("renameProject: save config: %w", err)
 	}
 
+	if d.workStore != nil {
+		if err := d.workStore.Update(func(x *work.Image) error { return x.Rename(from, to, time.Now()) }); err != nil && !errors.Is(err, work.Unchanged) {
+			return protocol.RenameProjectData{}, fmt.Errorf("project renamed on disk, Work references need recovery before restart: %w", err)
+		}
+	}
 	// Move the seen guard so already-dispatched issues stay deduped. A failure
 	// here is logged, not returned: the config rename has landed and is the part
 	// that matters — a missing seen file only costs some re-dispatch.

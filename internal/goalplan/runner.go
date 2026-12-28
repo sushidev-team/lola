@@ -15,6 +15,7 @@ import (
 
 	"github.com/sushidev-team/lola/internal/agent"
 	"github.com/sushidev-team/lola/internal/agentoutput"
+	"github.com/sushidev-team/lola/internal/goal"
 	"github.com/sushidev-team/lola/internal/usage"
 )
 
@@ -83,6 +84,9 @@ func (r Runner) Plan(ctx context.Context, record Record) (out Output, err error)
 	}
 	kind := agent.Kind(record.Agent)
 	instruction := Instruction
+	if record.Input.Request.Tracker != goal.TrackerLocal {
+		instruction += "\n\n" + linearRoutingInstruction
+	}
 	if record.Input.Repair != nil {
 		instruction += "\n\n" + RepairInstruction
 	}

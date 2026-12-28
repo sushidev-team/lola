@@ -30,12 +30,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/sushidev-team/lola/internal/agent"
 	"os"
 	"os/exec"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/sushidev-team/lola/internal/agent"
+	"github.com/sushidev-team/lola/internal/lolaenv"
 )
 
 const (
@@ -74,6 +76,8 @@ var (
 type Client struct {
 	Agent  agent.Kind
 	Effort string
+	// OmitEnv leaves named daemon credentials out of this helper process.
+	OmitEnv []string
 	// Bin is the claude executable; empty resolves "claude" via PATH.
 	Bin string
 	// Model, when non-empty, is passed as `--model <m>`; empty lets claude
@@ -137,10 +141,10 @@ func (c *Client) Complete(ctx context.Context, instruction, contextText string) 
 func (c *Client) complete(ctx context.Context, instruction, contextText string) (string, error) {
 	var out string
 	var err error
-	if (c.Agent == "" || c.Agent == agent.Claude) && c.Effort == "" {
+	if (c.Agent == "" || c.Agent == agent.Claude) && c.Effort == "" && len(c.OmitEnv) == 0 {
 		out, err = runClaude(ctx, c.bin(), c.Dir, c.Model, instruction, contextText, c.timeout())
 	} else {
-		out, err = runHelper(ctx, c.Agent, c.bin(), c.Dir, c.Model, c.Effort, instruction, contextText, c.timeout())
+		out, err = runHelper(ctx, c.Agent, c.bin(), c.Dir, c.Model, c.Effort, instruction, contextText, c.timeout(), c.OmitEnv)
 	}
 	if err != nil {
 		return "", err
@@ -179,7 +183,7 @@ var runClaude = func(ctx context.Context, bin, dir, model, instruction, stdin st
 }
 
 // runHelper keeps helper work bounded and independent of interactive agent settings.
-var runHelper = func(ctx context.Context, kind agent.Kind, bin, dir, model, effort, instruction, stdin string, timeout time.Duration) (string, error) {
+var runHelper = func(ctx context.Context, kind agent.Kind, bin, dir, model, effort, instruction, stdin string, timeout time.Duration, omitEnv []string) (string, error) {
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	kind = agent.Parse(string(kind))
@@ -191,6 +195,9 @@ var runHelper = func(ctx context.Context, kind agent.Kind, bin, dir, model, effo
 	if kind == agent.OpenCode {
 		// This dedicated agent's deny rules apply after global user permissions.
 		cmd.Env = append(os.Environ(), `OPENCODE_CONFIG_CONTENT={"agent":{"lola-context-helper":{"mode":"primary","permission":"deny"}}}`)
+	}
+	if len(omitEnv) > 0 {
+		cmd.Env = lolaenv.Omit(cmd.Environ(), omitEnv)
 	}
 	stdout, stderr := &cappedBuffer{cap: maxOutputBytes}, &cappedBuffer{cap: maxStderrBytes}
 	cmd.Stdout, cmd.Stderr = stdout, stderr

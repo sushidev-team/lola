@@ -106,6 +106,9 @@ export interface RepairContext {
 }
 
 export interface Request {
+    "ticket_id"?: string;
+    "ticket_revision"?: number;
+    "tracker"?: string;
     "id": string;
     "project": string;
     "title": string;

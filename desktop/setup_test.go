@@ -10,7 +10,28 @@ import (
 	"github.com/sushidev-team/lola/internal/config"
 )
 
-func TestSetupNeedsOnlyLinearKey(t *testing.T) {
+func TestSetupWithoutLinear(t *testing.T) {
+	t.Setenv("LOLA_HOME", t.TempDir())
+	t.Setenv("LINEAR_API_KEY", "ambient")
+	kc := stubDesktopKeychain(t, false)
+	path, _ := config.DefaultPath()
+	for _, source := range []string{"", "CUSTOM_LINEAR"} {
+		res, err := (&ConfigService{}).Setup(SetupDTO{LinearKey: "  "})
+		if err != nil || res.EnvVar != "" || res.KeychainStored || kc.key != "" {
+			t.Fatalf("unexpected setup result: %+v %v", res, err)
+		}
+		cfg, err := config.Load(path)
+		if err != nil || cfg.LinearDisabled() != (source == "") || cfg.Linear.APIKeyEnv != source {
+			t.Fatalf("unexpected change to Linear source on setup: %v", err)
+		}
+		cfg.Linear.APIKeyEnv = "CUSTOM_LINEAR"
+		if err := cfg.Save(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestSetupWithLinearKey(t *testing.T) {
 	t.Setenv("LOLA_HOME", t.TempDir())
 	kc := stubDesktopKeychain(t, false)
 	const key = "lin_api_setup_secret"
@@ -75,7 +96,6 @@ func TestSetupRejectsInvalidInputBeforeStoringKey(t *testing.T) {
 		name string
 		edit func(*SetupDTO)
 	}{
-		{"empty key", func(d *SetupDTO) { d.LinearKey = "  " }},
 		{"negative project limit", func(d *SetupDTO) { d.ConcurrencyCap = -1 }},
 		{"negative workspace limit", func(d *SetupDTO) { d.GlobalCap = -1 }},
 		{"invalid interval", func(d *SetupDTO) { d.PollInterval = "tomorrow" }},

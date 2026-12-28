@@ -7,7 +7,7 @@
   import { splitLines } from "../goalplanedit";
   import Button from "./Button.svelte";
   import GoalBrief from "./GoalBrief.svelte";
-  let { goalID, project, disabled = false, onopen = () => {}, onclose = () => {} }: { goalID: string; project: string; disabled?: boolean; onopen?: () => void; onclose?: () => void } = $props();
+  let { goalID, project, local = false, disabled = false, onopen = () => {}, onclose = () => {} }: { goalID: string; project: string; local?: boolean; disabled?: boolean; onopen?: () => void; onclose?: () => void } = $props();
   type Decision = { snapshot: RecoveryView; action: string; reason: string; contract: BriefContract; url: string };
   let open = $state(false), busy = $state(false), uncertain = $state(false), discard = $state(false);
   let data = $state<RecoveryView | null>(null), reviewed = $state<Decision | null>(null);
@@ -75,10 +75,10 @@
 </script>
 
 <div class="border-t border-edge pt-3">
-  {#if !open}<Button variant="secondary" {disabled} onclick={() => void load()}>Recovery and Linear</Button>
+  {#if !open}<Button variant="secondary" {disabled} onclick={() => void load()}>{local ? "Recovery" : "Recovery and Linear"}</Button>
   {:else}
     <section aria-label="Goal recovery" class="space-y-3">
-      <div class="flex flex-wrap items-baseline justify-between gap-2"><h4 class="font-medium text-ink">Recovery and Linear</h4><Button disabled={busy} onclick={close}>Close recovery</Button></div>
+      <div class="flex flex-wrap items-baseline justify-between gap-2"><h4 class="font-medium text-ink">{local ? "Recovery" : "Recovery and Linear"}</h4><Button disabled={busy} onclick={close}>Close recovery</Button></div>
       {#if notice}<p role="status" class="text-sm text-ink">{notice}</p>{/if}
       {#if busy}<p role="status" class="text-sm text-faint">Waiting for the daemon. No repeated submission.</p>{/if}
       {#if error}<p bind:this={alert} tabindex="-1" role="alert" class="selectable whitespace-pre-wrap break-words text-sm text-bad">{error}</p>{/if}
@@ -120,7 +120,7 @@
               </fieldset></form>
             {/if}
           {:else}
-            <p class="text-sm text-faint">This snapshot is local. Reloading it does not contact Linear or start work. Each recovery action is reviewed separately.</p>
+            <p class="text-sm text-faint">This snapshot is local. Reloading it does not start work. Each recovery action is reviewed separately.</p>
             <GoalBrief brief={data.brief} label="Current brief" />
             {#if data.pendingBrief}<p class="text-sm text-warn">A changed Linear brief needs reconciliation.</p><details class="text-sm"><summary class="cursor-pointer text-ink"><Chevron class="disclosure-chevron" />Pending Linear source</summary><p class="selectable mt-2 break-words text-ink">{data.pendingBrief.title}</p><pre class="selectable max-h-64 overflow-auto whitespace-pre-wrap break-words text-faint">{data.pendingBrief.description}</pre></details>{/if}
             {#if data.latestBrief}<details class="text-sm"><summary class="cursor-pointer text-ink"><Chevron class="disclosure-chevron" />Latest accepted brief decision</summary><p class="selectable my-2 break-words text-faint">{data.latestBrief.reason} · {data.latestBrief.acceptedAt}</p><div class="grid gap-4 sm:grid-cols-2"><GoalBrief brief={data.latestBrief.before} label="Previous brief" /><GoalBrief brief={data.latestBrief.after} label="Accepted clarification" /></div></details>{/if}

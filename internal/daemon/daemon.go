@@ -57,6 +57,7 @@ import (
 	"github.com/sushidev-team/lola/internal/statusagent"
 	"github.com/sushidev-team/lola/internal/tmux"
 	"github.com/sushidev-team/lola/internal/usage"
+	"github.com/sushidev-team/lola/internal/work"
 	"github.com/sushidev-team/lola/internal/worktree"
 )
 
@@ -98,9 +99,15 @@ type worker struct {
 }
 
 type Daemon struct {
-	cleanup worktreeInventory
-	log     *log.Logger
-	home    string
+	cleanup      worktreeInventory
+	workReadOnly bool
+	workStore    *work.Store
+	workErr      error
+	workWake     chan struct{}
+	workActive   sync.Map
+	workTurns    sync.Map
+	log          *log.Logger
+	home         string
 
 	// spend is the usage ledger, per-session spend cache and [load] sample
 	// (usage.go). Its own lock; never held while taking mu.
@@ -683,6 +690,12 @@ func newDaemon(cfg *config.Config, lin linear.API, logger *log.Logger, home stri
 		ckptLocks:  map[string]*sync.Mutex{},
 		agent:      newLinearAgentRuntime(),
 	}
+	d.workReadOnly = os.Getenv("LOLA_WORK_READ_ONLY") == "1"
+	d.workWake = make(chan struct{}, 1)
+	d.workStore, d.workErr = work.Open(filepath.Join(home, "state", "work.json"))
+	if d.workErr != nil {
+		logger.Printf("Work disabled: %v", d.workErr)
+	}
 	d.goals, d.goalsErr = goal.Open(filepath.Join(home, "state", "goals.json"))
 	if d.goalsErr != nil {
 		logger.Printf("goal store: %v (issue dispatch held)", d.goalsErr)
@@ -984,10 +997,12 @@ func Run(ctx context.Context) error {
 		d.cfgErr = "config invalid: " + err.Error()
 	}
 
-	if _, err := d.ensureLinear(); err != nil {
-		// Keep the daemon alive; status reports linearOk=false. Never log
-		// the key itself — secrets errors only name the sources tried.
-		logger.Printf("linear API key unavailable: %v", err)
+	if !cfg.LinearDisabled() {
+		if _, err := d.ensureLinear(); err != nil {
+			// Keep the daemon alive; status reports linearOk=false. Never log
+			// the key itself — secrets errors only name the sources tried.
+			logger.Printf("linear API key unavailable: %v", err)
+		}
 	}
 
 	sock := filepath.Join(home, "lola.sock")
@@ -1083,6 +1098,10 @@ func Run(ctx context.Context) error {
 	d.startTimeline()
 	d.wg.Add(1)
 	go d.goalLoop(ctx)
+	if d.workStore != nil && !d.workReadOnly {
+		d.wg.Add(1)
+		go d.workLoop(ctx)
+	}
 
 	// The lola-hub loop (hubwire.go): idle unless [hub].enabled and joined.
 	// Its cycles are shutdown-shielded like the observer's (a claim must not be
@@ -1196,6 +1215,9 @@ func (d *Daemon) ensureLinear() (linear.API, error) {
 	if d.lin != nil {
 		return d.lin, nil
 	}
+	if !d.cfg.Linear.Configured() {
+		return nil, errors.New("connect Linear in Settings to use this feature")
+	}
 	key, err := secrets.LinearAPIKey(d.cfg.Linear.APIKeyKeychain, d.cfg.Linear.APIKeyEnv)
 	if err != nil {
 		d.setLinOK(false)
@@ -1216,6 +1238,9 @@ func (d *Daemon) linearKey() string {
 	d.mu.Lock()
 	kc, env := d.cfg.Linear.APIKeyKeychain, d.cfg.Linear.APIKeyEnv
 	d.mu.Unlock()
+	if kc == "" && env == "" {
+		return ""
+	}
 	key, err := secrets.LinearAPIKey(kc, env)
 	if err != nil {
 		return ""
@@ -1582,6 +1607,7 @@ func (d *Daemon) adoptNativeSessions(ctx context.Context) {
 				// coerce a scanned "working" back to "shell".
 				if prev.Kind != "" {
 					s.Kind = prev.Kind
+					s.WithoutLinear = prev.WithoutLinear
 				}
 				// Local shells carry the preferred Agent too, so their explicit
 				// launch discriminator must survive a restart unchanged.

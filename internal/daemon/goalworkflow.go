@@ -28,7 +28,7 @@ func workflowTarget(p config.Project, stage string) (string, string) {
 // projection pass; a state write does not unlock execution dependencies.
 func (d *Daemon) syncGoalWorkflow(ctx context.Context, id string, now time.Time) error {
 	g, ok := d.goals.Get(id)
-	if !ok {
+	if !ok || g.Local() {
 		return nil
 	}
 	var failures []error
@@ -47,7 +47,7 @@ func (d *Daemon) syncGoalWorkflow(ctx context.Context, id string, now time.Time)
 }
 func (d *Daemon) syncGoalTaskWorkflow(ctx context.Context, id, taskID string, now time.Time) error {
 	g, ok := d.goals.Get(id)
-	if !ok || g.Execution == nil {
+	if !ok || g.Local() || g.Execution == nil {
 		return nil
 	}
 	d.mu.Lock()

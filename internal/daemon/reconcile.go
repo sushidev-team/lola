@@ -84,6 +84,12 @@ func (d *Daemon) reconcile(ctx context.Context) {
 	}
 	d.pruneLeases()
 
+	polls = slices.DeleteFunc(polls, func(p config.Project) bool {
+		return !p.Enabled || p.DedupMode != "label" || p.OnSentSetLabel == ""
+	})
+	if len(polls) == 0 {
+		return
+	}
 	api, err := d.ensureLinear()
 	if err != nil {
 		d.logf("", "reconcile: linear unavailable: %v", err)
@@ -91,9 +97,6 @@ func (d *Daemon) reconcile(ctx context.Context) {
 	}
 
 	for _, p := range polls {
-		if !p.Enabled || p.DedupMode != "label" || p.OnSentSetLabel == "" {
-			continue
-		}
 		d.reconcilePoll(ctx, api, p, counted, now)
 	}
 }

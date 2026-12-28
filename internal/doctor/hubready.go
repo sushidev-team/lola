@@ -89,7 +89,7 @@ func pollingResult(cfg *config.Config) (Result, bool) {
 		}
 	}
 	if len(polls) == 0 {
-		return Result{Name: checkPolling, Detail: "no project polls Linear: give one a team and enable it (hub chores and manual sessions still work)", Fix: FixEnablePoll}, true
+		return Result{Name: checkPolling, OK: true, Detail: "Automatic pickup is off."}, true
 	}
 	return Result{Name: checkPolling, OK: true, Detail: "polling: " + strings.Join(polls, ", ")}, true
 }

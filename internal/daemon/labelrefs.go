@@ -45,7 +45,7 @@ func resolveLabelRefs(ctx context.Context, cfg *config.Config, lin linear.API, p
 			break
 		}
 	}
-	if !need {
+	if !need || (lin == nil && cfg.LinearDisabled()) {
 		return nil, nil
 	}
 	if lin == nil {

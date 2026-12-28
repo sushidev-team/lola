@@ -178,14 +178,15 @@ var _ Checkpointer = checkpoint.Git{}
 // lay over it), the parent's context key, the briefing and an optional agent
 // override.
 type ForkSpec struct {
-	SessionID  string
-	Branch     string
-	Head       string
-	Tree       string
-	ContextKey string
-	Title      string
-	Prompt     string
-	Agent      string
+	WithoutLinear bool
+	SessionID     string
+	Branch        string
+	Head          string
+	Tree          string
+	ContextKey    string
+	Title         string
+	Prompt        string
+	Agent         string
 }
 
 // ForkAgent starts a NEW agent session from a turn checkpoint: a fresh worktree
@@ -193,6 +194,9 @@ type ForkSpec struct {
 // it as uncommitted work (exactly as the parent had them), then the usual agent
 // launch. The parent is not touched. Session Kind=manual: lola owns the branch.
 func (n *Native) ForkAgent(ctx context.Context, p config.Project, f ForkSpec) (session.Session, error) {
+	if f.WithoutLinear {
+		n = n.withoutLinear()
+	}
 	if err := needsCheckout(p, "ForkAgent"); err != nil {
 		return session.Session{}, err
 	}
@@ -232,19 +236,20 @@ func (n *Native) ForkAgent(ctx context.Context, p config.Project, f ForkSpec) (s
 		title = "fork: " + f.Branch
 	}
 	return withAgentState(session.Session{
-		ID:         f.SessionID,
-		Source:     "native",
-		Kind:       session.KindManual,
-		Project:    p.Name,
-		Title:      title,
-		Branch:     f.Branch,
-		Repo:       p.Repo,
-		Worktree:   dir,
-		TmuxName:   f.SessionID,
-		Agent:      string(kind),
-		ContextKey: key,
-		Sandbox:    n.SandboxFor(p.Name),
-		GitPin:     pin,
+		ID:            f.SessionID,
+		WithoutLinear: f.WithoutLinear,
+		Source:        "native",
+		Kind:          session.KindManual,
+		Project:       p.Name,
+		Title:         title,
+		Branch:        f.Branch,
+		Repo:          p.Repo,
+		Worktree:      dir,
+		TmuxName:      f.SessionID,
+		Agent:         string(kind),
+		ContextKey:    key,
+		Sandbox:       n.SandboxFor(p.Name),
+		GitPin:        pin,
 	}, state.AgentStarting), nil
 }
 

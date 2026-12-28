@@ -3,7 +3,7 @@ import { SIDEBAR_DEFAULT, SIDEBAR_MIN, SIDEBAR_MAX, PROJECTS_DEFAULT, clampProje
 // Navigation state: which top-level view is showing, the project scope, the
 // active modal overlay, and the active session in the full-height workspace.
 
-export type View = "cockpit" | "home" | "detail" | "prpicker" | "ticketpicker" | "team";
+export type View = "work" | "cockpit" | "home" | "detail" | "prpicker" | "ticketpicker" | "team";
 // There is no separate "poll" overlay any more: a project IS the poll unit, so
 // the project overlay covers repo setup, filter, labels and write-back in tabs.
 export type Overlay = null | "worktree-cleanup" | "doctor" | "settings" | "project" | "setup" | "update" | "help" | "bestof" | "newsession" | "quick-agent" | "dev-preview" | "commands" | "rename-session" | "activity" | "sshsession" | "sshconnect" | "pr-review" | "goals" | "knowledge" | "broadcast";
@@ -80,6 +80,26 @@ class Nav {
   }
   view = $state<View>("cockpit");
   private gitReturn: { entryRepo: string; view: View; project: string; scoped: boolean; scope: string[]; selectedId: string; focusedTerm: string; sidebarBrowsing: boolean; recents: boolean } | null = null;
+  // Work covers the live session. Drop keyboard focus while it is covered and
+  // remember the visible session independently of Git's existing return target.
+  private coveredSession = "";
+  fromWork = $state("");
+  goWork() {
+    this.pendingMode = null;
+    if (this.inGit) this.returnFromGit();
+    if (this.view === "work") return;
+    this.coveredSession = this.view === "cockpit" ? this.focusedTerm : "";
+    this.view = "work";
+    this.dropFocus();
+  }
+  returnToCode() {
+    if (this.inGit) this.returnFromGit();
+    if (this.view === "work") {
+      this.view = "cockpit";
+      this.focusedTerm = this.coveredSession;
+      this.coveredSession = "";
+    }
+  }
   get inGit() { return this.view === "detail"; }
   private rememberGitReturn(entryRepo: string) {
     this.gitReturn = {
@@ -143,7 +163,7 @@ class Nav {
   }
   focusSessions() {
     // The sessions column is hidden and inert in Git mode, so leave it first (and settle any switch).
-    if (this.inGit) this.returnFromGit();
+    this.returnToCode();
     this.pendingMode = null;
     this.sidebarBrowsing = true;
     this.sidebarOpen = true;

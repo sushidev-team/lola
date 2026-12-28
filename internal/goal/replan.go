@@ -182,9 +182,12 @@ func (g *Goal) Decompose(id string, children []Replacement, now time.Time) error
 		}
 		slices.Sort(deps)
 		draft.BlockedBy = slices.Compact(deps)
-		child := Task{ID: NewID(), TaskDraft: draft, Issue: Binding{ID: NewID()}, DecomposedFrom: parent.ID}
-		for range child.BlockedBy {
-			child.Relations = append(child.Relations, Binding{ID: NewID()})
+		child := Task{ID: NewID(), TaskDraft: draft, DecomposedFrom: parent.ID}
+		if !g.Local() {
+			child.Issue = Binding{ID: NewID()}
+			for range child.BlockedBy {
+				child.Relations = append(child.Relations, Binding{ID: NewID()})
+			}
 		}
 		g.Tasks = append(g.Tasks, child)
 		e.Tasks[child.ID] = TaskProgress{State: "pending"}
@@ -216,7 +219,7 @@ func (g *Goal) CompleteReplan(id string, now time.Time) error {
 				continue
 			}
 			found = true
-			if !t.Issue.Confirmed {
+			if !g.Local() && !t.Issue.Confirmed {
 				return errors.New("replacement issue is unconfirmed")
 			}
 			for _, b := range t.Relations {

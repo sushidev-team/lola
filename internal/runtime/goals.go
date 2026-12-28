@@ -233,7 +233,12 @@ func goalBrief(g goal.Goal, t goal.Task, a goal.Attempt, workspaces []goalwork.W
 	for _, check := range g.Execution.Policy.Checks {
 		fmt.Fprintf(&b, "- %s (%s): `%s`\n", check.ID, check.Member, check.Command)
 	}
-	b.WriteString("\nDo not push, create pull requests, merge into a delivery branch, or change Linear. For each changed repository, create its submission bundle inside that repository:\n\n```sh\ngit bundle create .lola/submission.bundle HEAD ^<assigned-starting-commit>\n```\n\nThen write `submission.json` in this session's top-level workspace with this exact JSON shape (include only changed repositories and their exact HEAD commit IDs):\n\n")
+	if g.Local() {
+		b.WriteString("\nDo not push, create pull requests, or merge into a delivery branch.")
+	} else {
+		b.WriteString("\nDo not push, create pull requests, merge into a delivery branch, or change Linear.")
+	}
+	b.WriteString(" For each changed repository, create its submission bundle inside that repository:\n\n```sh\ngit bundle create .lola/submission.bundle HEAD ^<assigned-starting-commit>\n```\n\nThen write `submission.json` in this session's top-level workspace with this exact JSON shape (include only changed repositories and their exact HEAD commit IDs):\n\n")
 	fmt.Fprintf(&b, "```json\n{\"goal\":%q,\"task\":%q,\"attempt\":%q,\"heads\":{\"member\":\"exact-commit-id\"},\"summary\":\"What changed and what you checked\"}\n```\n", g.ID, t.ID, a.ID)
 	b.WriteString("\nIf blocked, record the concrete blocker with `lola-goal report blocked`. Do not claim incomplete work as a submission. Keep reusable findings in `learnings.json` in this top-level workspace; these are proposals, not policy.\n")
 	return []byte(b.String())
@@ -256,8 +261,9 @@ func (n *Native) goalEnv(g goal.Goal, a goal.Attempt, root string, kind agent.Ki
 	// Strict allowlist: upstream, Linear, SSH and arbitrary project environment
 	// never cross into a goal worker, even if ordinary sandbox PassEnv lists them.
 	allowed := []string{"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "OPENROUTER_API_KEY"}
+	omit := n.Cfg.LinearCredentialNames()
 	for _, name := range n.Cfg.Sandbox.EffectivePassEnv() {
-		if slices.Contains(allowed, name) {
+		if slices.Contains(allowed, name) && !slices.Contains(omit, name) {
 			value, ok := os.LookupEnv(name)
 			if (!ok || value == "") && n.SandboxCredential != nil {
 				value, ok = n.SandboxCredential(name)

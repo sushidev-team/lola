@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import { work } from "$lib/work.svelte";
+  import { nav } from "$lib/nav.svelte";
   import { SvelteSet } from 'svelte/reactivity';
   // Commits whose failing checks a person already sent, for the life of the window: the panel remounts
   // with every session switch and must not offer the same message twice.
@@ -295,7 +297,18 @@
                 <li><button type="button" onclick={() => open(thread.url || current!.url)} aria-label={`Open review thread: ${thread.summary || thread.preview || thread.path}`} title={thread.summary ? 'AI summary · open original comment on GitHub' : undefined}>
                   <span class="preview">{thread.summary || thread.preview || 'Open conversation on GitHub'}</span>
                   <span class="thread-context"><span class="path" use:tooltip={thread.path}>{thread.path.split('/').pop()}{thread.line ? `:${thread.line}` : ''}</span>{#if thread.outdated}<span class="outdated">Outdated</span>{/if}<Icon name="external-link" size={10} class="thread-link" /></span>
-                </button></li>
+                </button>
+                  {#if !phone}
+                    <Button size="xs" onclick={() => {
+                      if (nav.overlay === "pr-review") nav.closeOverlay();
+                      work.promote({
+                        title: thread.summary || thread.preview || thread.path,
+                        brief: [thread.path, thread.preview].filter(Boolean).join("\n"),
+                        projects: [session.project], link: thread.url || current?.url,
+                      });
+                    }}><Icon name="list-checks" size={13} />Create local ticket</Button>
+                  {/if}
+                </li>
               {/each}
             </ul>
             {#if group.items.length > 3}

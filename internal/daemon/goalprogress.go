@@ -23,7 +23,7 @@ func (d *Daemon) syncGoalProgress(ctx context.Context) {
 		if cctx.Err() != nil {
 			return
 		}
-		if g.Execution == nil {
+		if g.Local() || g.Execution == nil {
 			continue
 		}
 		one, stop := context.WithTimeout(cctx, 3*time.Second)

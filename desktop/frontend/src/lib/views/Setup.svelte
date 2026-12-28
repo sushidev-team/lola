@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { ConfigService } from "@bindings/desktop";
+  import { nav } from "$lib/nav.svelte";
   import { store } from "$lib/store.svelte";
   import PresetInput from "$lib/components/PresetInput.svelte";
   import AgentModelFields from "$lib/components/AgentModelFields.svelte";
@@ -13,10 +14,7 @@
   import Icon from "$lib/components/Icon.svelte";
   import { agentName } from "$lib/ssh";
 
-  // First-run setup connects Linear and saves workspace defaults. Repositories
-  // are added from the empty workspace after setup, just as in the TUI.
   let key = $state("");
-  let keyField: HTMLInputElement;
   let keyState = $state<"idle" | "checking" | "ok" | "bad">("idle");
   let keyMsg = $state("");
   let agent = $state("claude");
@@ -32,10 +30,10 @@
   const limitsInvalid = $derived(invalidLimit(concurrencyCap) || invalidLimit(globalCap));
   // A check in flight does not disable "Start Lola": the blur that starts it
   // lands just before the click, and submit waits for that same check.
-  const canSubmit = $derived(key.trim() !== "" && !limitsInvalid && !submitting);
+  const canSubmit = $derived(!limitsInvalid && !submitting);
   // The checklist's key row follows this screen's own check: no config exists
   // yet, so the doctor has no key to look at.
-  const keyItem = $derived(keyState === "ok" ? "ok" : keyState === "bad" ? "todo" : "unknown");
+  const keyItem = $derived(!key.trim() ? "next" : keyState === "ok" ? "ok" : keyState === "bad" ? "todo" : "unknown");
 
   // Linear's page for personal API keys. Opened by the system browser, never
   // window.open: through the daemon when one runs, else through the app,
@@ -54,7 +52,6 @@
 
   onMount(() => {
     let active = true;
-    keyField.focus();
     void ConfigService.Themes().then((allowed) => {
       const known = THEME_IDS.filter((id) => (allowed ?? []).includes(id));
       if (active && known.length) themeIds = known;
@@ -98,23 +95,23 @@
     submitting = true;
     error = "";
     try {
-      // Validate automatically so completing setup needs no separate click.
-      // A failure is said next to the key, where the fix is typed. Nothing is
-      // saved and no daemon starts until Linear accepted this exact key.
-      if (pending) await pending;
-      if (keyState !== "ok" || key.trim() !== values.linearKey) {
-        keyState = "idle";
-        await validateKey();
+      if (values.linearKey) {
+        if (pending) await pending;
+        if (keyState !== "ok" || key.trim() !== values.linearKey) {
+          keyState = "idle";
+          await validateKey();
+        }
+        if (keyState !== "ok") return;
       }
-      if (keyState !== "ok") return;
       const res = await ConfigService.Setup(values);
       key = "";
       store.hasConfig = true;
       // Configuration is saved. A cosmetic bridge read must not hold the
       // first-run screen open or delay starting the daemon.
       void appearance.init().catch(() => {});
-      store.setFlash(res.message || "Setup complete. Add a project when you’re ready.", res.keychainStored ? "good" : "warn");
+      store.setFlash(res.message || "Setup complete. Add a project when you’re ready.", !values.linearKey || res.keychainStored ? "good" : "warn");
       await store.startDaemon();
+      if (!store.projects.length) nav.openOverlay("project", "");
     } catch (e) {
       error = String(e);
     } finally {
@@ -123,55 +120,14 @@
   }
 </script>
 
-{#snippet step(n: number)}
-  <span class="grid size-6 place-items-center rounded-full bg-sel num text-sm text-ink-2" aria-hidden="true">{n}</span>
-{/snippet}
-
 <div class="grid h-full overflow-y-auto p-4 sm:p-6">
   <div class="m-auto w-full max-w-lg py-4">
-    <h1 class="text-xl text-ink">Welcome to Lola</h1>
-    <p class="mt-1 mb-8 text-ink-2">Lola watches Linear and starts a coding agent for each issue you choose. </p>
+    <h1 class="text-xl text-ink">Open a project</h1>
+    <p class="mt-1 mb-8 text-ink-2">Start Lola, then choose a local Git folder. Create tickets and run coding agents without a Linear account.</p>
 
     <form onsubmit={(event) => { event.preventDefault(); void submit(); }}>
       <fieldset disabled={submitting} class="grid min-w-0 gap-8">
-        <div class="grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3">
-          {@render step(1)}
-          <div class="min-w-0">
-            <h2 class="text-lg text-ink">Connect Linear</h2>
-            <label for="setup-linear-key" class="mt-3 mb-1.5 block text-ink">Linear API key</label>
-            <div class="flex gap-2">
-              <input
-                id="setup-linear-key"
-                type="password"
-                autocomplete="off"
-                required
-                bind:this={keyField}
-                class="min-w-0 flex-1 rounded border border-edge bg-canvas px-2 py-1.5 font-mono text-ink placeholder:text-placeholder"
-                placeholder="lin_api_…"
-                bind:value={key}
-                oninput={() => { keyState = "idle"; keyMsg = ""; }}
-                onblur={() => { if (keyState === "idle") void validateKey(); }}
-              />
-              <Button variant="secondary" size="md" disabled={!key.trim() || keyState === "checking"} onclick={validateKey}>
-                {keyState === "checking" ? "Checking…" : "Validate"}
-              </Button>
-            </div>
-            {#if keyState === "ok"}<p class="mt-1.5 flex items-center gap-1.5 text-sm text-ink" role="status"><Icon name="check" size={14} class="text-good" />{keyMsg}</p>{/if}
-            {#if keyState === "bad"}<p class="mt-1.5 text-sm text-bad" role="alert">{keyMsg}</p>{/if}
-            <div class="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 text-sm text-faint">
-              <span>Stored in the macOS Keychain when you start.</span>
-              <Button size="xs" class="-mr-2 text-info!" onclick={openKeyHelp}>Where do I get a Linear key?</Button>
-            </div>
-            {#if helpErr}<p class="mt-1 text-sm text-warn">{helpErr}</p>{/if}
-          </div>
-        </div>
-
-        <!-- What else stands between install and a first agent on a real issue,
-             re-checked whenever the window comes back from a terminal. -->
-        <div class="grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3">
-          {@render step(2)}
-          <SetupChecklist setup linearKey={keyItem} />
-        </div>
+        <SetupChecklist setup linearKey={keyItem} />
 
         <div class="grid gap-4 border-t border-edge pt-4">
           <Disclosure label="Defaults" hint={`${agentName(agent)}, ${concurrencyCap ?? 2} per project, ${globalCap ?? 4} in total`} class="-ml-2.5">
@@ -200,11 +156,37 @@
               <p class="text-sm text-faint sm:col-span-2">You can change these later in Settings.</p>
             </div>
           </Disclosure>
+          <Disclosure label="Connect Linear" hint="Optional" class="-ml-2.5">
+            <div class="pl-2.5">
+              <label for="setup-linear-key" class="mt-3 mb-1.5 block text-ink">Linear API key</label>
+              <div class="flex gap-2">
+                <input
+                  id="setup-linear-key"
+                  type="password"
+                  autocomplete="off"
+                  class="min-w-0 flex-1 rounded border border-edge bg-canvas px-2 py-1.5 font-mono text-ink placeholder:text-placeholder"
+                  placeholder="lin_api_…"
+                  bind:value={key}
+                  oninput={() => { keyState = "idle"; keyMsg = ""; }}
+                  onblur={() => { if (keyState === "idle") void validateKey(); }}
+                />
+                <Button variant="secondary" size="md" disabled={!key.trim() || keyState === "checking"} onclick={validateKey}>
+                  {keyState === "checking" ? "Checking…" : "Validate"}
+                </Button>
+              </div>
+              {#if keyState === "ok"}<p class="mt-1.5 flex items-center gap-1.5 text-sm text-ink" role="status"><Icon name="check" size={14} class="text-good" />{keyMsg}</p>{/if}
+              {#if keyState === "bad"}<p class="mt-1.5 text-sm text-bad" role="alert">{keyMsg}</p>{/if}
+              <div class="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 text-sm text-faint">
+                <span>Stored in the macOS Keychain when you start.</span>
+                <Button size="xs" class="-mr-2 text-info!" onclick={openKeyHelp}>Where do I get a Linear key?</Button>
+              </div>
+              {#if helpErr}<p class="mt-1 text-sm text-warn">{helpErr}</p>{/if}
+            </div>
+          </Disclosure>
           {#if limitsInvalid}<p class="text-sm text-bad" role="alert">Agent limits must be whole numbers of at least 1.</p>{/if}
           {#if error}<p class="text-sm text-bad" role="alert">{error}</p>{/if}
 
           <div class="flex items-center justify-end gap-3">
-            {#if !key.trim()}<span class="text-sm text-faint">Paste a Linear key to start.</span>{/if}
             <Button type="submit" variant="primary" size="md" class="px-4" disabled={!canSubmit} loading={submitting}>
               {submitting ? "Starting…" : "Start Lola"}
             </Button>

@@ -5,6 +5,7 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -69,6 +70,9 @@ func saveTeamCache(teamID string, m *teamMeta) error {
 // newLinearAPI builds a client from the configured endpoint and the API key
 // resolved via Keychain/env. The key itself is never logged or displayed.
 func newLinearAPI(cfg *config.Config) (linear.API, error) {
+	if !cfg.Linear.Configured() {
+		return nil, fmt.Errorf("connect Linear in Settings to use this feature")
+	}
 	key, err := secrets.LinearAPIKey(cfg.Linear.APIKeyKeychain, cfg.Linear.APIKeyEnv)
 	if err != nil {
 		return nil, err
