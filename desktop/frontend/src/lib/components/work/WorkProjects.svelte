@@ -11,9 +11,9 @@
 <fieldset>
   <legend class="mb-1.5">{label} · {selected.length}</legend>
   {#if names.length > 8}<input type="search" placeholder="Filter projects" aria-label="Filter projects" bind:value={query} />{/if}
-  <div class="max-h-44 overflow-y-auto rounded-lg border border-edge p-1.5">
+  <div class="max-h-[206px] overflow-y-auto rounded-lg border border-edge p-1">
     {#each options as id (id)}
-      <label class="flex items-center gap-2 rounded-md p-1.5 hover:bg-sel">
+      <label class="flex items-center gap-2 min-h-8 rounded-md px-1.5 py-1 hover:bg-sel">
         <Checkbox checked={selected.includes(id)} onchange={() => selected = selected.includes(id) ? selected.filter(n => n !== id) : [...selected, id]} />
         <span class="truncate">{store.displayNameFor(id)}</span>
         {#if !names.includes(id)}
@@ -23,7 +23,7 @@
         {/if}
       </label>
     {:else}
-      <p class="px-2 text-faint">{query ? "No matches" : "No available projects"}</p>
+      <p class="px-1.5 py-2 text-faint">{query ? "No matches" : "No available projects"}</p>
       {#if !store.projects.length}<Button variant="accent" onclick={() => nav.openOverlay("project")}>Add project</Button>{/if}
     {/each}
   </div>

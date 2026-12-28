@@ -667,16 +667,22 @@ export function Tickets(project: string, scope: string): $CancellablePromise<pro
 }
 
 /**
- * WorktreeCleanup reads the current inventory. A scan request wakes the background worker.
+ * Work returns the versioned work snapshot without crossing a JS number boundary for request IDs.
  */
-export function WorktreeCleanup(scan: boolean): $CancellablePromise<protocol$0.WorktreeCleanupData> {
-    return $Call.ByID(719611720, scan);
-}
-
 export function Work(): $CancellablePromise<string> {
     return $Call.ByID(3636482548);
 }
 
+/**
+ * WorkChange queues model turns and launches. A successful response means durable acceptance.
+ */
 export function WorkChange(payload: string): $CancellablePromise<string> {
     return $Call.ByID(3659969892, payload);
+}
+
+/**
+ * WorktreeCleanup reads the current inventory. A scan request wakes the background worker.
+ */
+export function WorktreeCleanup(scan: boolean): $CancellablePromise<protocol$0.WorktreeCleanupData> {
+    return $Call.ByID(719611720, scan);
 }

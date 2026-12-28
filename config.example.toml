@@ -760,6 +760,11 @@ endpoint = "https://api.linear.app/graphql"
 # ("lola-nori-app-eng-42"). Keep it slug-shaped; changing it is a rename that
 # only succeeds while the project has no live sessions.
 name = "nori-app"
+# Optional for standalone polls. Route new matches to a manager as linked
+# drafts. With a trusted label ID, new issues bearing it use normal dispatch
+# instead, including its write-back. See docs/work.md before enabling.
+# work_manager = "manager-1"
+# work_auto_label_id = "linear-label-uuid"
 # label is the free-text display name the UIs show. Optional — empty falls back
 # to `name`. Nothing keys by it, so it is safe to change at any time.
 label = "Nori App"

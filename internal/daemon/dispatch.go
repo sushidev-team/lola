@@ -18,6 +18,7 @@ import (
 	"github.com/sushidev-team/lola/internal/protocol"
 	"github.com/sushidev-team/lola/internal/session"
 	"github.com/sushidev-team/lola/internal/state"
+	"github.com/sushidev-team/lola/internal/work"
 )
 
 // SeenTTL is the label-mode race-guard window: a seen entry younger than
@@ -274,6 +275,11 @@ func (d *Daemon) tick(ctx context.Context, name string, dryRun bool) (protocol.P
 	pollRepo := d.cfg.PollRepo(pp) // the project's repo (PR checks)
 	nat := d.native                // snapshot under d.mu: reload may swap it concurrently
 	project := p                   // the poll IS the project
+	var intake work.Project
+	defaultManagerAgent := d.cfg.AgentForProject("")
+	if p.WorkManager != "" {
+		intake = workProject(d.cfg, p)
+	}
 	// The coding-agent binary this project spawns (per-project override →
 	// [defaults].agent → "claude"): the health gate must confirm THAT binary
 	// is on PATH, not always "claude". Resolved under the config lock.
@@ -487,6 +493,16 @@ func (d *Daemon) tick(ctx context.Context, name string, dryRun bool) (protocol.P
 			skip(is, "no app of the stack matches its labels")
 			continue
 		}
+		if p.WorkManager != "" {
+			if p.WorkAutoLabel == "" || !slices.Contains(is.LabelIDs, p.WorkAutoLabel) {
+				skip(is, d.intakeWork(p.WorkManager, defaultManagerAgent, intake, is, now, dryRun))
+				continue
+			}
+			if why := d.workRouteHold(p.WorkManager, intake, is); why != "" {
+				skip(is, why)
+				continue
+			}
+		}
 		candidates = append(candidates, is)
 	}
 
@@ -578,6 +594,13 @@ func (d *Daemon) tick(ctx context.Context, name string, dryRun bool) (protocol.P
 		// if that state write fails). In-flight covers the transient spawn window;
 		// across a crash/restart in that window a state-mode issue is instead
 		// shielded by the live-native-session guard in the candidate loop above.
+		if p.WorkManager != "" {
+			if why := d.workRouteHold(p.WorkManager, intake, is); why != "" {
+				release()
+				skip(is, why)
+				continue
+			}
+		}
 		if err := d.claimOrdinaryIssue(is.ID, is.Identifier, is.Description, is.IssueRelations); err != nil {
 			release()
 			m.Action, m.Reason = "skipped", err.Error()
@@ -640,6 +663,9 @@ func (d *Daemon) tick(ctx context.Context, name string, dryRun bool) (protocol.P
 			continue
 		}
 		spawned += cost
+		if p.WorkManager != "" {
+			d.recordRoutedSessions(p.WorkManager, intake, is, spawnedSess)
+		}
 		d.status.setLastSpawn(name, time.Now())
 		d.logf(name, "spawned %s into %s", is.Identifier, spawnTarget)
 		m.Action = "spawned"

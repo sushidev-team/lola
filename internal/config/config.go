@@ -97,6 +97,9 @@ type ProjectInherits struct {
 // it polls Linear iff TeamID is set (and Enabled). Validation here is purely
 // static — path-exists / is-a-git-repo checks live in the runtime layer.
 type Project struct {
+	// Keep zero values out of the JSON fingerprint of existing Work grants.
+	WorkManager   string `toml:"work_manager,omitempty" json:",omitempty"`
+	WorkAutoLabel string `toml:"work_auto_label_id,omitempty" json:",omitempty"`
 	// Empty uses the workspace default at read time; never copied into projects.
 	CommitInstructions string `toml:"commit_instructions,omitempty"`
 
@@ -608,6 +611,8 @@ type fileConfig struct {
 // Inherits bitmap (a SET bit means "inherit this key from [defaults]"); see
 // projectFromFile / projectToFile for the translation.
 type fileProject struct {
+	WorkManager   string `toml:"work_manager,omitempty"`
+	WorkAutoLabel string `toml:"work_auto_label_id,omitempty"`
 	// Empty uses the workspace default at read time; never copied into projects.
 	CommitInstructions string `toml:"commit_instructions,omitempty"`
 
@@ -821,6 +826,8 @@ func projectFromFile(fp fileProject) Project {
 		Env:               env,
 		DevCommands:       fp.DevCommands,
 		PortRange:         fp.PortRange,
+		WorkAutoLabel:     fp.WorkAutoLabel,
+		WorkManager:       fp.WorkManager,
 		PortsPerSession:   fp.PortsPerSession,
 		PreRemove:         fp.PreRemove,
 		DailyBudgetTokens: fp.DailyBudgetTokens,
@@ -904,6 +911,8 @@ func projectToFile(p Project) fileProject {
 		Env:               ptr(p.Env, set(o.Env)),
 		DevCommands:       p.DevCommands,
 		PortRange:         p.PortRange,
+		WorkAutoLabel:     p.WorkAutoLabel,
+		WorkManager:       p.WorkManager,
 		PortsPerSession:   p.PortsPerSession,
 		PreRemove:         p.PreRemove,
 		DailyBudgetTokens: p.DailyBudgetTokens,

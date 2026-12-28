@@ -1,0 +1,8 @@
+export const profiles = [
+  {name:"Delivery", hint:"Plan a feature across projects", purpose:"Break a feature into independently testable tasks. Identify dependencies, clarify ambiguous requirements and finish with acceptance checks.", routine:"Which planned tasks are blocked and what would unblock them?"},
+  {name:"Triage", hint:"Sort incoming Linear issues", purpose:"Group related issues, flag missing details and suggest a priority and next action for each. Check for work already in progress.", routine:"List unplanned issues that need a decision, grouped by project."},
+  {name:"Release watch", hint:"Track PRs, CI and blockers", purpose:"Check pull requests, conflicts and review progress. Distinguish confirmed blockers from missing evidence and suggest the next release decision.", routine:"Which PRs need attention before release? Group related failures."},
+  {name:"Quality", hint:"Review risks and test coverage", purpose:"Identify regression risks and missing coverage. Propose a reproducible check and acceptance criteria for each risk. Flag unverified assumptions.", routine:"What review findings or missing tests still need follow-up?"},
+  {name:"Debugging", hint:"Investigate a bug or incident", purpose:"Separate symptoms from hypotheses. Ask for the smallest reproduction, compare relevant code and propose a fix with a regression test.", routine:"Which reported failures have a reproduction and which need more evidence?"},
+  {name:"Architecture", hint:"Compare designs and APIs", purpose:"Compare interfaces across projects using the supplied evidence. Explain tradeoffs, compatibility risks and a staged migration with rollback checks.", routine:"Which dependencies or interface changes need coordination?"},
+];

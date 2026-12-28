@@ -48,23 +48,38 @@ func workCmd() *cobra.Command {
 	create.Flags().StringVar(&m.Agent, "agent", "", "manager provider (claude or codex)")
 	create.Flags().StringVar(&m.Instructions, "instructions", "", "standing instructions")
 	create.Flags().StringVar(&m.Memory, "memory", "", "shared notes")
+	create.Flags().BoolVar(&m.Watch, "watch", true, "report session attention changes without model calls")
+	create.Flags().BoolVar(&m.AutoPlan, "auto-plan", false, "propose draft steps on new routed Linear issues (requires --daily-runs)")
+	create.Flags().BoolVar(&m.OnAttention, "on-attention", false, "run the routine on attention changes (requires --daily-runs and --watch)")
+	create.Flags().IntVar(&m.DailyRuns, "daily-runs", 0, "maximum automated routine runs per UTC day (0 disables this limit)")
+	create.Flags().IntVar(&m.WorkerCap, "worker-cap", 0, "concurrent Work launches and active workers (0 uses existing limits)")
 	create.Flags().StringVar(&m.Routine, "routine", "", "recurring manager prompt")
 	create.Flags().IntVar(&m.Interval, "interval", 0, "routine interval in minutes (15–10080, 0 disables)")
 	create.MarkFlagsMutuallyExclusive("project", "all")
 	create.MarkFlagsOneRequired("project", "all")
 	manager.AddCommand(create)
 	root.AddCommand(manager)
-	for _, op := range []string{"chat", "plan"} {
-		var ticket string
+	for _, op := range []string{"chat", "plan", "split"} {
+		var ticket, repository, compare string
+		var files, compareFiles []string
 		short := "Queue a message and read the reply later with show"
-		if op == "plan" {
+		if op == "split" {
+			short = "Split an existing draft into subtasks with --ticket"
+		} else if op == "plan" {
 			short = "Ask for draft tickets and dependencies without starting workers"
 		}
 		turn := &cobra.Command{Use: op + " <manager-id> <message>", Short: short, Args: cobra.ExactArgs(2),
 			RunE: func(c *cobra.Command, args []string) error {
-				return changeWork(c, work.Change{Op: op, ManagerID: args[0], Text: args[1], TicketID: ticket})
+				return changeWork(c, work.Change{Op: op, ManagerID: args[0], Text: args[1], TicketID: ticket, ContextProject: repository, Files: strings.Join(files, "\n"), CompareProject: compare, CompareFiles: strings.Join(compareFiles, "\n")})
 			}}
+		turn.Flags().StringVar(&repository, "context-project", "", "attach approved lessons and selected committed files from this repository")
+		turn.Flags().StringArrayVar(&files, "file", nil, "committed path to attach (repeat up to four times)")
+		turn.Flags().StringVar(&compare, "compare-project", "", "second repository for comparison")
+		turn.Flags().StringArrayVar(&compareFiles, "compare-file", nil, "committed path in the second repository")
 		turn.Flags().StringVar(&ticket, "ticket", "", "focus on a ticket in this manager's scope")
+		if op == "split" {
+			_ = turn.MarkFlagRequired("ticket")
+		}
 		root.AddCommand(turn)
 	}
 
@@ -84,6 +99,23 @@ func workCmd() *cobra.Command {
 	start.Flags().IntVar(&rev, "rev", 0, "reviewed root revision from show")
 	_ = start.MarkFlagRequired("rev")
 	root.AddCommand(start)
+	var exportRev int
+	preview := &cobra.Command{Use: "export-plan <ticket-id> <linear-issue>", Short: "Print a local draft as reviewable JSON for lola plan --file", Args: cobra.ExactArgs(2), RunE: func(c *cobra.Command, args []string) error {
+		x, err := readWork()
+		if err != nil {
+			return err
+		}
+		d, err := x.LinearPlan(args[0], exportRev, args[1])
+		if err != nil {
+			return err
+		}
+		enc := json.NewEncoder(c.OutOrStdout())
+		enc.SetIndent("", "  ")
+		return enc.Encode(d)
+	}}
+	preview.Flags().IntVar(&exportRev, "rev", 0, "reviewed root revision")
+	_ = preview.MarkFlagRequired("rev")
+	root.AddCommand(preview)
 	root.AddCommand(&cobra.Command{Use: "change <json|->", Short: "Submit one Work change as JSON, or read it from stdin with -",
 		Example: `  lola work change '{"op":"pause","managerId":"manager-1","rev":1}'
   lola work change - < action.json`, Args: cobra.ExactArgs(1), RunE: func(c *cobra.Command, args []string) error {

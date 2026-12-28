@@ -11,14 +11,22 @@
 
   // Pin the original revision for the entire edit, even if a watch advances.
   const initial = untrack(() => work.managerID ? work.manager : undefined);
+  const workspace = untrack(() => work.managerID === "lola");
+  const forTicket = untrack(() => work.setupForTicket);
   const seed = untrack(() => work.seed);
-  const preset = [
-    { name:"Delivery", purpose:"Coordinate changes across the selected projects. Ask about ambiguous behavior and propose independently testable steps with explicit dependencies." },
-    { name:"Release watch", purpose:"Summarize pull request failures, conflicts and reviews that need my attention. Group related failures. Do not start workers." },
-    { name:"Quality", purpose:"Propose focused follow-up tickets for regressions and missing coverage. Include reproducible evidence for each finding." },
-  ];
-  let name = $state(initial?.name ?? "");
-  let instructions = $state(initial?.instructions ?? "");
+  import ManagerFace from "./ManagerFace.svelte";
+  import { profiles } from "./profiles";
+  let avatar = $state(initial?.avatar ?? 0);
+  let selected = $state<(typeof profiles)[number]>();
+  let customizing = $state(false);
+  function choose(p: typeof profiles[number]) {
+    if (!name || name === selected?.name) name = p.name;
+    if (!instructions || instructions === selected?.purpose) instructions = p.purpose;
+    if (!routine || routine === selected?.routine) routine = p.routine;
+    selected = p;
+  }
+  let name = $state(initial?.name ?? (workspace ? "Lola" : ""));
+  let instructions = $state(initial?.instructions ?? (workspace ? "Help me prioritize work across the selected projects. Summarize blockers, review risks and next steps. Ask before assuming priorities." : ""));
   let agent = $state(initial?.agent ?? "");
   let projects = $state(initial?.projects.slice() ?? seed.projects?.slice() ?? [...nav.scopeNames]);
   let exclude = $state(initial?.exclude.slice() ?? []);
@@ -26,26 +34,33 @@
   let memory = $state(initial?.memory ?? "");
   let interval = $state(initial?.interval || 1440);
   let routine = $state(initial?.routine ?? "");
-  let watch = $state(initial?.watch ?? false);
+  let watch = $state(initial ? !!initial.watch : !workspace);
+  let autoPlan = $state(!!initial?.autoPlan);
+  let attention = $state(!!initial?.onAttention);
+  let dailyRuns = $state(initial?.dailyRuns ?? (initial?.interval ? 0 : 4));
+  let workerCap = $state(initial?.workerCap ?? 0);
+  const onAttention = $derived(watch && attention);
   let automatic = $state(!!initial?.interval);
   async function save() {
     const ids = new Set(work.data.managers.map(m => m.id));
     const ok = await work.change({ op: "manager", manager: {
-      id: initial?.id, rev: initial?.rev, name, instructions, memory, agent, all, watch,
+      id: workspace ? "lola" : initial?.id, rev: initial?.rev, avatar, name, instructions, memory, agent, all, watch,
+      workerCap, autoPlan, onAttention, dailyRuns: automatic || onAttention || autoPlan ? dailyRuns : 0,
       projects: all ? [] : projects, exclude, interval: automatic ? interval : 0, routine,
     }});
     if (ok && work.page === "settings") {
       const id = initial?.id ?? work.data.managers.find(m => !ids.has(m.id))?.id;
-      if (seed.title || seed.link) work.create({ ...seed, manager:id });
+      if (forTicket) work.create({ ...seed, manager:id });
       else work.go("chat", id);
     }
   }
   function submit(e: SubmitEvent) {
     e.preventDefault();
-    if (automatic && (interval !== initial?.interval || routine !== initial.routine || all !== initial.all || projects.join() !== initial.projects.join() || exclude.join() !== initial.exclude.join())) {
-      confirm.ask({ title: "Schedule this routine?", subject: name, body: "Each run uses a model call. Automatic runs skip unchanged projects, tickets and sessions.",
-        detail: "Repeat every " + interval + " minutes while this manager and daemon are running.",
-        confirmLabel: "Save schedule", confirmVariant: "primary", onConfirm: () => void save() });
+    if (automatic || onAttention || autoPlan) {
+      const triggers = [automatic && "every " + interval + " minutes when work changes", onAttention && "when sessions need attention", autoPlan && "on new routed Linear issues"].filter(Boolean).join(" and ");
+      confirm.ask({ title: "Enable automatic routines?", subject: name, body: "Run " + triggers + ". Each run uses a model call. Reports and draft plans cannot start workers.",
+        detail: dailyRuns ? "Up to " + dailyRuns + " automatic runs per UTC day." : "No daily limit on scheduled calls.",
+        confirmLabel: "Save routine", confirmVariant: "primary", onConfirm: () => void save() });
     } else void save();
   }
   function remove() {
@@ -56,15 +71,43 @@
 </script>
 
 <form class="work-form" onsubmit={submit}>
-  {#if !initial}
-    <p class="text-prose text-ink-2">Give your manager a brief and choose which projects it can see. You can ask questions or request a plan before starting any sessions.</p>
-    <div class="flex flex-wrap gap-2">
-      {#each preset as p}
-        <Button variant="secondary" onclick={() => { name = p.name; instructions = p.purpose; }}>{p.name}</Button>
+  {#if workspace}
+    <p class="text-prose text-ink-2">Your workspace manager is the default conversation. Choose which projects Lola can see. You can pause this manager at any time. Brain summaries keep their own settings.</p>
+  {:else if !initial}
+    {#if forTicket}
+      <p class="text-prose text-ink-2">First, name the manager and choose the projects it can access. Next, you’ll enter the ticket details.</p>
+    {:else}
+      <p class="text-prose text-ink-2">Choose a starting point or write your own brief. You can ask for a plan before starting any work.</p>
+    {/if}
+    <div class="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))]">
+      {#each profiles as p}
+        <button type="button" class="flex items-center gap-3 rounded-lg border border-edge px-3 py-2 text-left hover:bg-sel aria-pressed:border-accent aria-pressed:bg-sel"
+          aria-pressed={selected?.name === p.name} onclick={() => choose(p)}>
+          <ManagerFace name={p.name} instructions={p.purpose} size={36}/>
+          <span><span class="block font-medium">{p.name}</span><span class="block text-sm text-ink-2">{p.hint}</span></span>
+        </button>
       {/each}
     </div>
+    {#if selected}<p class="text-sm text-faint">Fills empty fields and keeps your edits. Automatic runs stay off until you enable them.</p>{/if}
   {/if}
-  <label>Name<input required maxlength="100" placeholder="Delivery" bind:value={name} /></label>
+  <div class="flex items-end gap-3">
+    <button type="button" class="rounded-lg hover:bg-sel" aria-label="Customize avatar" aria-expanded={customizing} onclick={() => customizing = !customizing}>
+      <ManagerFace {name} {instructions} {avatar} size={56} animate/>
+    </button>
+    <label class="min-w-0 flex-1">Name<input required maxlength="100" placeholder="Delivery" bind:value={name} /></label>
+    <Button variant="secondary" onclick={() => customizing = !customizing}>Avatar</Button>
+  </div>
+  {#if customizing}
+    <div class="flex flex-wrap items-center gap-2">
+      <Button selected={!avatar} onclick={() => avatar = 0}>Automatic</Button>
+      {#each ["Sky", "Peach", "Lilac", "Mint", "Coral", "Rose"] as color,i}
+        <button type="button" class="rounded-lg border border-transparent p-1 hover:bg-sel aria-pressed:border-accent" aria-pressed={avatar === i+1} aria-label={color} onclick={() => avatar = i+1}>
+          <ManagerFace {name} avatar={i+1} size={34}/>
+        </button>
+      {/each}
+      <p class="w-full text-sm text-faint">Automatic adapts to the name and instructions on this device.</p>
+    </div>
+  {/if}
   <label>Standing instructions<textarea rows="3" maxlength="4000" placeholder="What should this manager do?" bind:value={instructions}></textarea></label>
   <label class="flex items-center gap-2"><Checkbox bind:checked={all} /> All projects, including future projects</label>
   {#if !all}
@@ -79,23 +122,51 @@
       <option value="">Workspace default</option><option value="claude">Claude</option><option value="codex">Codex</option>
     </Select>
   </label>
-  <label>Memory<textarea rows="2" maxlength="4000" placeholder="Preferences for every conversation" bind:value={memory}></textarea></label>
-  <p class="text-sm text-faint">Review memory when changing scope. Leave out credentials and private data.</p>
-  <fieldset class="space-y-3 border-t border-edge pt-4">
+  <div class="grid gap-1.5">
+    <label>Memory<textarea rows="2" maxlength="4000" placeholder="Preferences for every conversation" bind:value={memory}></textarea></label>
+    <p class="text-sm text-faint">Review memory when changing scope. Leave out credentials and private data.</p>
+  </div>
+  <fieldset class="mt-2 border-t border-edge pt-3">
     <legend class="pr-3 font-medium">Routine</legend>
-    <label class="flex items-center gap-2"><Checkbox bind:checked={watch} /> Watch project sessions</label>
-    <p class="text-sm text-faint">Report new PR failures and questions within scope. Uses no model calls.</p>
-    <label>Read-only prompt<textarea rows="2" maxlength="4000" placeholder="Summarize changes that need my attention." bind:value={routine}></textarea></label>
-    <label class="flex items-center gap-2"><Checkbox bind:checked={automatic} /> Run on a schedule</label>
-    {#if automatic}
-      <label>Repeat every (minutes)<input type="number" min="15" max="10080" required bind:value={interval} /></label>
-      <p class="text-sm text-faint">Automatic checks use a model call only on the first run or after changes. Pause the manager to suspend its schedule.</p>
-    {/if}
+    <div class="grid min-w-0 grid-cols-1 gap-4">
+      <div class="grid gap-1">
+        <label class="flex items-center gap-2"><Checkbox bind:checked={watch} /> Watch project sessions</label>
+        <p class="pl-[22px] text-sm text-faint">Report new PR failures and questions within scope. Uses no model calls.</p>
+      </div>
+      <label>Read-only prompt<textarea rows="2" maxlength="4000" placeholder="Summarize changes that need my attention." bind:value={routine}></textarea></label>
+      {#if watch}
+        <div class="grid gap-1">
+          <label class="flex items-center gap-2"><Checkbox bind:checked={attention} /> Run the prompt when sessions need attention</label>
+          <p class="pl-[22px] text-sm text-faint">Uses a model call. Groups new alerts and waits at least 15 minutes after setup or the last run.</p>
+        </div>
+      {/if}
+      <div class="grid gap-2">
+        <label class="flex items-center gap-2"><Checkbox bind:checked={automatic} /> Run on a schedule</label>
+        {#if automatic}
+          <div class="grid gap-1.5 pl-[22px]">
+            <label>Repeat every (minutes)<input type="number" min="15" max="10080" required bind:value={interval} /></label>
+            <p class="text-sm text-faint">Automatic checks use a model call only on the first run or after changes. Pause the manager to suspend its schedule.</p>
+          </div>
+        {/if}
+      </div>
+      <div class="grid gap-1">
+        <label class="flex items-center gap-2"><Checkbox bind:checked={autoPlan} /> Plan incoming Linear issues</label>
+        <p class="pl-[22px] text-sm text-faint">Send new routed issue descriptions to the manager provider for draft subtasks. Set work_manager in the project configuration to route issues here.</p>
+      </div>
+      {#if onAttention || automatic || autoPlan}
+        <label>Automatic runs per UTC day<input type="number" min={onAttention || autoPlan ? 1 : 0} max="96" required bind:value={dailyRuns} /></label>
+        {#if !onAttention && !autoPlan}<p class="text-sm text-faint">Use 0 for no daily limit.</p>{/if}
+      {/if}
+    </div>
   </fieldset>
-  <div class="flex items-center gap-2">
-    <Button type="submit" variant="primary" size="md" loading={work.saving === "manager"} disabled={!!work.saving || !name.trim() || (!all && !projects.length) || (automatic && !routine.trim())}>{initial ? "Save manager" : "Create manager"}</Button>
-    <Button onclick={() => work.go("chat", initial?.id)}>Cancel</Button>
-    {#if initial && !work.data.tickets.some(t => t.manager === initial.id)}
+  <div class="grid gap-1.5">
+    <label>Concurrent workers<input type="number" min="0" max="16" required bind:value={workerCap} /></label>
+    <p class="text-sm text-faint">Limits workers launched by this manager across plans. Use 0 to keep the plan, project and workspace limits only.</p>
+  </div>
+  <div class="flex flex-wrap items-center gap-2 border-t border-edge pt-4">
+    <Button type="submit" variant="primary" size="md" loading={work.saving === "manager"} disabled={!!work.saving || !name.trim() || (!all && !projects.length) || ((automatic || onAttention) && !routine.trim())}>{initial ? "Save manager" : forTicket ? "Create manager and continue" : "Create manager"}</Button>
+    <Button onclick={() => forTicket ? work.go("tickets") : work.go("chat", initial?.id)}>Cancel</Button>
+    {#if initial && !workspace && !work.data.tickets.some(t => t.manager === initial.id)}
       <Button variant="danger" class="ml-auto" onclick={remove}>Remove manager</Button>
     {/if}
   </div>

@@ -32,6 +32,99 @@ describe("Work", () => {
     vi.resetAllMocks();
   });
 
+  it("asks the selected manager once with just the reviewed message", async () => {
+    const data = JSON.stringify({version:1, managers:[manager,{...manager,id:"m2",name:"Release watch"}],tickets:[]});
+    read.mockResolvedValue(data);
+    write.mockResolvedValue(data);
+    render(WorkWorkspace);
+    const input = await screen.findByLabelText("Message Delivery");
+    await fireEvent.input(input,{target:{value:"@Release watch Check CI"}});
+    await fireEvent.click(screen.getByText("@Release watch"));
+    expect(write).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByText("Ask Release watch"));
+    await screen.findByLabelText("Message Release watch");
+    expect(payload()).toMatchObject({op:"handoff",managerId:"m1",recipient:"m2",recipientRev:13,text:"Check CI"});
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses configured Lola by default and hides deletion", async () => {
+    read.mockResolvedValue(JSON.stringify({version:1, managers:[manager,{...manager,id:"lola",name:"Lola"}],tickets:[]}));
+    render(WorkWorkspace);
+    await screen.findByLabelText("Message Lola");
+    await fireEvent.click(screen.getByLabelText("Manager settings"));
+    expect(screen.queryByText("Remove manager")).toBeNull();
+    expect(screen.getByText("Save manager")).toBeTruthy();
+  });
+
+  it("shows scoped work and returns to the manager conversation", async () => {
+    render(WorkWorkspace);
+    await fireEvent.click(await screen.findByRole("button", {name:"Overview"}));
+    expect(screen.getByText(child.title)).toBeTruthy();
+    await fireEvent.click(screen.getByText("Conversation"));
+    expect(screen.getByLabelText("Message Delivery")).toBeTruthy();
+  });
+
+  it("only enables paid intake planning after confirmation", async () => {
+    work.go("settings", manager.id);
+    render(WorkWorkspace);
+    const plan = await screen.findByLabelText("Plan incoming Linear issues");
+    expect(plan).not.toBeChecked();
+    await fireEvent.click(plan);
+    await fireEvent.input(screen.getByLabelText("Automatic runs per UTC day"), {target:{value:"2"}});
+    await fireEvent.click(screen.getByText("Save manager"));
+    expect(write).not.toHaveBeenCalled();
+    expect(confirm.request?.detail).toContain("2 automatic runs");
+    confirm.accept();
+    expect(payload().manager).toMatchObject({autoPlan:true, dailyRuns:2, interval:0});
+  });
+
+  it("pins the parent revision for a requested split", async () => {
+    read.mockResolvedValue(JSON.stringify({version:1, managers:[manager], tickets:[root]}));
+    work.go("ticket", manager.id, root.id);
+    render(WorkWorkspace);
+    await fireEvent.input(await screen.findByLabelText(/Message Delivery/), {target:{value:"Break this down"}});
+    await fireEvent.click(screen.getByText("Split into tasks"));
+    expect(payload()).toMatchObject({op:"split", ticketId:root.id, ticketRev:root.rev, rev:manager.rev});
+  });
+
+  it("links the empty inbox to tickets", async () => {
+    work.go("inbox");
+    render(WorkWorkspace);
+    await fireEvent.click(await screen.findByRole("button", {name:"View tickets"}));
+    expect(await screen.findByLabelText("Search tickets")).toBeTruthy();
+  });
+
+  it("continues from first manager setup to a new ticket", async () => {
+    read.mockResolvedValue(JSON.stringify({version:1, managers:[], tickets:[]}));
+    write.mockResolvedValue(JSON.stringify({version:2, managers:[manager], tickets:[]}));
+    work.go("tickets");
+    render(WorkWorkspace);
+    await fireEvent.click(await screen.findByRole("button", {name:"New ticket"}));
+    await fireEvent.click(screen.getByText("Cancel"));
+    await fireEvent.click(screen.getByText("Create your first ticket"));
+    await fireEvent.click(screen.getByText("Delivery"));
+    await fireEvent.click(screen.getByLabelText("Customize avatar"));
+    await fireEvent.click(screen.getByLabelText("Mint"));
+    await fireEvent.click(screen.getByLabelText(/All projects/));
+    await fireEvent.click(screen.getByText("Create manager and continue"));
+    await screen.findByText("Create ticket");
+    expect(payload().manager.watch).toBe(true);
+    expect(payload().manager.avatar).toBe(4);
+    expect(payload().manager.interval).toBe(0);
+    expect(work.managerID).toBe(manager.id);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("respects the closed filter during search", async () => {
+    read.mockResolvedValue(JSON.stringify({version:1, managers:[manager], tickets:[{...root,state:"done"}]}));
+    work.go("tickets");
+    render(WorkWorkspace);
+    await fireEvent.input(await screen.findByLabelText("Search tickets"), {target:{value:"sign-in"}});
+    expect(screen.getByText("No matching tickets.")).toBeTruthy();
+    await fireEvent.click(screen.getByText("Show closed"));
+    expect(screen.getByText(root.title)).toBeTruthy();
+  });
+
   it("preserves the session between Code and Work", () => {
     nav.goCockpit("");
     nav.focusedTerm = "worker";
@@ -108,6 +201,7 @@ describe("Work", () => {
     work.go("settings", manager.id);
     render(WorkWorkspace);
     expect(await screen.findByLabelText("Name")).toHaveValue(manager.name);
+    expect(screen.getByLabelText("Watch project sessions")).not.toBeChecked();
     work.go("settings");
     await screen.findByRole("button", {name:"Create manager"});
     expect(screen.getByLabelText("Name")).toHaveValue("");

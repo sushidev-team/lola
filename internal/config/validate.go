@@ -146,6 +146,12 @@ func (c *Config) Validate() error {
 		}
 		projectNames[pr.Name] = true
 
+		if pr.WorkManager != "" && (pr.IsStack() || pr.InStack()) {
+			errs = append(errs, fmt.Errorf("%s: work_manager needs a standalone repository", id))
+		}
+		if pr.WorkAutoLabel != "" && (pr.WorkManager == "" || strings.TrimSpace(pr.WorkAutoLabel) != pr.WorkAutoLabel) {
+			errs = append(errs, fmt.Errorf("%s: work_auto_label_id needs work_manager and a label ID without surrounding spaces", id))
+		}
 		if pr.Path == "" && !pr.IsStack() {
 			errs = append(errs, fmt.Errorf("%s: path is required", id))
 		}

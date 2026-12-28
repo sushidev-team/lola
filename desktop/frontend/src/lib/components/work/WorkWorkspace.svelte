@@ -6,6 +6,7 @@
   import { confirm } from "$lib/confirm.svelte";
   import Button from "../Button.svelte";
   import Icon from "../Icon.svelte";
+  import ManagerOverview from "./ManagerOverview.svelte";
   import ManagerEditor from "./ManagerEditor.svelte";
   import TicketEditor from "./TicketEditor.svelte";
   import TicketRow from "./TicketRow.svelte";
@@ -27,6 +28,7 @@
   const m = $derived(work.manager);
   const t = $derived(work.ticket);
   const chat = $derived(work.page === "chat");
+  const overview = $derived(work.page === "overview" && !phone);
   const thread = $derived(chat || work.page === "ticket");
   const showMenu = $derived(phone || !nav.sidebarOpen);
   const subtitle = $derived(m && thread ? (t ? m.name + " · " + t.id : scopeOf(m)) : "");
@@ -61,15 +63,16 @@
       {#if subtitle}<div class="truncate text-sm text-faint" title={subtitle}>{subtitle}</div>{/if}
     </div>
     {#if !phone && work.loaded && work.page === "tickets"}
-      <Button variant="primary" onclick={() => work.data.managers.length ? work.create() : work.go("settings")}><Icon name="plus" />{work.data.managers.length ? "New ticket" : "New manager"}</Button>
+      <Button variant="primary" onclick={() => work.newTicket()}><Icon name="plus" />New ticket</Button>
     {/if}
-    {#if m && thread}
-      {#if !phone && chat}
-        <Button size="xs" variant="secondary" onclick={() => work.create({manager:m?.id})}><Icon name="plus" size={13} />Ticket</Button>
+    {#if m && (thread || overview)}
+      {#if !phone && (chat || overview)}
+        <Button size="xs" variant="secondary" onclick={() => work.go(overview ? "chat" : "overview",m?.id)}>{overview ? "Conversation" : "Overview"}</Button>
+        <Button size="xs" variant="secondary" onclick={() => work.create({manager:m?.id})}><Icon name="plus" size={13} />New ticket</Button>
         <Button icon title={m.paused ? "Resume manager" : "Pause manager"} aria-label={m.paused ? "Resume manager" : "Pause manager"} disabled={!!work.saving} onclick={pause}><Icon name={m.paused ? "play" : "pause"} /></Button>
         <Button icon title="Manager settings" aria-label="Manager settings" onclick={() => work.go("settings",m?.id)}><Icon name="settings" /></Button>
       {/if}
-      <Button icon aria-label="Work details" title="Work details" selected={!!details} onclick={() => overlay ? work.panel = !work.panel : collapsed = !collapsed}><Icon name="panel-right" /></Button>
+      {#if !overview}<Button icon aria-label="Work details" title="Work details" selected={!!details} onclick={() => overlay ? work.panel = !work.panel : collapsed = !collapsed}><Icon name="panel-right" /></Button>{/if}
     {/if}
     <Button icon aria-label="Refresh work" title="Refresh work" disabled={!!work.saving} onclick={() => work.refresh()}><Icon name="refresh-cw" size={14} /></Button>
   </header>
@@ -83,21 +86,23 @@
   <div class="grid min-h-0 min-w-0" style="grid-template-columns:minmax(0,1fr) {details && !overlay ? '272px' : ''}">
     <div inert={menu || !!(details && overlay)} class="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
       {#if !work.loaded}
-        <p class="p-6 text-faint" role="status">{work.readError ? "Refresh to reconnect to Work." : "Loading work…"}</p>
+        <p class="px-4 py-6 text-faint" role="status">{work.readError ? "Refresh to reconnect to Work." : "Loading work…"}</p>
       {:else if work.page === "settings" && !phone}
-        <div class="overflow-y-auto"><div class="mx-auto max-w-[650px] p-6">{#key work.managerID}<ManagerEditor />{/key}</div></div>
+        <div class="overflow-y-auto"><div class="max-w-[650px] px-4 py-6">{#key work.seed}<ManagerEditor />{/key}</div></div>
       {:else if work.page === "edit" && !phone && work.data.managers.length}
-        <div class="overflow-y-auto"><div class="mx-auto max-w-[650px] p-6">{#key work.seed}<TicketEditor />{/key}</div></div>
+        <div class="overflow-y-auto"><div class="max-w-[650px] px-4 py-6">{#key work.seed}<TicketEditor />{/key}</div></div>
       {:else if work.page === "tickets" || work.page === "inbox"}
-        <WorkList openSession={answer} />
+        <WorkList {phone} openSession={answer} />
       {:else if !m}
-        <div class="mx-auto my-auto max-w-[460px] p-6">
+        <div class="max-w-[54ch] px-4 py-7">
           <h2 class="mb-2 text-xl font-semibold">{work.data.managers.length ? "This manager is unavailable" : "Set up your first manager"}</h2>
           <p class="mb-4 text-prose text-ink-2">{phone ? "Create a manager in Work on your Mac to see its conversations here." : "Choose one project, several or all. Talk through changes, split work into tickets and review each plan before starting sessions."}</p>
           {#if !phone}<Button size="md" variant="primary" onclick={() => work.setup()}><Icon name="plus" />Create manager</Button>{/if}
         </div>
+      {:else if overview}
+        <ManagerOverview manager={m} openSession={answer} />
       {:else if work.ticketID && !t}
-        <p class="p-6 text-ink-2">This ticket is unavailable. Choose a different ticket.</p>
+        <p class="px-4 py-6 text-ink-2">This ticket is unavailable. Choose a different ticket.</p>
       {:else}
         {#key work.key}<WorkThread {phone} openSession={answer} />{/key}
       {/if}
@@ -138,7 +143,11 @@
         {/if}
         {#if !phone && m.routine}
           <h3 class="mt-4 border-t border-edge pt-4 font-medium">Routine</h3>
-          <p class="mt-1 text-sm text-faint">{m.paused ? "Paused" : m.interval ? "Every " + m.interval + " minutes" : "On demand"}</p>
+          <p class="mt-1 text-sm text-faint">{m.paused ? "Paused" : [m.onAttention && "On attention", m.interval && "Every " + m.interval + " minutes"].filter(Boolean).join(" · ") || "On demand"}</p>
+          {#if m.dailyRuns}
+            <p class="mt-1 text-sm text-ink-2">{m.runDay === new Date().toISOString().slice(0,10) ? m.runsUsed ?? 0 : 0} of {m.dailyRuns} automatic runs used today (UTC)</p>
+          {/if}
+          {#if m.attentionPending}<p class="mt-1 text-sm text-orange">Attention report pending</p>{/if}
           <p class="my-2 whitespace-pre-wrap text-ink-2">{m.routine}</p>
           <Button variant="secondary" disabled={m.paused || m.busy || !!work.saving} onclick={() => work.change({op:"run", managerId:m?.id, rev:m?.rev})}><Icon name="play" size={13} />Run once</Button>
         {/if}
@@ -160,9 +169,11 @@
 <style>
   .work-space :global(.work-form) { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
   .work-space :global(.work-form :is(input:not([type=checkbox]), textarea, select)) {
-    display:block; min-width:0; width:100%; margin-top:5px; background:var(--color-panel); border:1px solid var(--color-edge);
+    display:block; min-width:0; width:100%; margin-top:6px; background:var(--color-panel); border:1px solid var(--color-edge);
     border-radius:7px; padding:7px 10px; color:var(--color-ink);
   }
+  .work-space :global(.work-form fieldset) { min-width:0; }
+  .work-space :global(.work-form input[type=search]) { margin:0 0 8px; }
   .work-space :global(.work-form select) { padding-right:32px; }
   .work-space :global(.work-form :is(input,textarea):focus) { outline:1px solid var(--color-accent); }
   .work-space :global(.work-form textarea) { resize:vertical; }

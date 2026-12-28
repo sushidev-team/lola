@@ -2,6 +2,7 @@
 // projections in sync with internal/work/store.go. The phone omits private
 // prompts, standing instructions and memory.
 export type WorkManager = {
+  avatar?: number;
   id: string;
   name: string;
   instructions: string;
@@ -9,6 +10,13 @@ export type WorkManager = {
   projects: string[];
   exclude: string[];
   watch: boolean;
+  autoPlan?: boolean;
+  onAttention?: boolean;
+  dailyRuns?: number;
+  workerCap?: number;
+  runsUsed?: number;
+  runDay?: string;
+  attentionPending?: boolean;
   paused: boolean;
   memory: string;
   agent: string;
@@ -44,6 +52,7 @@ export type WorkTicket = {
 };
 
 export type WorkEvent = {
+  peer?: string;
   id: number;
   manager: string;
   ticket: string;
@@ -61,11 +70,17 @@ export type WorkSnapshot = {
 };
 
 export type WorkChange = {
-  op: "manager" | "pause" | "resume" | "removeManager" | "chat" | "plan" | "run" | "ticket" | "duplicate" |
+  recipient?: string;
+  recipientRev?: number;
+  op: "handoff" | "split" | "workflow" | "manager" | "pause" | "resume" | "removeManager" | "chat" | "plan" | "run" | "ticket" | "duplicate" |
     "start" | "retry" | "fail" | "cancel" | "review" | "done" | "reopen" | "link" | "releaseGoal";
   request: string;
   manager?: Partial<WorkManager>;
   managerId?: string;
+  compareProject?: string;
+  compareFiles?: string;
+  contextProject?: string;
+  files?: string;
   text?: string;
   ticketId?: string;
   ticketRev?: number;

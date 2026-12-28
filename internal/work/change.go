@@ -13,28 +13,37 @@ import (
 )
 
 type Change struct {
-	Request   string  `json:"request"`
-	Op        string  `json:"op"`
-	Manager   Manager `json:"manager"`
-	ManagerID string  `json:"managerId"`
-	Ticket    Ticket  `json:"ticket"`
-	TicketID  string  `json:"ticketId"`
-	TicketRev int     `json:"ticketRev,omitempty"`
-	Session   string  `json:"session"`
-	Rev       int     `json:"rev"`
-	Text      string  `json:"text"`
+	Recipient      string  `json:"recipient,omitempty"`
+	RecipientRev   int     `json:"recipientRev,omitempty"`
+	CompareProject string  `json:"compareProject,omitempty"`
+	CompareFiles   string  `json:"compareFiles,omitempty"`
+	ContextProject string  `json:"contextProject,omitempty"`
+	Files          string  `json:"files,omitempty"`
+	Request        string  `json:"request"`
+	Op             string  `json:"op"`
+	Manager        Manager `json:"manager"`
+	ManagerID      string  `json:"managerId"`
+	Ticket         Ticket  `json:"ticket"`
+	TicketID       string  `json:"ticketId"`
+	TicketRev      int     `json:"ticketRev,omitempty"`
+	Session        string  `json:"session"`
+	Rev            int     `json:"rev"`
+	Text           string  `json:"text"`
 }
 type Session struct {
-	ID, Project, Head, Status, Issue, PR string
-	Live, Attention                      bool
+	ID, Project, Head, Status, Issue, PR, Progress string
+	Live, Attention, HoldsSlot                     bool
 }
 type Context struct {
-	DefaultAgent  string
-	Occupied      map[string]bool // Includes live shells and orphaned tmux sessions omitted from manager prompts.
-	AcceptedGoals map[string]bool
-	Now           time.Time
-	Projects      map[string]Project
-	Sessions      map[string]Session
+	ContextCommits map[string]string
+	Evidence       map[string]map[string]string
+	DefaultAgent   string
+	GoalStates     map[string]string
+	Occupied       map[string]bool // Includes live shells and orphaned tmux sessions omitted from manager prompts.
+	AcceptedGoals  map[string]bool
+	Now            time.Time
+	Projects       map[string]Project
+	Sessions       map[string]Session
 }
 
 var stale = errors.New("work changed, reload and review the current revision")
@@ -80,6 +89,8 @@ func (x *Image) Apply(a Change, c Context) error {
 	switch a.Op {
 	case "manager":
 		return x.saveManager(a.Manager, c)
+	case "workflow":
+		return x.workflow(a, c)
 	case "ticket":
 		return x.saveTicket(a.Ticket, c)
 	case "pause", "resume", "removeManager":
@@ -88,6 +99,9 @@ func (x *Image) Apply(a Change, c Context) error {
 			return stale
 		}
 		if a.Op == "removeManager" {
+			if m.ID == "lola" {
+				return errors.New("the workspace manager can be paused but cannot be removed")
+			}
 			for _, t := range x.Tickets {
 				if t.Manager == m.ID {
 					return errors.New("manager still owns tickets")
@@ -97,13 +111,28 @@ func (x *Image) Apply(a Change, c Context) error {
 			x.Events = slices.DeleteFunc(x.Events, func(e Event) bool { return e.Manager == m.ID })
 		} else {
 			m.Paused = a.Op == "pause"
+			m.AttentionPending = false
 			m.Rev++
 			m.LastRun = stamp(c.Now)
 			x.Add(c.Now, m.ID, "", "decision", map[bool]string{true: "Manager paused. Existing sessions continue.", false: "Manager resumed."}[m.Paused], "")
 		}
 		x.dropQueue(m.ID)
 		return nil
-	case "chat", "plan", "run":
+	case "handoff":
+		from, to := x.Manager(a.ManagerID), x.Manager(a.Recipient)
+		if from == nil || to == nil || from == to || from.Paused || from.Rev != a.Rev || to.Rev != a.RecipientRev {
+			return stale
+		}
+		// Only the explicit message crosses scopes. Never inherit a ticket,
+		// conversation, attachment or execution permission from the sender.
+		if err := x.Enqueue(Change{Op: "chat", ManagerID: to.ID, Rev: to.Rev, Text: a.Text}, c); err != nil {
+			return err
+		}
+		x.Events[len(x.Events)-1].Peer = from.ID
+		x.Add(c.Now, from.ID, "", "handoff", a.Text, "")
+		x.Events[len(x.Events)-1].Peer = to.ID
+		return nil
+	case "chat", "plan", "split", "run":
 		return x.Enqueue(a, c)
 	}
 	t := x.Ticket(a.TicketID)
@@ -383,6 +412,19 @@ func (x *Image) saveManager(v Manager, c Context) error {
 	if v.Name == "" || !valid(v.Name, 100) || !valid(v.Instructions, 4000) || !valid(v.Memory, 4000) || !valid(v.Routine, 4000) || v.Agent != "" && v.Agent != "claude" && v.Agent != "codex" {
 		return errors.New("invalid manager name, instructions, memory, routine or agent")
 	}
+	if v.Avatar < 0 || v.Avatar > 6 {
+		return errors.New("unknown manager avatar")
+	}
+	if v.DailyRuns < 0 || v.DailyRuns > 96 || v.WorkerCap < 0 || v.WorkerCap > 16 {
+		return errors.New("choose up to 96 automated runs and 16 concurrent workers")
+	}
+	if v.AutoPlan && v.DailyRuns == 0 {
+		return errors.New("automatic Linear planning needs a daily run limit")
+	}
+	if v.OnAttention && (!v.Watch || v.Routine == "" || v.DailyRuns == 0) {
+		return errors.New("attention routines need Watch, a prompt and a daily run limit")
+	}
+	v.RunDay, v.RunsUsed, v.AttentionPending = "", 0, false
 	if v.Interval != 0 && (v.Routine == "" || v.Interval < 15 || v.Interval > 10080) {
 		return errors.New("choose a routine and an interval of 15 to 10080 minutes")
 	}
@@ -401,7 +443,10 @@ func (x *Image) saveManager(v Manager, c Context) error {
 	}
 	v.Busy = false
 	v.LastRun = stamp(c.Now)
-	if v.ID == "" {
+	if v.ID == "lola" && x.Manager("lola") == nil && v.Rev == 0 {
+		v.Rev = 1
+		x.Managers = append(x.Managers, &v)
+	} else if v.ID == "" {
 		x.NextManager++
 		v.ID = fmt.Sprintf("manager-%d", x.NextManager)
 		v.Rev = 1
@@ -424,6 +469,7 @@ func (x *Image) saveManager(v Manager, c Context) error {
 				}
 			}
 		}
+		v.RunDay, v.RunsUsed = m.RunDay, m.RunsUsed
 		v.Paused = m.Paused
 		v.Rev++
 		*m = v

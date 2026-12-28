@@ -4,9 +4,9 @@ import { store } from "./store.svelte";
 import { nav } from "./nav.svelte";
 import type { WorkChange, WorkEvent, WorkManager, WorkSnapshot, WorkTicket } from "./work";
 
-type Page = "chat" | "tickets" | "inbox" | "ticket" | "settings" | "edit";
+type Page = "overview" | "chat" | "tickets" | "inbox" | "ticket" | "settings" | "edit";
 type Action = Omit<WorkChange, "request">;
-type Seed = Pick<Partial<WorkTicket>, "title" | "brief" | "projects" | "link" | "parent" | "manager">;
+type Seed = Pick<Partial<WorkTicket>, "title" | "brief" | "criteria" | "projects" | "link" | "parent" | "manager">;
 const empty = (): WorkSnapshot => ({ managers: [], tickets: [], events: [], version: 0 });
 
 export function phase(state: string) {
@@ -56,12 +56,13 @@ export class WorkStore {
   page = $state<Page>("chat");
   managerID = $state("");
   ticketID = $state("");
+  setupForTicket = $state(false);
   seed = $state<Seed>({});
-  draft = $state<Record<string, { text: string; rev: number; ticketRev?: number }>>({});
+  draft = $state<Record<string, { text: string; rev: number; ticketRev?: number; recipient?: string; recipientRev?: number }>>({});
   scroll = new Map<string, number>();
   panel = $state(false);
   query = $state("");
-  manager = $derived(this.data.managers.find(m => m.id === this.managerID) ?? (!this.managerID ? this.data.managers[0] : undefined));
+  manager = $derived(this.data.managers.find(m => m.id === this.managerID) ?? (!this.managerID ? this.data.managers.find(m => m.id === "lola" && !m.paused) ?? this.data.managers[0] : undefined));
   byID = $derived(new Map(this.data.tickets.map(t => [t.id, t])));
   byParent = $derived.by(() => {
     const groups = new Map<string, WorkTicket[]>();
@@ -80,12 +81,14 @@ export class WorkStore {
   questions = $derived.by(() => {
     const latest = new Map<string, WorkEvent>();
     for (const e of this.data.events) {
-      if (["user", "question", "reply", "error"].includes(e.kind)) latest.set(JSON.stringify([e.manager, e.ticket || ""]), e);
+      if (["user", "question", "reply", "error", "decision"].includes(e.kind)) latest.set(JSON.stringify([e.manager, e.ticket || ""]), e);
     }
     return [...latest.values()].filter(e => e.kind === "question" || e.kind === "error");
   });
   waiting = $derived(waitingQueue(store.rosterSessions));
-  count = $derived(this.needs.length + this.questions.length + this.waiting.length);
+  inboxTickets = $derived(this.needs.filter(t => !this.questions.some(q => q.ticket === t.id)));
+  inboxWaiting = $derived(this.waiting.filter(w => !this.needs.some(t => t.sessions.at(-1) === w.id)));
+  count = $derived(this.inboxTickets.length + this.questions.length + this.inboxWaiting.length);
   events = $derived(this.data.events.filter(e => this.ticketID ? e.ticket === this.ticketID || this.byID.get(e.ticket)?.parent === this.ticketID : e.manager === this.manager?.id));
   key = $derived([this.page, this.manager?.id, this.ticketID].join("/"));
 
@@ -95,13 +98,19 @@ export class WorkStore {
     this.managerID = manager;
     this.panel = false;
     this.error = "";
+    this.setupForTicket = false;
     this.seed = {};
   }
-  setup() {
+  newTicket() {
+    if (this.data.managers.length) this.create();
+    else this.setup(true);
+  }
+  setup(forTicket = this.page === "edit") {
     // When promoting an issue before a manager exists, preserve the draft
     // through the first-run manager form.
     const seed = this.page === "edit" ? this.seed : {};
     this.go("settings");
+    this.setupForTicket = forTicket;
     this.seed = seed;
   }
   open(t: WorkTicket) { this.go("ticket", t.manager, t.id); }

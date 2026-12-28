@@ -5,13 +5,65 @@ Use **Work** to decide what to do, **Code** to inspect a worker and **Git** to r
 ## First run
 
 1. Open **Work** and add a manager. Choose one project, a selection, or all projects. All includes future projects. Exclusions take precedence, including an excluded stack's apps. Give the manager a short brief and choose Claude or Codex for its conversations. If your workspace defaults to OpenCode, choose one of those two explicitly. OpenCode can still run coding tasks.
-2. **Send** asks a question. **Plan** requests one to four draft tasks or a clarification. You can also create a ticket yourself. A manager can see scoped ticket summaries and session status. It cannot independently inspect repository files or terminal output. Give it the relevant context.
+2. **Send** asks a question. **Plan** requests one to four draft tasks or a clarification. You can also create a ticket yourself. A manager can see scoped ticket summaries and session status. It can use explicitly attached committed files, approved lessons, reported progress, review tallies and linked Goal states. Terminal output stays private.
 3. Open a draft and edit the brief, project and acceptance criteria. Requesting a revision on a single draft updates it in place. If you edit it before the reply arrives, your changes win. If a manager or ticket changes while you type, check the latest revision before sending your draft. The manager's reply cannot authorize execution.
 4. Review the children, prerequisites, providers and launch limit. **Start** authorizes the listed work, including delayed launches. Each executable task needs exactly one repository. A parent can span repositories. A stack can define scope, but select an app for execution.
 5. Check **Needs you** for questions. Open the linked session for its conversation, changes, review, provider switch or existing best-of comparison. Switching a provider uses Code's normal permissions and context rules. It does not start a new ticket attempt.
 6. Review each result and record evidence. Accepting a child releases eligible dependents. Record the final verification separately on the parent. Completing a ticket does not publish or merge a branch. Duplicate a plan to reuse the briefs and dependencies with fresh IDs, without carrying forward links, sessions or approvals.
 
-### Example with two repositories
+## Profiles and handoffs
+
+Choose **Lola** in the sidebar to set up the protected workspace manager. Select its scope before saving. It starts on demand and becomes the default conversation while active. Pause it or change its settings at any time. Its stable ID is `lola`. Existing managers keep their identities. The optional Brain helper still handles bounded summaries for notifications independently.
+
+For specialist managers choose Delivery, Triage, Release watch, Quality, Debugging or Architecture. Each suggests instructions and a read-only prompt. Choosing a profile leaves custom text intact and never enables a paid routine. Automatic portraits use the name and role locally. Choose **Avatar** to pin a style or restore automatic selection.
+
+In a manager conversation, click **@** or begin a message with `@`, choose another active manager and review the message. **Ask** sends a single request to that manager and opens its conversation. Each conversation has a link back to the other. The receiving manager uses its own scope and history. No source attachments, tickets, previous messages or approvals are forwarded. Only a user can initiate a handoff.
+
+## Using a manager
+
+Open **Overview** from a manager conversation for waiting decisions, active tasks, prerequisites, project sessions, pull requests and recent decisions. **Draft from report** copies a worker's current task, blocker or summary to an editable follow-up. Verify the report before relying on it. A question and its ticket share an inbox entry. Open the ticket to reach its worker.
+
+**Add project context** attaches approved project lessons and up to four paths per repository to the next message. Use **Compare with** to include a second project. The conversation records the selected paths and pinned commits. Use `.` for the root or `src/` for a directory listing. The daemon resolves the configured default branch once, preferring the local origin tracking ref. It reads committed regular text files up to 64 KiB and sends the first 8,000 bytes of each. It does not fetch or read working copies. Choose files suitable for the manager provider. An answer or proposed ticket may retain information from the excerpts. The model has no shell or file tools.
+
+```sh
+lola work chat manager-1 "Where does request validation live?" --context-project api --file . --file src/
+lola work plan manager-1 "Add CSV export" --context-project api --file README.md --compare-project web --compare-file src/
+lola work split manager-1 "Break this into reviewable steps" --ticket LOL-1
+```
+
+**Split into tasks** preserves the original draft and asks for two to four dependent subtasks. A new ticket can also use **Implement, then verify** or **Parallel changes across repositories**. Both workflows produce editable drafts without a model call. Assign providers on each child. Start approves the displayed tasks. A verifier receives accepted checkout commit IDs when available. It must report missing revisions. Its read-only brief is an instruction, and the worker retains the project's normal execution permissions. Changes in separate repositories still need combined testing.
+
+## Choosing what runs automatically
+
+- Leave Watch and routines off to use a manager on demand. **Watch project sessions** is on by default for new managers and records attention changes locally.
+- **Run the prompt when sessions need attention** requires Watch and a daily limit. The daemon groups alerts while busy and waits at least 15 minutes after setup or the last routine. An event report can run without a recurring schedule. Pausing or editing the manager clears pending alerts.
+- **Plan incoming Linear issues** allows one planning request on a new routed draft. The issue description goes to the configured provider. A busy manager or exhausted budget leaves the draft for manual review. Planning never grants a worker permission to run.
+- **Automatic runs per UTC day** counts queued scheduled reports, attention reports and incoming plans, including failed attempts. Manual requests and coding sessions are separate. Editing settings does not refill the budget. The worker cap limits concurrent Work launches and slot-holding Work sessions across this manager's plans. Ordinary Linear dispatch and manual Best-of use their own existing capacity rules.
+
+### Linear routing
+
+For a standalone polling repository, copy the manager ID from Overview into the project's config and reload. The manager must include this project.
+
+```toml
+# Within the existing [[project]] table
+work_manager = "manager-1"
+# Optional. Only enable for a label whose assignment you trust to start work.
+# work_auto_label_id = "linear-label-uuid"
+```
+
+Without a manager configured the poll behaves as before. With one configured, a new eligible match is routed into Work as a linked draft. A paused or unavailable manager holds the match. A dry run writes nothing. Existing drafts are not synchronized with later issue edits. A separate poll on another repository still follows its own rules.
+
+The optional label ID permits ordinary dispatch for a new eligible issue carrying that label, including the normal PR, Linear write-back and Best-of rules. The manager records the resulting sessions. The label cannot release an issue that already has a Work ticket. Manual actions remain available. **Best of Claude and Codex** on a linked standalone draft starts two attempts for the original Linear issue and opens their comparison. Link the chosen worker separately.
+
+To transfer a single-project draft with subtasks into the existing Linear planner, export its reviewed revision. For linked tickets use the linked issue UUID. Check the JSON and target poll before applying. Applying creates Linear sub-issues and can trigger polls. The local plan remains separate. Do not start it as well.
+
+```sh
+lola work export-plan LOL-1 ENG-42 --rev 3 > reviewed-plan.json
+# After reviewing the file
+lola plan ENG-42 --file reviewed-plan.json --project api --apply
+```
+
+## Example with two repositories
 
 Give a delivery manager access to `api` and `web`. Ask it to add an export endpoint, add a browser download action, then verify both. Put the API and UI tasks in parallel if they agree on the response contract. Make verification depend on both. Each agent has its own checkout at the approved base commit. **A dependency orders work, it does not combine branches.** Give the verifier the candidate commits or bring them together in a test environment and record the result. If one implementation fails, fail only that ticket, stop the old worker and retry it. An observed change to a reviewed commit reopens the relevant work and invalidates completed dependent checks. Lola holds dependent work when it cannot read the reviewed revision. Keep the corresponding sessions and checkouts until verification is complete. Uncommitted edits require manual inspection.
 
@@ -34,7 +86,7 @@ To launch after review, use `lola work start LOL-1 --rev 3 --request export-appr
 
 ## Boundaries and recovery
 
-- **Costs.** Chat, planning and enabled routines invoke the configured provider. Watch uses observed attention changes and does not invoke a model. Routines run every 15 minutes to seven days while the daemon is active. Missed intervals coalesce into one run. After the first scheduled call, unchanged project settings, ticket revisions and session statuses skip the call. A manual run bypasses that check. A routine posts a reply and cannot approve work. Pause stops new launches and clears pending manager turns. Existing workers continue. Cancel a ticket to withdraw queued approvals.
+- **Costs.** Chat, planning and enabled routines invoke the configured provider. New managers in the desktop app and CLI watch project sessions by default. Watch reports attention changes without model calls. Uncheck **Watch project sessions** or create with `--watch=false` to opt out. Scheduling is off by default. Routines run every 15 minutes to seven days while the daemon is active. Missed intervals coalesce into one run. After the first scheduled call, unchanged project settings, ticket revisions and session statuses skip the call. A manual run bypasses that check. A routine posts a reply and cannot approve work. Pause stops new launches and clears pending manager turns. Existing workers continue. Cancel a ticket to withdraw queued approvals.
 - **Workers.** Each new attempt gets a separate `lola-work/` branch and tmux session. Lola pins the locally available origin branch tip at approval, falling back to the local branch. Fetch before approving if necessary. Project and global capacity limits apply, with at most two active children per plan. The default limit of four launches includes retries. It is a count, not a spending cap. The worker receives instructions to keep changes local. Its actual access depends on the configured runtime, sandbox and repository hooks. Work branches are excluded from Lola's automatic merge queue.
 - **Integrations.** Follow a live session to observe existing work. A Linear issue promoted from the picker follows its matching worker. Remove that reference explicitly to start separate local work. PR, preview, checklist and review references provide context. They do not authorize external changes. An eligible standalone draft can be handed to [Goals](workspace-goals.md), which retains its own authorization, Docker and acceptance gates. Choose **Return to draft** on the ticket to cancel an unstarted Goal and retain its history. For a running Goal, cancel it in Goals first and wait for its workers to stop.
 - **Phone.** Paired devices with read access receive ticket titles, structure, status and recent session activity. Private instructions, ticket briefs, evidence and manager chat stay local. Open the worker to reply with the existing session permissions. Plan approval and changes to Work are local.

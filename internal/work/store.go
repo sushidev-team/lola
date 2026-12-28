@@ -15,21 +15,30 @@ import (
 )
 
 type Manager struct {
-	Watch        bool     `json:"watch"`
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Instructions string   `json:"instructions"`
-	All          bool     `json:"all"`
-	Projects     []string `json:"projects"`
-	Exclude      []string `json:"exclude"`
-	Paused       bool     `json:"paused"`
-	Memory       string   `json:"memory"`
-	Agent        string   `json:"agent"`
-	Interval     int      `json:"interval"`
-	Routine      string   `json:"routine"`
-	LastRun      string   `json:"lastRun"`
-	Busy         bool     `json:"busy"`
-	Rev          int      `json:"rev"`
+	Avatar      int  `json:"avatar,omitempty"`
+	AutoPlan    bool `json:"autoPlan,omitempty"`
+	OnAttention bool `json:"onAttention,omitempty"`
+	DailyRuns   int  `json:"dailyRuns,omitempty"`
+	WorkerCap   int  `json:"workerCap,omitempty"`
+	// Daemon-owned counters. Editing settings cannot refill the budget.
+	RunDay           string   `json:"runDay,omitempty"`
+	RunsUsed         int      `json:"runsUsed,omitempty"`
+	AttentionPending bool     `json:"attentionPending,omitempty"`
+	Watch            bool     `json:"watch"`
+	ID               string   `json:"id"`
+	Name             string   `json:"name"`
+	Instructions     string   `json:"instructions"`
+	All              bool     `json:"all"`
+	Projects         []string `json:"projects"`
+	Exclude          []string `json:"exclude"`
+	Paused           bool     `json:"paused"`
+	Memory           string   `json:"memory"`
+	Agent            string   `json:"agent"`
+	Interval         int      `json:"interval"`
+	Routine          string   `json:"routine"`
+	LastRun          string   `json:"lastRun"`
+	Busy             bool     `json:"busy"`
+	Rev              int      `json:"rev"`
 }
 
 type Ticket struct {
@@ -57,6 +66,7 @@ type Ticket struct {
 }
 
 type Event struct {
+	Peer    string `json:"peer,omitempty"`
 	ID      int    `json:"id"`
 	Manager string `json:"manager"`
 	Ticket  string `json:"ticket"`
@@ -73,7 +83,12 @@ type Snapshot struct {
 	Version  int        `json:"version"`
 }
 
+type Source struct {
+	Project, Files, Commit, Fingerprint string
+}
+
 type Turn struct {
+	Sources                           [2]Source
 	Manager, Ticket, Op, Text         string
 	Rev, EventID, DraftRev, TicketRev int
 	Started                           bool
@@ -249,7 +264,7 @@ func (x *Image) Add(now time.Time, manager, ticket, kind, text, session string) 
 func (x *Image) Public() Snapshot {
 	out := Snapshot{Version: x.Version, Managers: []*Manager{}, Tickets: []*Ticket{}, Events: []Event{}}
 	for _, m := range x.Managers {
-		out.Managers = append(out.Managers, &Manager{ID: m.ID, Name: m.Name, All: m.All, Projects: m.Projects, Exclude: m.Exclude, Paused: m.Paused, Busy: m.Busy, Rev: m.Rev})
+		out.Managers = append(out.Managers, &Manager{ID: m.ID, Name: m.Name, Avatar: m.Avatar, All: m.All, Projects: m.Projects, Exclude: m.Exclude, Paused: m.Paused, Busy: m.Busy, Rev: m.Rev})
 	}
 	for _, t := range x.Tickets {
 		out.Tickets = append(out.Tickets, &Ticket{ID: t.ID, Title: t.Title, Manager: t.Manager, Projects: t.Projects, Parent: t.Parent, After: t.After, State: t.State, Priority: t.Priority, Rev: t.Rev, Sessions: t.Sessions, Labels: []string{}, Created: t.Created, Updated: t.Updated, Attempts: t.Attempts, Limit: t.Limit})

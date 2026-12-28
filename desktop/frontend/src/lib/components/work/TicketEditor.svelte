@@ -10,10 +10,11 @@
   const initial = untrack(() => work.ticket);
   const seed = untrack(() => work.seed);
   const parent = untrack(() => work.data.tickets.find(t => t.id === (initial?.parent || seed.parent)));
+  let workflow = $state("");
   let title = $state(initial?.title || seed.title || "");
   let manager = $state(initial?.manager ?? parent?.manager ?? seed.manager ?? untrack(() => work.manager?.id) ?? "");
   let brief = $state(initial?.brief || seed.brief || "");
-  let criteria = $state(initial?.criteria ?? "");
+  let criteria = $state(initial?.criteria ?? seed.criteria ?? "");
   let link = $state(initial?.link || seed.link || "");
   let projects = $state(initial?.projects.slice() ?? seed.projects?.slice() ?? (parent?.projects.length === 1 ? parent.projects.slice() : []));
   let after = $state(initial?.after.slice() ?? []);
@@ -32,7 +33,7 @@
   async function submit(e: SubmitEvent) {
     e.preventDefault();
     const ids = new Set(work.data.tickets.map(t => t.id));
-    const saved = await work.change({ op:"ticket", ticket:{
+    const saved = await work.change({ op:workflow ? "workflow" : "ticket", text:workflow || undefined, ticket:{
       id:initial?.id, rev:initial?.rev, manager, projects, title, brief, criteria, link, agent, priority,
       parent:parent?.id, after, labels:labels.split(",").map(l => l.trim()).filter(Boolean), limit:parent ? undefined : limit,
     }});
@@ -45,6 +46,20 @@
 
 <form class="work-form" onsubmit={submit}>
   {#if parent}<p class="text-ink-2">Part of {parent.id} · {parent.title}</p>{/if}
+  {#if !initial && !parent}
+    <div class="grid gap-1.5">
+      <label>Workflow
+        <Select bind:value={workflow}>
+          <option value="">Single ticket</option>
+          <option value="verify">Implement, then verify</option>
+          <option value="parallel">Parallel changes across repositories</option>
+        </Select>
+      </label>
+      {#if workflow}
+        <p class="text-sm text-ink-2">{workflow === "verify" ? "Choose one repository. A second worker can verify the commit after you accept the implementation." : "Choose two to four repositories. Each gets an editable copy of the brief. Verify integration on the parent ticket."} Review the drafts before starting work.</p>
+      {/if}
+    </div>
+  {/if}
   <label>Title<input required maxlength="240" bind:value={title} placeholder="What needs to change?" /></label>
   {#if duplicate}
     <div class="flex items-center gap-2 text-ink-2">Similar ticket <Button variant="accent" onclick={() => work.open(duplicate)}>{duplicate.id} · Open existing</Button></div>
@@ -59,10 +74,12 @@
       </Select>
     </label>
   {/if}
-  <WorkProjects label="Projects" {allowed} bind:selected={projects} />
-  {#if projects.length !== 1}
-    <p class="text-sm text-faint">Choose one repository per worker. For a cross-project change, save this ticket and add subtasks.</p>
-  {/if}
+  <div class="grid grid-cols-1 gap-1.5">
+    <WorkProjects label="Projects" {allowed} bind:selected={projects} />
+    {#if !workflow && projects.length !== 1}
+      <p class="text-sm text-faint">Choose one repository per worker. For a cross-project change, save this ticket and add subtasks.</p>
+    {/if}
+  </div>
   {#if siblings.length}
     <fieldset class="space-y-1">
       <legend>Wait for</legend>
@@ -74,7 +91,7 @@
       {/each}
     </fieldset>
   {/if}
-  <div class="grid grid-cols-2 gap-3">
+  <div class="grid grid-cols-1 items-end gap-4 @md:grid-cols-2">
     <label>Worker
       <Select bind:value={agent}><option value="">Project default</option><option value="claude">Claude</option><option value="codex">Codex</option><option value="opencode">OpenCode</option></Select>
     </label>
@@ -84,14 +101,16 @@
     {#if !parent}<label>Max launches, including retries<input type="number" min="1" max="16" required bind:value={limit} /></label>{/if}
     <label>Labels<input placeholder="UI, accessibility" bind:value={labels} /></label>
   </div>
-  <label>Reference<input placeholder="Issue, PR or session" bind:value={link} /></label>
-  {#if link.trim().startsWith("linear:")}
-    <p class="text-sm text-orange">This ticket follows a Linear issue. Link its existing session or clear the reference to run a separate worker.</p>
-  {:else}
-    <p class="text-sm text-faint">A reference does not start a worker or change anything in an external tracker.</p>
-  {/if}
-  <div class="flex gap-2">
-    <Button type="submit" variant="primary" size="md" loading={work.saving === "ticket"} disabled={!!work.saving || !title.trim() || !manager}>{initial ? "Save changes" : "Create ticket"}</Button>
+  <div class="grid gap-1.5">
+    <label>Reference<input placeholder="Issue, PR or session" bind:value={link} /></label>
+    {#if link.trim().startsWith("linear:")}
+      <p class="text-sm text-orange">This ticket follows a Linear issue. Link its existing session or clear the reference to run a separate worker.</p>
+    {:else}
+      <p class="text-sm text-faint">A reference does not start a worker or change anything in an external tracker.</p>
+    {/if}
+  </div>
+  <div class="flex flex-wrap items-center gap-2 border-t border-edge pt-4">
+    <Button type="submit" variant="primary" size="md" loading={work.saving === "ticket"} disabled={!!work.saving || !title.trim() || !manager}>{initial ? "Save changes" : workflow ? "Create draft plan" : "Create ticket"}</Button>
     <Button onclick={back}>Cancel</Button>
   </div>
 </form>

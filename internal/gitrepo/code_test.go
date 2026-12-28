@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -46,6 +47,12 @@ func TestCodeIdentityUsesCommittedPathAndMode(t *testing.T) {
 	// Working-tree edits and inherited Git repository overrides are irrelevant.
 	write("src/a.txt", "dirty")
 	t.Setenv("GIT_DIR", filepath.Join(t.TempDir(), "wrong"))
+	if got, err := (CodeReader{}).Excerpt(t.Context(), dir, first.Commit, "src/a.txt"); err != nil || got != "one" {
+		t.Fatal("excerpt must ignore checkout changes", got, err)
+	}
+	if got, err := (CodeReader{}).Listing(t.Context(), dir, first.Commit, "src/"); err != nil || !strings.Contains(got, "src/a.txt") {
+		t.Fatal("directory listing", got, err)
+	}
 	if got := read("src/a.txt"); got != first {
 		t.Fatal("read dirty tree or inherited GIT_DIR")
 	}

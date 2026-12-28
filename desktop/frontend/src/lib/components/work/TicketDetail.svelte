@@ -8,6 +8,8 @@
   import Button from "../Button.svelte";
   import Icon from "../Icon.svelte";
   import Select from "../Select.svelte";
+  import { DaemonService } from "@bindings/desktop";
+  import { sandboxLogin } from "$lib/sandboxlogin.svelte";
   import { bestOf } from "$lib/bestof.svelte";
   import { reviewWorkspace } from "$lib/reviewworkspace.svelte";
   import WorkGoal from "./WorkGoal.svelte";
@@ -33,6 +35,36 @@
   const handedOff = $derived(t.link?.startsWith("goal:"));
   const canEdit = $derived(!handedOff && t.state === "draft" && root.state === "draft");
   const active = $derived(!["done","cancelled"].includes(t.state));
+
+  let racing = $state(false);
+  function askBestOf() {
+    const current = t;
+    const project = current.projects[0];
+    const issue = current.link.slice(7);
+    confirm.ask({
+      title: "Start two Linear attempts?", subject: current.title,
+      body: "Claude and Codex will work on the original Linear issue in separate checkouts. Normal Linear write-back and PR rules apply. This leaves the local draft unchanged.",
+      detail: store.displayNameFor(project) + " · " + issue,
+      confirmLabel: "Start both attempts", confirmVariant: "primary",
+      onConfirm: async () => {
+        if (racing || locked) return;
+        racing = true;
+        try {
+          if (!await sandboxLogin.ensure(project,"claude") || !await sandboxLogin.ensure(project,"codex")) return;
+          if (work.ticketID !== current.id || work.ticket?.rev !== current.rev || work.manager?.paused) {
+            store.setFlash("Ticket changed. Review it again.", "bad");
+            return;
+          }
+          const result = await DaemonService.BestOf({ issue, project, agents:"claude,codex" });
+          await store.refresh();
+          if (result.failed?.length) store.setFlash(result.failed.join(" · "), "bad");
+          if (result.sessions?.length && work.ticketID === current.id) bestOf.open(result.sessions[0]);
+        } catch (error) {
+          store.setFlash(String(error), "bad");
+        } finally { racing = false; }
+      },
+    });
+  }
 
   function releaseGoal() {
     const current = t;
@@ -160,6 +192,9 @@
       <p class="mb-2 text-sm text-ink-2">Before starting, add a brief, acceptance criteria and one repository to {incomplete.map(c => c.id).join(", ")}.</p>
     {/if}
     <div class="flex flex-wrap gap-1">
+      {#if canEdit && !parent && !children.length && !t.sessions.length && t.projects.length === 1 && store.projectByName(t.projects[0])?.kind !== "stack" && /^linear:[a-f0-9-]{36}$/i.test(t.link)}
+        <Button variant="secondary" disabled={locked || racing || work.manager?.paused} loading={racing} onclick={askBestOf}>Best of Claude and Codex</Button>
+      {/if}
       {#if canEdit && !parent && batch.length}
         <Button variant="primary" disabled={locked || linear || work.manager?.paused || !!incomplete.length} onclick={() => ask("start")}><Icon name="play" size={14} />Start {batch.length} {batch.length === 1 ? "session" : "sessions"}</Button>
       {/if}

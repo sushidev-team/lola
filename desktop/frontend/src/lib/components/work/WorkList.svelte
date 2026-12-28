@@ -4,8 +4,9 @@
   import Button from "../Button.svelte";
   import Icon from "../Icon.svelte";
   import TicketRow from "./TicketRow.svelte";
-  let { openSession }: { openSession: (id:string) => void } = $props();
+  let { phone, openSession }: { phone: boolean; openSession: (id:string) => void } = $props();
 
+  const inbox = $derived(work.page === "inbox");
   let limit = $state(100);
   let finished = $state(false);
   const matches = $derived.by(() => {
@@ -14,16 +15,38 @@
     for (const t of work.data.tickets) {
       if (!q || [t.title, t.id, projectNames(t.projects), t.labels.join(" "), t.state, t.link, work.data.managers.find(m => m.id === t.manager)?.name].join(" ").toLowerCase().includes(q)) ids.add(t.parent || t.id);
     }
-    return work.roots.filter(t => ids.has(t.id) && (q || finished || !["done","cancelled"].includes(t.state)));
+    return work.roots.filter(t => ids.has(t.id) && (finished || !["done","cancelled"].includes(t.state)));
   });
 </script>
 
 <div class="min-h-0 overflow-y-auto">
-  <div class="mx-auto max-w-[880px] p-4 @2xl:px-8">
-    {#if work.page === "inbox"}
-      {#if !work.count}
-        <p class="flex items-center gap-2 p-3 text-ink-2"><Icon name="circle-check" class="text-good" /> Nothing needs your attention.</p>
-      {/if}
+  <div class="p-4">
+    {#if inbox ? !work.count : !work.roots.length}
+      <section class="grid max-w-[54ch] justify-items-start gap-4 py-3">
+        <Icon name={inbox ? "circle-check" : "list"} size={26} class={inbox ? "text-good" : "text-accent-ink"} />
+        <div>
+          <h2 class="mb-1 text-lg font-semibold">{inbox ? "You’re all caught up" : "No tickets yet"}</h2>
+          <p class="text-prose text-ink-2 text-pretty">
+            {#if inbox}
+              Questions from managers, blocked sessions and tickets ready for review will appear here.
+            {:else if phone}
+              Create your first ticket in Work on your Mac.
+            {:else if !work.data.managers.length}
+              Set up a manager to plan the work, then describe your first task.
+            {:else}
+              Describe the task and choose a manager. You can review the plan before starting work.
+            {/if}
+          </p>
+        </div>
+        {#if inbox}
+          <Button variant="secondary" onclick={() => work.go("tickets")}>View tickets<Icon name="chevron-right" size={14} /></Button>
+        {:else if !phone}
+          <Button variant="secondary" onclick={() => work.newTicket()}>
+            <Icon name="plus" />Create your first ticket
+          </Button>
+        {/if}
+      </section>
+    {:else if inbox}
       {#each work.questions as q (q.id)}
         {@const ticket = work.byID.get(q.ticket)}
         <Button block class="h-auto! gap-3! border-b border-edge py-3! text-left text-ink! whitespace-normal!" onclick={() => ticket ? work.open(ticket) : work.go("chat",q.manager)}>
@@ -31,7 +54,7 @@
           <span class="min-w-0"><span class="block text-sm text-faint">{work.data.managers.find(m => m.id === q.manager)?.name} {q.ticket}</span>{q.text}</span>
         </Button>
       {/each}
-      {#each work.waiting as item (item.id)}
+      {#each work.inboxWaiting as item (item.id)}
         {@const s = store.sessionById(item.id)}
         <Button block class="h-auto! gap-3! border-b border-edge py-3! text-left text-ink!" onclick={() => openSession(item.id)}>
           <Icon name="square-terminal" class="text-orange" />
@@ -40,11 +63,11 @@
           </span>
         </Button>
       {/each}
-      {#each work.needs as t (t.id)}<TicketRow ticket={t} />{/each}
+      {#each work.inboxTickets as t (t.id)}<TicketRow ticket={t} />{/each}
     {:else}
       <div class="mb-3 flex flex-wrap items-center gap-2">
         <input type="search" class="min-w-0 flex-1 rounded-md border border-edge bg-panel px-3 py-1.5" placeholder="Search tickets, labels, projects…" aria-label="Search tickets" bind:value={work.query} />
-        <Button selected={finished} onclick={() => finished = !finished}>Show closed</Button>
+        <Button selected={finished} onclick={() => finished = !finished}>{finished ? "Hide closed" : "Show closed"}</Button>
       </div>
       {#each matches.slice(0, limit) as t (t.id)}
         <div class="border-b border-edge py-1">
@@ -54,7 +77,7 @@
           </div>
         </div>
       {:else}
-        <p class="py-4 text-ink-2">{work.query ? "No matching tickets." : "No open tickets. Start with a brief or ask a manager for a plan."}</p>
+        <p class="py-4 text-ink-2">{work.query.trim() ? "No matching tickets." : "No open tickets."}</p>
       {/each}
       {#if matches.length > limit}
         <Button class="mt-3" onclick={() => limit += 100}>Show more ({matches.length - limit} remaining)</Button>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { work, scopeOf, phase } from "$lib/work.svelte";
   import Button from "../Button.svelte";
+  import ManagerFace from "./ManagerFace.svelte";
   import Icon from "../Icon.svelte";
 
   let { phone = false, close = () => {} }: { phone?: boolean; close?: () => void } = $props();
@@ -13,23 +14,28 @@
     {#if work.count}<span class="num ml-auto text-orange">{work.count}</span>{/if}
   </Button>
   <Button block selected={work.page === "tickets"} onclick={() => { work.go("tickets"); close(); }}>
-    <Icon name="list" />Tickets<span class="num ml-auto text-faint">{work.data.tickets.length}</span>
+    <Icon name="list" />Tickets
+    {#if work.data.tickets.length}<span class="num ml-auto text-faint">{work.data.tickets.length}</span>{/if}
   </Button>
   <div class="mt-5 flex items-center justify-between pl-2">
     <h2 class="label text-faint">Managers</h2>
     {#if !phone}
-      <Button icon title="New manager" aria-label="New manager" onclick={() => work.go("settings")}><Icon name="plus" /></Button>
+      <Button icon title="New manager" aria-label="New manager" onclick={() => { work.go("settings"); close(); }}><Icon name="plus" /></Button>
     {/if}
   </div>
+  {#if !phone && !work.data.managers.some(m => m.id === "lola")}
+    <Button block class="h-auto! gap-2! py-2! text-left" onclick={() => { work.go("settings","lola"); close(); }}>
+      <ManagerFace name="Lola" avatar={1}/>
+      <span><span class="block font-medium">Lola</span><span class="block text-sm text-faint">Set up workspace manager</span></span>
+    </Button>
+  {/if}
   {#each work.data.managers as m (m.id)}
-    <Button block class="h-auto! min-w-0 gap-2! py-2! text-left text-ink! {work.manager?.id === m.id && work.page === 'chat' ? 'bg-sel' : ''}"
+    <Button block class="h-auto! min-w-0 gap-2! py-2! text-left text-ink! {work.manager?.id === m.id && (work.page === 'chat' || work.page === 'overview') ? 'bg-sel' : ''}"
       onclick={() => { work.go("chat", m.id); close(); }}>
-      <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-magenta/10 text-magenta">
-        <Icon name={m.paused ? "pause" : m.all ? "eye" : m.projects.length > 1 ? "layers" : "code"} />
-      </span>
+      <ManagerFace name={m.name} instructions={m.instructions} avatar={m.avatar} animate={!m.paused && work.manager?.id === m.id}/>
       <span class="min-w-0">
         <span class="block truncate font-medium">{m.name}</span>
-        <span class="block truncate text-sm text-faint">{m.paused ? "Paused · " : ""}{scopeOf(m)}</span>
+        <span class="block truncate text-sm text-faint">{m.paused ? "Paused · " : ""}{m.id === "lola" ? "Workspace · " : ""}{scopeOf(m)}</span>
       </span>
       {#if work.questions.some(e => e.manager === m.id) || work.needs.some(t => t.manager === m.id)}
         <Icon name="circle-alert" class="ml-auto text-orange" />

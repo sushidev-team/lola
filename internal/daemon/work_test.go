@@ -258,3 +258,65 @@ func TestGoalReviewCredentialsExcludeLinearAgentAliases(t *testing.T) {
 		t.Fatalf("specialist credential aliases not filtered: %v", got)
 	}
 }
+
+func TestWorkIntakeHoldsOrdinaryDispatch(t *testing.T) {
+	p := labelPoll("p1")
+	p.WorkManager = "manager-1"
+	fake := &linear.Fake{Issues: []linear.Issue{testIssue("FE-1", 1, "2024-01-01T00:00:00Z")}}
+	d := newTestDaemon(t, testConfig(p), fake, &fakeNative{})
+	tick := func(dry bool) {
+		res, err := d.tick(t.Context(), "p1", dry)
+		if err != nil || findMatch(t, res, "FE-1").Action != "skipped" || len(d.sessions.Snapshot()) != 0 {
+			t.Fatal(res, err)
+		}
+	}
+	tick(false)
+	if r := workRequest(d, work.Change{Op: "manager", Request: "setup", Manager: work.Manager{Name: "Inbox", Projects: []string{"p1"}}}); !r.OK {
+		t.Fatal(r.Error)
+	}
+	tick(true)
+	if len(d.workStore.View().Tickets) != 0 {
+		t.Fatal("dry run wrote a ticket")
+	}
+	tick(false)
+	tick(false)
+	x := d.workStore.View()
+	if len(x.Tickets) != 1 || x.Tickets[0].Link != "linear:uuid-FE-1" || len(x.Queue) != 0 || len(x.Grants) != 0 {
+		t.Fatal(x.Tickets)
+	}
+}
+
+func TestWorkLabelUsesOrdinaryDispatchOnlyWhenActive(t *testing.T) {
+	p := labelPoll("p1")
+	p.WorkManager = "manager-1"
+	p.WorkAutoLabel = "allowed"
+	is := testIssue("FE-1", 1, "2024-01-01T00:00:00Z")
+	is.LabelIDs = append(is.LabelIDs, "allowed")
+	fake := &linear.Fake{Issues: []linear.Issue{is}}
+	d := newTestDaemon(t, testConfig(p), fake, &fakeNative{})
+	if r := workRequest(d, work.Change{Op: "manager", Request: "setup", Manager: work.Manager{Name: "Inbox", Projects: []string{"p1"}}}); !r.OK {
+		t.Fatal(r.Error)
+	}
+	for i, op := range []string{"pause", "resume"} {
+		if r := workRequest(d, work.Change{Op: op, Request: op, ManagerID: p.WorkManager, Rev: i + 1}); !r.OK {
+			t.Fatal(r.Error)
+		}
+		res, err := d.tick(t.Context(), "p1", false)
+		if err != nil || len(d.sessions.Snapshot()) != i {
+			t.Fatal(res, err)
+		}
+	}
+	x := d.workStore.View()
+	if len(x.Tickets) != 0 || x.Events[len(x.Events)-1].Session == "" {
+		t.Fatal(x.Events)
+	}
+}
+
+func TestWorkPinsBothRepositoriesBeforeEnqueue(t *testing.T) {
+	d, _, apply := workFixture(t)
+	for _, id := range []string{"nori", "donso"} {
+		p := d.cfg.ProjectByName(id)
+		p.Path, p.DefaultBranch = gitRepo(t), "main"
+	}
+	apply(work.Change{Op: "chat", ManagerID: "manager-1", Text: "Compare layouts", ContextProject: "nori", Files: ".", CompareProject: "donso", CompareFiles: "."})
+}

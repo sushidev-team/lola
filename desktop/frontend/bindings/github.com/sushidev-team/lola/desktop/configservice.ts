@@ -590,7 +590,7 @@ export function SetTheme(name: string): $CancellablePromise<void> {
 }
 
 /**
- * Setup writes the initial config.toml from the wizard: it stores the Linear key
+ * Setup writes the initial config.toml from the wizard: it stores an optional Linear key
  * in the Keychain (falling back to an env var by name if that fails) and saves
  * general defaults. Projects are added separately; rerunning setup preserves
  * existing projects and unrelated settings. The key never enters config.toml.

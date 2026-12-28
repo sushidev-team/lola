@@ -42,6 +42,9 @@ func (d *Daemon) handleWork(ctx context.Context, req protocol.Request) protocol.
 			return d.releaseWorkGoal(a)
 		}
 		c := d.workContext(ctx, a.Op == "done" || a.Op == "review")
+		if err := d.pinManagerContext(ctx, a, &c); err != nil {
+			return protocol.Response{Error: err.Error()}
+		}
 		if d.realNative && (a.Op == "start" || a.Op == "retry") {
 			if err := d.pinWork(ctx, a, c); err != nil {
 				return protocol.Response{Error: err.Error()}
@@ -156,8 +159,19 @@ func (d *Daemon) workContext(ctx context.Context, heads bool) work.Context {
 			continue
 		}
 		ws := work.Session{ID: s.ID, Issue: s.IssueUUID, Project: s.Project, Status: string(s.AgentState) + " · " + string(s.Delivery), Live: s.AgentState != state.AgentDead && s.AgentState != state.AgentExited && s.AgentState != state.AgentOrphaned, Attention: state.Attention(s.AgentState, s.Delivery)}
+		ws.HoldsSlot = state.HoldsSlot(s.AgentState, s.Delivery)
 		if s.PR != nil {
 			ws.PR = s.PR.URL
+			major, blockers := 0, 0
+			for _, r := range s.ReviewTallies {
+				if r.PR == s.PR.Number {
+					major += r.Major
+					blockers += r.Blocker
+				}
+			}
+			if major+blockers > 0 {
+				ws.Progress += fmt.Sprintf(" review reports: %d blockers, %d major", blockers, major)
+			}
 			ws.Head = s.PR.HeadSHA
 			ws.Status += fmt.Sprintf(" · PR #%d · checks %s · %s", s.PR.Number, s.PR.ChecksState, s.PR.HeadSHA)
 		}
@@ -167,6 +181,15 @@ func (d *Daemon) workContext(ctx context.Context, heads bool) work.Context {
 			} else {
 				ws.Head = ""
 			}
+		}
+		if pct, _, ok := s.Board.Percent(); ok {
+			ws.Progress += fmt.Sprintf(" reported progress %d%%", pct)
+		}
+		if s.Board.Phase != "" {
+			ws.Progress += " phase " + string(s.Board.Phase)
+		}
+		if s.Board.Blocked != "" {
+			ws.Progress += " worker reports a blocker"
 		}
 		c.Sessions[s.ID] = ws
 	}
@@ -304,8 +327,33 @@ func (d *Daemon) startTurn(ctx context.Context, q work.Turn, c work.Context) {
 		defer d.workTurns.Delete(q.Manager)
 		defer cancel()
 		snapshot := d.workStore.View()
-		instruction, input, err := snapshot.Prompt(q, c)
 		m := snapshot.Manager(q.Manager)
+		var err error
+		c.Evidence = map[string]map[string]string{}
+		for _, src := range q.Sources {
+			if src.Project == "" {
+				continue
+			}
+			c.Evidence[src.Project], err = d.managerEvidence(turn, q, src, c, m)
+			if err != nil {
+				break
+			}
+		}
+		if d.goals != nil && m != nil {
+			c.GoalStates = map[string]string{}
+			for _, ticket := range snapshot.Tickets {
+				if ticket.Manager != m.ID || len(ticket.Projects) != 1 || !strings.HasPrefix(ticket.Link, "goal:") {
+					continue
+				}
+				if g, ok := d.goals.Get(strings.TrimPrefix(ticket.Link, "goal:")); ok && g.Local() && g.TicketID == ticket.ID && g.Project == ticket.Projects[0] {
+					c.GoalStates[ticket.ID] = string(g.State)
+				}
+			}
+		}
+		var instruction, input string
+		if err == nil {
+			instruction, input, err = snapshot.Prompt(q, c)
+		}
 		var out string
 		if err == nil {
 			if why := d.dispatchHold(turn, "", time.Now()); why != "" {
@@ -415,7 +463,7 @@ func (d *Daemon) tryWorkLaunch(ctx context.Context, t *work.Ticket, c work.Conte
 		release()
 		return err.Error()
 	}
-	prompt := fmt.Sprintf("Work on local Lola ticket %s. Keep the patch local for review. Do not publish, push, merge, or modify any tracker. Report tests and unresolved questions.\n\n%s\n\n%s\n\nAcceptance criteria\n%s", t.ID, t.Title, t.Brief, t.Criteria)
+	prompt := fmt.Sprintf("Work on local Lola ticket %s. Keep the patch local for review. Do not publish, push, merge, or modify any tracker. Report tests and unresolved questions. Use lola report blocked for blockers. If an independent follow-up needs a decision, propose it with lola report note and wait for approval. Do not start another worker.\n\n%s\n\n%s\n\nAcceptance criteria\n%s", t.ID, t.Title, t.Brief, t.Criteria) + d.workStore.View().Prerequisites(t)
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()

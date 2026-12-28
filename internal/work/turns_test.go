@@ -106,3 +106,71 @@ func TestRoutineSkipsUnsupportedDefaultWithoutRepeatingErrors(t *testing.T) {
 		t.Fatalf("schedule did not recover: %v", err)
 	}
 }
+
+func TestManagerContextScope(t *testing.T) {
+	s, c := example(t)
+	c.ContextCommits = map[string]string{"server": "pinned", "client": "client-rev", "private": "excluded"}
+	x := s.View()
+	a := Change{ManagerID: "manager-1", Op: "plan", Text: "plan", ContextProject: "private"}
+	if x.Enqueue(a, c) == nil {
+		t.Fatal("excluded repository")
+	}
+	a.ContextProject = "server"
+	a.CompareProject = "client"
+	if err := s.Update(func(y *Image) error { return y.Enqueue(a, c) }); err != nil {
+		t.Fatal(err)
+	}
+	x = s.View()
+	q := x.Queue[0]
+	c.Evidence = map[string]map[string]string{"server": {"README.md": "sample excerpt"}}
+	if _, input, err := x.Prompt(q, c); err != nil || !strings.Contains(input, "sample excerpt") || !strings.Contains(input, "pinned") || !strings.Contains(input, "client-rev") {
+		t.Fatal(input, err)
+	}
+	delete(c.Projects, "client")
+	if _, _, err := x.Prompt(q, c); err == nil {
+		t.Fatal("stale repository")
+	}
+}
+
+func TestManagerHandoff(t *testing.T) {
+	s, c := example(t)
+	mustChange(t, s, c, Change{Op: "manager", Manager: Manager{Name: "Triage", Projects: []string{"client"}, Avatar: 3}})
+	from, to := s.View().Managers[0], s.View().Managers[1]
+	a := Change{Op: "handoff", Request: "cross", ManagerID: from.ID, Rev: from.Rev, Recipient: to.ID, RecipientRev: to.Rev + 1, Text: "Check regression", ContextProject: "server", Files: "private", TicketID: "LOL-42"}
+	apply := func(x *Image) error { return x.Apply(a, c) }
+	if err := s.Update(apply); !errors.Is(err, stale) {
+		t.Fatal(err)
+	}
+	a.RecipientRev = to.Rev
+	if err := s.Update(apply); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Update(apply); !errors.Is(err, Unchanged) {
+		t.Fatal(err)
+	}
+	x := s.View()
+	if len(x.Queue) != 1 || x.Queue[0].Manager != to.ID || x.Queue[0].Ticket != "" || x.Queue[0].Sources != [2]Source{} || x.Queue[0].Text != a.Text {
+		t.Fatal(x.Queue)
+	}
+	if x.Events[len(x.Events)-1].Peer != to.ID || x.Events[len(x.Events)-2].Peer != from.ID || x.Public().Managers[1].Avatar != 3 {
+		t.Fatal("missing links or avatar")
+	}
+}
+
+func TestWorkspaceManagerProtected(t *testing.T) {
+	s, c := example(t)
+	mustChange(t, s, c, Change{Op: "manager", Manager: Manager{ID: "lola", Name: "Lola", Projects: []string{"server"}}})
+	m := s.View().Manager("lola")
+	if m == nil || m.All || m.Watch || m.Interval != 0 {
+		t.Fatal(m)
+	}
+	if err := s.Update(func(x *Image) error {
+		return x.Apply(Change{Op: "removeManager", Request: "remove", ManagerID: m.ID, Rev: m.Rev}, c)
+	}); err == nil {
+		t.Fatal("removed workspace manager")
+	}
+	mustChange(t, s, c, Change{Op: "pause", ManagerID: m.ID, Rev: m.Rev})
+	if !s.View().Manager("lola").Paused {
+		t.Fatal("cannot pause")
+	}
+}

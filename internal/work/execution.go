@@ -18,6 +18,25 @@ func (x *Image) Eligibility(t *Ticket, c Context) string {
 	if m == nil || m.Paused {
 		return "Manager paused"
 	}
+	if m.WorkerCap > 0 {
+		// Include persisted in-flight launches even before tmux reports a session.
+		active := 0
+		for _, attempt := range x.Attempts {
+			owner := x.Ticket(attempt.Ticket)
+			if owner == nil || owner.Manager != m.ID {
+				continue
+			}
+			// A fast launch can finish after this pass took its session snapshot.
+			live := c.Sessions[attempt.Session]
+			unseen := live.ID == "" && owner.State == "running" && len(owner.Sessions) > 0 && owner.Sessions[len(owner.Sessions)-1] == attempt.Session
+			if attempt.Result == "" || live.HoldsSlot || unseen {
+				active++
+				if active >= m.WorkerCap {
+					return "Waiting for manager capacity"
+				}
+			}
+		}
+	}
 	p := c.Projects[t.Projects[0]]
 	grant := x.Grants[t.ID]
 	grant.Commit = ""
@@ -253,6 +272,9 @@ func (x *Image) watchChanges(c Context, write bool) bool {
 				continue
 			}
 			x.Observed[key] = want
+			if m.OnAttention {
+				m.AttentionPending = true
+			}
 			linked := slices.ContainsFunc(x.Tickets, func(t *Ticket) bool { return t.Manager == m.ID && slices.Contains(t.Sessions, s.ID) })
 			if !linked {
 				x.Add(c.Now, m.ID, "", "status", s.Project+" · "+s.Status, s.ID)
