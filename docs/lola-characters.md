@@ -31,4 +31,14 @@ Start with the six characters in [the sprite atlas](../desktop/frontend/src/lib/
 - Append a row to the transparent, four-column atlas in idle, working, thinking, done order. The rig samples the first head. In `LolaRig.svelte` update the atlas height, neck anchor (atlas coordinates), hair polygon (cell coordinates), four palette entries and clothing details. Check for stray pixels from adjacent cells.
 - Append to `outfits` in `lola.ts`. Existing avatar IDs are persisted as row index plus one, and zero means automatic. Preserve row order and existing name mappings. Changing the fallback hash modulus can reassign custom managers, so preserve the original six-way fallback when extending the list.
 - Add an explicit role matcher, a profile in `profiles.ts`, a working pose and a tool or effect. Update the avatar upper bound in `internal/work/change.go` and test saving and reopening the new ID. Keep the shared picker and sidebar preview.
-- From `desktop/frontend`, run `npm test -- --maxWorkers=2 WorkWorkspace rig.test` and `npm run check`. Add a motion test for the defining gesture. Check 30, 60 and 120 Hz, rapid interruptions, pause, reduced motion and keyboard focus. Inspect all four states at 44 and 72 px, then enlarge to 170 px to catch gaps, clipping and sliding feet.
+- From `desktop/frontend`, run `npm test -- --maxWorkers=2 WorkWorkspace rig.test desk.test` and `npm run check`. Add a motion test for the defining gesture. Check 30, 60 and 120 Hz, rapid interruptions, pause, reduced motion and keyboard focus. Inspect all four states at 44 and 72 px, then enlarge to 170 px to catch gaps, clipping and sliding feet.
+
+## Animation baseline
+
+![Six managers with idle, two action samples, thinking, completion, joint overlays and small previews](lola-animation-baseline.png)
+
+From `desktop/frontend`, start `npm run dev` and open `/lola-baseline.html` on the Vite server. Capture the viewport at 1100 × 1000 CSS pixels, device scale 1, to update this image. Add two representative working times in seconds to the gallery for each new role. The gallery freezes target poses and disables CSS motion. Check transitions and breathing in the live editor too.
+
+- The mint lines connect the actual SVG transforms. The neck and hip midpoint sit on the spine. The shoulder midpoint stays on that line through a lean. Check the yellow markers against the collar, sleeve seams and waistband.
+- Use `skeleton` in `rig.ts` for both rendering and contact calculations. Rotate around the pelvis, with shoulders at (±24, −38), neck at (0, −53) and hips at (±15, 0). Breathe from the waist. Keep the ankle baseline at 224.
+- Keep desk targets in pelvis space. Undo the current spine rotation before solving the arm. Check that the pencil follows the emerging lines and each ticket leaves the hand in the matching tray. Draw supports behind the legs with daylight between supports and shoes. Check both small previews for overlaps.

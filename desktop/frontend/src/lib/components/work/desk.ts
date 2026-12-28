@@ -1,4 +1,6 @@
-// Desk coordinates are local to the hip, with the shoulder at (24,-38).
+import { skeleton } from "./rig";
+
+// Desk coordinates are local to the hip. The spine turns independently.
 // The hand and its prop share a single timeline so they never drift apart.
 export type Point = { x:number; y:number };
 const mix = (a:number,b:number,t:number) => a+(b-a)*t;
@@ -8,11 +10,15 @@ function ease(t:number) {
 }
 
 // Solve the two bone chain for the grip, keeping the elbow below the hand.
-export function grip({x,y}:Point) {
-  const dx = x-24, dy = y+38;
-  const cosine = (dx*dx+dy*dy-28*28-31*31)/(2*28*31);
+export function grip({x,y}:Point, spine = 0) {
+  // Undo the torso rotation before measuring from the shoulder socket.
+  const r = spine*Math.PI/180;
+  const dx = x*Math.cos(r)+y*Math.sin(r)-skeleton.shoulderX;
+  const dy = y*Math.cos(r)-x*Math.sin(r)-skeleton.shoulderY;
+  const {upperArm:a,forearm:b} = skeleton;
+  const cosine = (dx*dx+dy*dy-a*a-b*b)/(2*a*b);
   const bend = -Math.acos(Math.max(-1,Math.min(1,cosine)));
-  const angle = Math.atan2(-dx,dy)-Math.atan2(31*Math.sin(bend),28+31*Math.cos(bend));
+  const angle = Math.atan2(-dx,dy)-Math.atan2(b*Math.sin(bend),a+b*Math.cos(bend));
   return {angle:angle*180/Math.PI, bend:bend*180/Math.PI};
 }
 

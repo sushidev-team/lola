@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Lola animation baseline</title>
+<style>
+  body { margin:24px; background:#181825; color:#e4e4ef; font:14px system-ui }
+  h1 { font-size:20px; margin:0 0 16px }
+  section { display:grid; grid-template-columns:116px repeat(6,1fr) 64px 80px; align-items:center;
+    text-align:center; border-bottom:1px solid #414154; height:144px }
+  section:first-of-type { height:36px; color:#99d9e7 }
+  section > :first-child { text-align:left }
+  div { margin:auto }
+</style>
+<h1>Lola · Animation baseline</h1>
+<section><span>Manager</span><span>Idle</span><span>Work A</span><span>Work B</span><span>Thinking</span><span>Done</span><span>Joints</span><span>44 px</span><span>72 px</span></section>
+<script type="module">
+  import { mount, flushSync } from "svelte";
+  import LolaRig from "./src/lib/components/work/LolaRig.svelte";
+  import { outfits } from "./src/lib/components/work/lola.ts";
+
+  function overlay(svg) {
+    const point = name => {
+      const node = svg.querySelector('[data-joint="'+name+'"]');
+      const {e,f} = svg.getScreenCTM().inverse().multiply(node.getScreenCTM());
+      return [e,f];
+    };
+    const [root,neck,left,right,hip,farHip,pelvis] =
+      ["spine","neck","shoulder","farShoulder","hip","farHip","pelvis"].map(point);
+    const layer = document.createElementNS(svg.namespaceURI,"g");
+    layer.innerHTML = '<path stroke="#78ffde" stroke-width="4" d="M'+root+'L'+neck+'M'+left+'L'+right+'M'+hip+'L'+farHip+'"/>'+
+      [neck,left,right,hip,farHip,pelvis].map(([x,y]) =>
+        '<circle cx="'+x+'" cy="'+y+'" r="5" fill="#ffe781" stroke="#181825" stroke-width="2"/>').join("");
+    svg.append(layer);
+  }
+
+  const times = [[.1,.43],[.38,2.32],[.4,1.57],[.05,.49],[.4,1.66],[.68,2.5]];
+  outfits.forEach((name,row) => {
+    const line = document.body.appendChild(document.createElement("section"));
+    line.appendChild(document.createElement("strong")).textContent = name;
+    const [a,b] = times[row] ?? [.25,.75];
+    function frame(pose,sample,size=132) {
+      const target = line.appendChild(document.createElement("div"));
+      target.style.width = target.style.height = size+"px";
+      mount(LolaRig,{target,props:{row,pose,sample}});
+      flushSync();
+      return target.querySelector("svg");
+    }
+    frame("idle",0);
+    frame("working",a);
+    frame("working",b);
+    frame("thinking",.45);
+    frame("done",.32);
+    overlay(frame("working",a));
+    frame("working",b,44);
+    frame("working",a,72);
+  });
+</script>

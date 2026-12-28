@@ -4,9 +4,9 @@
   import atlas from "./lola-sprites.webp";
   import type { Pose } from "./lola";
   import { grip, sketch, sortTicket, trays } from "./desk";
-  import { reach, stance, step } from "./rig";
+  import { skeleton, reach, stance, step } from "./rig";
 
-  let { row, pose, paused = false }: { row:number; pose:Pose; paused?:boolean } = $props();
+  let { row, pose, paused = false, sample }: { row:number; pose:Pose; paused?:boolean; sample?:number } = $props();
   // Neck anchors in the original atlas. Preserve the hair, hats and faces.
   const heads = [[159,120],[145,371],[148,618],[149,866],[144,1132],[141,1380]];
   // Extend the long hairstyles below the neckline, keeping the original
@@ -40,7 +40,7 @@
   const atDesk = $derived((drafting || row === 1) && joints.desk > .001);
   const drawing = $derived(sketch(elapsed));
   const card = $derived(sortTicket(elapsed));
-  const target = $derived(grip(drafting ? drawing.hand : card.hand));
+  const target = $derived(grip(drafting ? drawing.hand : card.hand,joints.spine));
   let svg = $state<SVGSVGElement>();
   let visible = $state(true);
   $effect(() => {
@@ -52,6 +52,12 @@
   $effect(() => {
     const role = row, action = pose;
     const body = {...untrack(() => joints)};
+    if (sample !== undefined) {
+      // Fixed seconds for the dev-only baseline gallery.
+      elapsed = sample;
+      joints = stance(role,action,sample);
+      return;
+    }
     if (!visible || paused || prefersReducedMotion.current || typeof requestAnimationFrame === "undefined") {
       elapsed = role === 5 ? 2.5 : .48;
       joints = stance(role,action,0);
@@ -72,7 +78,7 @@
     id = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(id);
   });
-  const floor = $derived(224-Math.max(reach(joints.hip,joints.knee),reach(joints.farHip,joints.farKnee))-joints.lift);
+  const floor = $derived(skeleton.ankleY-Math.max(reach(joints.hip,joints.knee),reach(joints.farHip,joints.farKnee))-joints.lift);
 </script>
 
 {#snippet tool()}
@@ -105,8 +111,8 @@
 {#snippet desk()}
   <g opacity={Math.min(1,joints.desk*1.25)}>
     {#if drafting}
-      <path d="M51 53L76 -68L106 53" stroke-width="10"/>
-      <path d="M51 53L76 -68L106 53" stroke="#d99045" stroke-width="5"/>
+      <path d="M63 63L76 -68L106 63" stroke-width="10"/>
+      <path d="M63 63L76 -68L106 63" stroke="#d99045" stroke-width="5"/>
       <rect x="36" y="-64" width="84" height="72" rx="4" fill="#d9934b"/>
       <rect x="42" y="-58" width="72" height="60" rx="2" fill="#265b95" stroke-width="2"/>
       <path d="M46 -28H110M76 -55V-1M46 -14H110M46 -42H110M59 -55V-1M93 -55V-1" stroke="#5487bc" stroke-width="1.5"/>
@@ -115,8 +121,8 @@
     {:else}
       <path d="M66 -32V9M109 -32V9" stroke="#8c93af" stroke-width="5"/>
       <rect x="27" y="5" width="90" height="9" rx="3" fill="#bb8156"/>
-      <path d="M34 14V54M108 14V54" stroke-width="9"/>
-      <path d="M34 14V54M108 14V54" stroke="#bb8156" stroke-width="5"/>
+      <path d="M65 14V63M108 14V63" stroke-width="9"/>
+      <path d="M65 14V63M108 14V63" stroke="#bb8156" stroke-width="5"/>
       {@render ticket(33,-5,1-card.tray)}
       {@render ticket(card.x,card.y,card.tray)}
       {#each trays as y,i}
@@ -130,22 +136,22 @@
 {/snippet}
 
 {#snippet arm(angle:number, bend:number, side:number)}
-  <g transform="translate({side*24} -38) rotate({angle})">
+  <g data-joint={side===1 ? "farShoulder" : "shoulder"} transform="translate({side*skeleton.shoulderX} {skeleton.shoulderY}) rotate({angle})">
     <path d="M0 0V28" stroke={ink} stroke-width="29"/>
     <path d="M0 0V28" stroke={colors[0]} stroke-width="21"/>
     <path d="M-5 0V22" stroke={row===0 ? "white" : colors[1]} stroke-width="4"/>
-    <g transform="translate(0 28) rotate({bend})">
+    <g transform="translate(0 {skeleton.upperArm}) rotate({bend})">
       <path d="M0 0V23" stroke={ink} stroke-width="26"/>
       <path d="M0 0V23" stroke={row===5 ? skin : colors[0]} stroke-width="18"/>
       <path d="M-5 0V17" stroke={row===0 ? "white" : colors[1]} stroke-width="3"/>
       <path d="M-8 20H8" stroke={colors[1]} stroke-width="5"/>
       {#if side === 1 && row !== 0 && row !== 1 && row !== 5}
-        <g transform="translate(0 31) rotate({-angle-bend-joints.spine})">
+        <g transform="translate(0 {skeleton.forearm}) rotate({-angle-bend-joints.spine})">
           <g class="prop" class:working={pose === "working"}>{@render tool()}</g>
         </g>
       {/if}
       {#if side === 1 && drafting && atDesk}
-        <g transform="translate(0 31) rotate({-angle-bend-joints.spine})" opacity={joints.desk}>
+        <g transform="translate(0 {skeleton.forearm}) rotate({-angle-bend-joints.spine})" opacity={joints.desk}>
           <path d="M-14 -10L12 -1L21 7L9 8L-18 0Z" fill="#ffce55" stroke-width="3"/>
           <path d="M11 0L21 7L9 7Z" fill="#fff4dd" stroke-width="2"/>
           <path d="M-13 -8L-16 -2" stroke="#ff8988" stroke-width="6"/>
@@ -158,14 +164,14 @@
 {/snippet}
 
 {#snippet leg(angle:number,bend:number,side:number)}
-  <g transform="translate({side*15} 0) rotate({angle})">
+  <g data-joint={side===1 ? "farHip" : "hip"} transform="translate({side*skeleton.hipX} 0) rotate({angle})">
     <path d="M0 0V26" stroke-width="31"/>
     <path d="M0 0V26" stroke={row===0 ? skin : colors[2]} stroke-width="23"/>
-    <g transform="translate(0 26) rotate({bend})">
+    <g transform="translate(0 {skeleton.thigh}) rotate({bend})">
       <path d="M0 0V24" stroke-width="29"/>
       <path d="M0 0V24" stroke={row===0 ? skin : colors[2]} stroke-width="21"/>
       <path d="M-8 1V18" stroke="#170e32" opacity=".22" stroke-width="5"/>
-      <g transform="translate(0 24) rotate({-(angle+bend)*.84})">
+      <g transform="translate(0 {skeleton.shin}) rotate({-(angle+bend)*.84})">
         <path d="M-14 -6H12L14 3Q30 3 30 18H-15Z" fill={colors[3]}/>
         <path d="M-13 12H27M3 0H13M4 5H15" stroke-width="3" opacity=".5"/>
       </g>
@@ -175,18 +181,18 @@
 {/snippet}
 
 <svg bind:this={svg} viewBox="0 0 256 256" width="100%" height="100%" fill="none" stroke={ink} stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
-  <g transform="translate({row===0 ? 145 : 128-28*joints.desk} {floor})">
+  <g class:sampled={sample!==undefined} data-joint="pelvis" transform="translate({row===0 ? 145 : 128-28*joints.desk} {floor})">
     {#if row === 0 && pose === "working"}
       <g stroke="#90dff7" stroke-width="5" opacity=".8">
         <path class="trail" d="M-104 -45H-72M-116 -26H-84M-94 -7H-68"/>
       </g>
     {/if}
+    {#if atDesk}{@render desk()}{/if}
     {@render leg(joints.farHip,joints.farKnee,1)}
     {@render leg(joints.hip,joints.knee,-1)}
     <path d="M-28 -10H28V8Q0 15 -28 8Z" fill={colors[2]}/>
-    {#if atDesk}{@render desk()}{/if}
-    <g transform="rotate({joints.spine})">
-      <g class:breathing={pose==="idle" && !paused}>
+    <g data-joint="spine" transform="rotate({joints.spine})">
+      <g class:breathing={pose==="idle" && !paused && sample===undefined}>
         {#if row !== 2 && !atDesk}{@render arm(joints.farShoulder,joints.farElbow,1)}{/if}
         <path d="M-32 0L-29 -40Q-22 -56 0 -56Q26 -56 31 -39L35 0Z" fill={colors[0]}/>
         <path d="M-26 -34L-20 -9L32 -5H-29Z" fill={colors[1]} stroke="none"/>
@@ -204,7 +210,7 @@
           <path d="M0 -47L8 -35V-3" stroke={row===0 ? "white" : ink} stroke-width="4"/>
           <path d="M-18 -18L-12 -11M21 -18L27 -11" stroke={colors[1]}/>
         {/if}
-        <g transform="translate(0 -53) rotate({joints.neck})">
+        <g data-joint="neck" transform="translate(0 {skeleton.neckY}) rotate({joints.neck})">
           <path d="M-10 -8V5L6 11L13 -8" fill={skin}/>
           <g transform="translate({-head[0]} {row*256-head[1]})">
             <clipPath id={clip}><polygon points={hair[row]}/></clipPath>
@@ -224,6 +230,7 @@
 
 <style>
   svg { display:block; }
+  .sampled :global(*) { animation:none !important; transition:none !important; }
   .prop { opacity:0; transform:scale(.3); }
   .prop.working { opacity:1; transform:none; }
   @media (prefers-reduced-motion:no-preference) {
@@ -233,7 +240,7 @@
     .trail { animation:dash .68s linear infinite; }
     @keyframes tick { 0%,12% { stroke-dashoffset:1 } 50%,90% { stroke-dashoffset:0 } 100% { stroke-dashoffset:-1 } }
     @keyframes dash { from { transform:translateX(10px); opacity:0 } 25% { opacity:1 } to { transform:translateX(-22px); opacity:0 } }
-    .breathing { animation:inhale 3.2s ease-in-out infinite; }
-    @keyframes inhale { 50% { transform:translateY(-3px) rotate(-1deg); } }
+    .breathing { transform-origin:0 0; animation:inhale 3.2s ease-in-out infinite; }
+    @keyframes inhale { 50% { transform:scaleY(1.035) rotate(-1deg); } }
   }
 </style>

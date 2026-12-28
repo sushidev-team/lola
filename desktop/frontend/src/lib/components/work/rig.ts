@@ -1,5 +1,11 @@
 import type { Pose } from "./lola";
 
+// Shared by the renderer, inverse kinematics and the alignment preview.
+export const skeleton = {
+  shoulderX:24, shoulderY:-38, neckY:-53, hipX:15,
+  upperArm:28, forearm:31, thigh:26, shin:24, ankleY:224,
+} as const;
+
 // Angles are in degrees from the downward axis. Elbows and knees rotate
 // relative to the upper limb. Keep angles unwrapped through a gesture.
 export type Joints = {
@@ -38,7 +44,7 @@ export function stance(role:number, pose:Pose, seconds:number): Joints {
         farHip:-20-52*swing,farKnee:12+80*Math.max(0,-recovery)};
     }
     case 1: // Sort the incoming queue into two trays.
-      return {...j, desk:1, neck:7+5*Math.cos(phase/2.96), shoulder:15, elbow:-66};
+      return {...j, desk:1, spine:4+2*sway, neck:3+5*Math.cos(phase/2.96), shoulder:15, elbow:-66};
     case 2: // Raise the release flag.
       return {...j, neck:-6+4*sway, farShoulder:-55-12*sway, farElbow:-60-8*sway};
     case 3: // Read the checklist and nod.
@@ -47,7 +53,7 @@ export function stance(role:number, pose:Pose, seconds:number): Joints {
       return {...j, spine:25+5*sway, neck:-11, shoulder:36, elbow:-43,
         farShoulder:-42, farElbow:-31+21*sway, hip:5, knee:62, farHip:-58, farKnee:65};
     case 5: // Draft a house on the easel.
-      return {...j, desk:1, neck:8+4*sway, shoulder:18, elbow:-58};
+      return {...j, desk:1, spine:3+1.5*sway, neck:5+4*sway, shoulder:18, elbow:-58};
     default: return j;
   }
 }
@@ -69,5 +75,5 @@ export function step(j:Joints, velocity:Joints, target:Joints, dt:number) {
 }
 
 export function reach(hip:number,knee:number) {
-  return 26*Math.cos(hip*Math.PI/180) + 24*Math.cos((hip+knee)*Math.PI/180);
+  return skeleton.thigh*Math.cos(hip*Math.PI/180) + skeleton.shin*Math.cos((hip+knee)*Math.PI/180);
 }

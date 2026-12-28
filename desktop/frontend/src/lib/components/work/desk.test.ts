@@ -1,3 +1,4 @@
+import { stance } from "./rig";
 import { expect, it } from "vitest";
 import { grip, sketch, sortTicket, trays } from "./desk";
 
@@ -32,6 +33,22 @@ it("keeps the wrist reachable and the pencil on the growing stroke", () => {
       const [x,y]=plan.d.split("L").at(-1)!.split(" ").map(Number);
       expect(x).toBeCloseTo(plan.hand.x+21);
       expect(y).toBeCloseTo(plan.hand.y+7);
+    }
+  }
+});
+
+it("keeps the wrist on the desk as the spine leans through a complete cycle", () => {
+  for (const role of [1,5]) {
+    for (let frame=0;frame<420;frame++) {
+      const t=frame/120;
+      const {spine}=stance(role,"working",t);
+      const hand=(role===1 ? sortTicket(t) : sketch(t)).hand;
+      const {angle,bend}=grip(hand,spine);
+      const r=spine*Math.PI/180, a=(spine+angle)*Math.PI/180, b=a+bend*Math.PI/180;
+      // Forward projection from pelvis to wrist, independent of the solver.
+      const x=24*Math.cos(r)+38*Math.sin(r)-28*Math.sin(a)-31*Math.sin(b);
+      const y=24*Math.sin(r)-38*Math.cos(r)+28*Math.cos(a)+31*Math.cos(b);
+      expect(Math.hypot(x-hand.x,y-hand.y)).toBeLessThan(.001);
     }
   }
 });
