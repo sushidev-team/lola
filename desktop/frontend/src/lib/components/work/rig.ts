@@ -29,16 +29,29 @@ export function stance(role:number, pose:Pose, seconds:number): Joints {
     case 0: { // Opposite arm and leg swing, folding the trailing knee on recovery.
       const stride = phase * 1.48;
       const swing = Math.sin(stride);
+      // Facing right, the planted foot travels left as the hip angle
+      // increases. Only bend the knee on the forward recovery stroke.
+      const recovery = -Math.cos(stride);
       return {...j,spine:14,neck:-10+2*Math.cos(stride*2), lift:3*Math.abs(swing),
         shoulder:15-52*swing, elbow:-81+10*swing, farShoulder:15+52*swing,farElbow:-81-10*swing,
-        hip:-20+52*swing,knee:12+80*Math.max(0,Math.cos(stride)),
-        farHip:-20-52*swing,farKnee:12+80*Math.max(0,-Math.cos(stride))};
+        hip:-20+52*swing,knee:12+80*Math.max(0,recovery),
+        farHip:-20-52*swing,farKnee:12+80*Math.max(0,-recovery)};
     }
-    case 1: return {...j,neck:5*sway,farShoulder:-49,farElbow:-48+14*sway};
-    case 2: return {...j,neck:-7+4*sway,farShoulder:-105,farElbow:-111+5*sway};
-    case 3: return {...j,spine:22+4*sway,neck:-14,shoulder:22,elbow:-12,farShoulder:2,farElbow:10};
-    case 4: return {...j,spine:33+5*sway,neck:-18,shoulder:41,elbow:-34,farShoulder:-9,farElbow:-24,hip:5,knee:72,farHip:-65,farKnee:73};
-    default: return {...j,spine:16,neck:-10+4*sway,shoulder:12,elbow:-30,farShoulder:-28,farElbow:-52+24*Math.sin(phase)};
+    case 1: // Fan the queue of incoming tickets.
+      return {...j, neck:5*sway, farShoulder:-38, farElbow:-55+18*sway};
+    case 2: // Raise the release flag.
+      return {...j, neck:-6+4*sway, farShoulder:-55-12*sway, farElbow:-60-8*sway};
+    case 3: // Read the checklist and nod.
+      return {...j, spine:8, neck:5+6*Math.cos(phase), shoulder:-16, elbow:-70, farShoulder:-27, farElbow:-73};
+    case 4: // Sweep a magnifier over the ground.
+      return {...j, spine:25+5*sway, neck:-11, shoulder:36, elbow:-43,
+        farShoulder:-42, farElbow:-31+21*sway, hip:5, knee:62, farHip:-58, farKnee:65};
+    case 5: { // Lift the hammer slowly, then drive it down.
+      const strike = ((1+Math.sin(phase))/2)**3;
+      return {...j, spine:7+9*strike, neck:-6, shoulder:12, elbow:-30,
+        farShoulder:-48+25*strike, farElbow:-78+43*strike};
+    }
+    default: return j;
   }
 }
 

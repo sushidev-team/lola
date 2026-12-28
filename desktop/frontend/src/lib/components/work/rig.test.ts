@@ -29,3 +29,15 @@ describe("Lola rig", () => {
     }
   });
 });
+
+it("plants the right-facing runner’s foot on the backward stroke", () => {
+  const x = (hip:number,knee:number) => -26*Math.sin(hip*Math.PI/180)-24*Math.sin((hip+knee)*Math.PI/180);
+  const at = (cycle:number) => stance(0,"working",cycle/1.48);
+  for (const [phase,far] of [[1,false],[.5,true]] as const) {
+    const foot = (j:Joints) => far ? x(j.farHip,j.farKnee) : x(j.hip,j.knee);
+    const j = at(phase);
+    expect(far ? j.farKnee : j.knee).toBeLessThan(20);
+    expect(far ? j.knee : j.farKnee).toBeGreaterThan(70);
+    expect(foot(at(phase+.05))).toBeLessThan(foot(at(phase-.05)));
+  }
+});

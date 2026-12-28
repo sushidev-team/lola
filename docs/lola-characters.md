@@ -1,0 +1,34 @@
+# Drawing and animating a Lola manager
+
+Start with the six characters in [the sprite atlas](../desktop/frontend/src/lib/components/work/lola-sprites.webp). The [Work components](../desktop/frontend/src/lib/components/work/) share one rig across the sidebar, editor, thread and header. A specialist needs a new outfit only when the existing six cannot express the job.
+
+## Character design
+
+- Draw the same friendly, right-facing Lola in three-quarter view. Keep the red hair, warm complexion, expressive dark eyes, rounded features and chunky shoes. Change the hairstyle or headwear to give each role a readable silhouette.
+- Use a transparent 256 × 256 cell. Keep a little space above the head and below the shoes. Aim for a head about 85 units high, shoulders 48 units apart and soles near y = 242. Check the silhouette at 44 px before adding small details.
+- Use crisp pixel clusters for hair and face. Match the rig’s dark plum outline (#180f1e, 4 units), rounded joins and flat cel shading. Choose one signature color, a darker fold color, trousers and shoes. Test against light and dark themes.
+- Give her one clear working gesture. Pick an object recognizable without text or color, using roughly 36–50 units for the main shape. Keep the eyes visible, attach the object to the grip and leave room for the entire sweep.
+
+| Manager | Working gesture | Cue at small sizes |
+| --- | --- | --- |
+| Delivery | Sprint to the right | Speed lines trail to the left |
+| Triage | Fan a stack of tickets | Offset cards |
+| Release watch | Raise a release flag | Checked pennant |
+| Quality | Nod and tick a checklist | Large checkmark |
+| Debugging | Crouch and sweep a magnifier | Round lens with a glint |
+| Architecture | Lift and strike with a hammer | Broad hammer head |
+
+## Rig and timing
+
+1. Keep the shared idle breathing, thinking tilt and completion hop. Put the unique action in the working branch of `stance` in `rig.ts`. Use elapsed seconds, periodic functions and a clear preparation, action and recovery. Let the motion settle back into a balanced pose. The editor previews about one second of work, so show the defining action early.
+2. The hip is the origin. Positive rotation swings a downward limb left. Elbow angles are relative to shoulders and knee angles relative to hips. Keep angles continuous across loop boundaries. During a right-facing run, extend the planted leg as the foot travels left relative to the body. Fold the knee while the foot returns right. Swing the opposite arm forward.
+3. Return target angles. Let `step` carry joint velocity across interruptions. The neck follows the torso with a softer spring. Use `reach` for floor contact and `lift` only for intentional flight. Keep a single rig mounted throughout the transition.
+4. In `LolaRig.svelte`, attach tools at the wrist inside the forearm transform, before the hand is drawn. Counter-rotate by the sum of spine, shoulder and elbow angles for upright objects. Let tools such as the hammer rotate with the wrist. Check front-to-back drawing order, especially near the face.
+5. Keep secondary effects inside the reduced-motion media query. Give reduced-motion users a legible still pose. Paused and offscreen characters should consume no animation frames. Activity comes from `lola.ts`. A hover preview must never trigger actual work.
+
+## Adding a role
+
+- Append a row to the transparent, four-column atlas in idle, working, thinking, done order. The rig samples the first head. In `LolaRig.svelte` update the atlas height, neck anchor (atlas coordinates), hair polygon (cell coordinates), four palette entries and clothing details. Check for stray pixels from adjacent cells.
+- Append to `outfits` in `lola.ts`. Existing avatar IDs are persisted as row index plus one, and zero means automatic. Preserve row order and existing name mappings. Changing the fallback hash modulus can reassign custom managers, so preserve the original six-way fallback when extending the list.
+- Add an explicit role matcher, a profile in `profiles.ts`, a working pose and a tool or effect. Update the avatar upper bound in `internal/work/change.go` and test saving and reopening the new ID. Keep the shared picker and sidebar preview.
+- From `desktop/frontend`, run `npm test -- --maxWorkers=2 WorkWorkspace rig.test` and `npm run check`. Add a motion test for the defining gesture. Check 30, 60 and 120 Hz, rapid interruptions, pause, reduced motion and keyboard focus. Inspect all four states at 44 and 72 px, then enlarge to 170 px to catch gaps, clipping and sliding feet.

@@ -66,6 +66,37 @@
   const floor = $derived(224-Math.max(reach(joints.hip,joints.knee),reach(joints.farHip,joints.farKnee))-joints.lift);
 </script>
 
+{#snippet tool()}
+  {#if row === 1}
+    <rect x="-7" y="-35" width="39" height="29" rx="4" fill="#95def4" transform="rotate(-21)"/>
+    <rect x="-5" y="-31" width="39" height="29" rx="4" fill="#ffce71" transform="rotate(-7)"/>
+    <g class="ticket">
+      <rect x="-4" y="-24" width="39" height="28" rx="4" fill="#fff5df"/>
+      <path d="M7 -15H25M7 -7H18" stroke="#c15069"/>
+    </g>
+  {:else if row === 2}
+    <path d="M0 10V-60" stroke-width="8"/>
+    <path d="M0 10V-60" stroke="#f8d689" stroke-width="3"/>
+    <path d="M2 -58Q12 -64 23 -57T45 -55L39 -28Q27 -25 19 -31T2 -30Z" fill="#50dc9a"/>
+    <path d="M10 -47L16 -40L26 -50" stroke="white" stroke-width="5"/>
+  {:else if row === 3}
+    <rect x="-12" y="-40" width="40" height="52" rx="5" fill="#fff9dc"/>
+    <rect x="0" y="-44" width="16" height="9" rx="2" fill="#8bbaf0"/>
+    <path d="M1 0H19" stroke="#a29caa" stroke-width="3"/>
+    <path class="check" d="M-3 -17L5 -9L19 -26" stroke="#208058" stroke-width="6" pathLength="1"/>
+  {:else if row === 4}
+    <path d="M0 0L17 -19" stroke-width="11"/>
+    <path d="M0 0L17 -19" stroke="#f8c575" stroke-width="5"/>
+    <circle cx="27" cy="-29" r="20" fill="#94e0f6" fill-opacity=".85" stroke-width="6"/>
+    <path d="M15 -29Q16 -39 26 -41" stroke="white"/>
+  {:else if row === 5}
+    <path d="M0 8V-37" stroke-width="12"/>
+    <path d="M0 8V-37" stroke="#d08a50" stroke-width="5"/>
+    <path d="M-20 -33Q-15 -51 3 -51H20V-31H4L-1 -39Z" fill="#a9bbd4"/>
+    <path d="M5 -46H15" stroke="white" stroke-width="3"/>
+  {/if}
+{/snippet}
+
 {#snippet arm(angle:number, bend:number, side:number)}
   <g transform="translate({side*24} -38) rotate({angle})">
     <path d="M0 0V28" stroke={ink} stroke-width="29"/>
@@ -76,6 +107,11 @@
       <path d="M0 0V23" stroke={row===5 ? skin : colors[0]} stroke-width="18"/>
       <path d="M-5 0V17" stroke={row===0 ? "white" : colors[1]} stroke-width="3"/>
       <path d="M-8 20H8" stroke={colors[1]} stroke-width="5"/>
+      {#if side === 1 && row !== 0}
+        <g transform="translate(0 31) rotate({row === 5 ? 102 : -angle-bend-joints.spine})">
+          <g class="prop" class:working={pose === "working"}>{@render tool()}</g>
+        </g>
+      {/if}
       <path d="M-8 24Q-12 33 -5 38Q5 43 10 34L10 28L6 24Z" fill={skin}/>
       <path d="M-6 28L-1 29" stroke="#dc906f" stroke-width="3"/>
     </g>
@@ -101,6 +137,11 @@
 
 <svg bind:this={svg} viewBox="0 0 256 256" width="100%" height="100%" fill="none" stroke={ink} stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
   <g transform="translate({row===0 ? 145 : 128} {floor})">
+    {#if row === 0 && pose === "working"}
+      <g stroke="#90dff7" stroke-width="5" opacity=".8">
+        <path class="trail" d="M-104 -45H-72M-116 -26H-84M-94 -7H-68"/>
+      </g>
+    {/if}
     {@render leg(joints.farHip,joints.farKnee,1)}
     {@render leg(joints.hip,joints.knee,-1)}
     <path d="M-28 -10H28V8Q0 15 -28 8Z" fill={colors[2]}/>
@@ -141,7 +182,17 @@
 
 <style>
   svg { display:block; }
+  .prop { opacity:0; transform:scale(.3); }
+  .prop.working { opacity:1; transform:none; }
   @media (prefers-reduced-motion:no-preference) {
+    .prop { transition:opacity .1s, transform .15s ease-out; }
+    .prop.working { transition-delay:.12s; }
+    .working .ticket { animation:sort 1.5s ease-in-out infinite; }
+    .working .check { stroke-dasharray:1; animation:tick 1.5s infinite; }
+    .trail { animation:dash .68s linear infinite; }
+    @keyframes sort { 50% { transform:translate(6px,-6px) rotate(16deg); } }
+    @keyframes tick { 0%,12% { stroke-dashoffset:1 } 50%,90% { stroke-dashoffset:0 } 100% { stroke-dashoffset:-1 } }
+    @keyframes dash { from { transform:translateX(10px); opacity:0 } 25% { opacity:1 } to { transform:translateX(-22px); opacity:0 } }
     .breathing { animation:inhale 3.2s ease-in-out infinite; }
     @keyframes inhale { 50% { transform:translateY(-3px) rotate(-1deg); } }
   }
