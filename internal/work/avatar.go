@@ -13,6 +13,7 @@ type AvatarLayer struct {
 	Points []float64 `json:"points"`
 }
 type AvatarGear struct {
+	Neck   string `json:"neck,omitempty"`
 	Form   string `json:"form,omitempty"`
 	Effect string `json:"effect,omitempty"`
 	Motion string `json:"motion,omitempty"`
@@ -89,8 +90,9 @@ func ParseAvatar(raw string) *AvatarScene {
 		}
 		g.Hat = choice(g.Hat, "cap", "beret", "tricorn", "crown", "mitre", "toque", "wig", "brim", "beanie", "helmet")
 		g.Eyes = choice(g.Eyes, "glasses", "patch")
-		g.Outfit = choice(g.Outfit, "suit", "robe", "apron", "vest", "scarf", "uniform")
-		g.Prop = choice(g.Prop, "book", "staff", "scales", "scroll", "lens", "wand", "sword")
+		g.Neck = choice(g.Neck, "stethoscope")
+		g.Outfit = choice(g.Outfit, "coat", "suit", "robe", "apron", "vest", "scarf", "uniform")
+		g.Prop = choice(g.Prop, "clipboard", "book", "staff", "scales", "scroll", "lens", "wand", "sword")
 		if !avatarFill.MatchString(g.Cloth) {
 			g.Cloth = "#45547c"
 		}

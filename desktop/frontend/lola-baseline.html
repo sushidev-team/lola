@@ -37,6 +37,7 @@
   const custom = new URLSearchParams(location.search).has("custom");
   const wardrobe = new URLSearchParams(location.search).has("gear");
   const samples = [
+    ["","coat","clipboard","#faf8ef","#42b9c9",undefined,"stethoscope"],
     ["mitre","robe","staff","#fff5de","#e0a13c"],
     ["wig","suit","scales","#364262","#d95665"],
     ["tricorn","vest","sword","#393048","#f4b94c","patch"],
@@ -55,10 +56,10 @@
     ["astronaut","stars","#f9f2d4","#ff8b57"],["android","fire","#fd8e61","#fff5bc"],
     ["spirit","stars","#92e9ff","#e1a1ff"]
   ];
-  const names = forms ? bodies.map(s=>s[0]) : wardrobe ? samples.map(s=>s[0]) : custom ? ["Updater","Docs","Inbox","Auditor","Release lead","Delivery lead"] : outfits;
+  const names = forms ? bodies.map(s=>s[0]) : wardrobe ? samples.map(s=>s[0] || s[1]) : custom ? ["Updater","Docs","Inbox","Auditor","Release lead","Delivery lead"] : outfits;
   names.forEach((name,index) => {
-    const [hat,outfit,prop,cloth,trim,eyes]=samples[index];
-    const scene=wardrobe || forms ? {gear:{hat,outfit,prop,cloth,trim,eyes},layers:[],frames:[[68,-23,0,0,0,0],[72,-40,8,0,4,6],[66,-35,-5,0,2,-3],[63,-25,0,0,0,0]]} : undefined;
+    const [hat,outfit,prop,cloth,trim,eyes,neck]=samples[index];
+    const scene=wardrobe || forms ? {gear:{hat,outfit,prop,cloth,trim,eyes,neck},layers:[],frames:[[68,-23,0,0,0,0],[72,-40,8,0,4,6],[66,-35,-5,0,2,-3],[63,-25,0,0,0,0]]} : undefined;
     if(forms) {
       const [form,effect,cloth,trim]=bodies[index];
       scene.gear={form,effect,cloth,trim};

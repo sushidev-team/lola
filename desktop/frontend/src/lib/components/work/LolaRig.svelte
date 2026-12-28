@@ -42,7 +42,7 @@
   const animate = $derived(visible && !paused && sample===undefined);
   const seed = $derived(design?.seed ?? 0);
   const art = $derived(gear && design
-    ? figure(design.seed,6,[gear.cloth,"#20132440","#646180",gear.outfit==="robe" ? "#b28a62" : "#f4dfc5"],gear.trim)
+    ? figure(design.seed,6,[gear.outfit==="coat" ? "#faf8ef" : gear.cloth,"#20132440","#646180",gear.outfit==="robe" ? "#b28a62" : "#f4dfc5"],gear.trim)
     : design?.body);
   const head = $derived(heads[face]);
   const mechanic = $derived(!scene && !!design?.mechanic);

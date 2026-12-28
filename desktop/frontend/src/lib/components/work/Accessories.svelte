@@ -67,7 +67,12 @@
   </g>
 {:else if piece==="outfit"}
   <g data-costume="outfit" stroke-width="3" fill={c}>
-    {#if gear.outfit==="robe"}
+    {#if gear.outfit==="coat"}
+      <path d="M-25 -45Q0 -56 25 -45L33 18H6L1 7L-4 18H-33Z" fill="#faf8ef"/>
+      <path d="M-15 -46H17L2 -12Z" fill={t}/>
+      <path d="M-19 -46L1 -12L21 -46L26 -34L17 -29L21 -23L1 -9L-17 -23L-13 -30L-25 -35Z" fill="#dae5f2" stroke-width="2"/>
+      <path d="M1 -10V10M10 -4H25V8H10Z" fill="#edf3fb" stroke-width="2"/>
+    {:else if gear.outfit==="robe"}
       <path d="M-26 -45Q0 -56 26 -45L36 33Q1 40 -35 33Z"/>
       <path d="M-16 -44L-18 25M17 -44L20 25M-30 27Q0 33 32 27" stroke={t} stroke-width="6" fill="none"/>
       <path d="M-25 -45Q0 -24 25 -45" stroke={t} stroke-width="8" fill="none"/>
@@ -81,14 +86,25 @@
     {:else if gear.outfit==="scarf"}
       <path d="M-12 -37L-21 6L-7 11L4 -33Z" fill={t}/>
       <path d="M-26 -47Q0 -37 27 -47L23 -34Q0 -20 -26 -35Z" fill={t}/>
-    {:else}
+    {:else if gear.outfit==="uniform"}
       <path d="M-26 -45L0 -32L26 -45M0 -32V2M-25 -6H26" fill="none" stroke={t} stroke-width="5"/>
       {#each [-21,-11] as y}<circle cx="-8" cy={y} r="3" fill={gold} stroke="none"/>{/each}
+    {/if}
+    {#if gear.neck==="stethoscope"}
+      <path d="M-26 -34Q-29 -51 0 -49Q23 -50 21 -34L23 -16M-26 -35Q-28 -11 -17 -11Q-6 -11 -8 -33" fill="none" stroke="#20324a" stroke-width="5"/>
+      <path d="M-26 -32L-25 -24M-8 -32L-9 -24" stroke="#7ab8ce" stroke-width="3"/>
+      <circle cx="23" cy="-14" r="8" fill="#98d4e4" stroke="#20324a" stroke-width="4"/>
+      <circle cx="21" cy="-16" r="2" fill="white" stroke="none"/>
     {/if}
   </g>
 {:else if piece==="prop" && gear.prop}
   <g data-costume="prop" stroke-width="3.5" fill={t}>
-    {#if gear.prop==="book"}
+    {#if gear.prop==="clipboard"}
+      <rect x="-22" y="-28" width="44" height="57" rx="5" fill="#49728b"/>
+      <path d="M-16 -21H16V23H-16Z" fill="#fffdf3" stroke="none"/>
+      <rect x="-10" y="-31" width="20" height="13" rx="3" fill="#b9d1da" stroke-width="3"/>
+      <path d="M-10 -8H9M-10 1H5M-10 10H11" stroke="#49728b" stroke-width="3"/>
+    {:else if gear.prop==="book"}
       <path d="M-23 -24L16 -30L25 -22V24L-16 30L-23 23Z" fill={paper}/>
       <path d="M-17 -17L25 -23V24L-17 30Z" fill={c}/>
       <path d="M-10 -16V26M-3 -5L16 -8M-3 3L12 1" stroke={t}/>

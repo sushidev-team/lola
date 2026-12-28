@@ -40,3 +40,10 @@ func TestAvatarCompactForm(t *testing.T) {
 		}
 	}
 }
+
+func TestAvatarProfessionalGear(t *testing.T) {
+	s := ParseAvatar(`{"gear":{"neck":"stethoscope","outfit":"coat","prop":"clipboard"}}`)
+	if s == nil || s.Gear.Neck != "stethoscope" || s.Gear.Outfit != "coat" || s.Gear.Prop != "clipboard" || s.Gear.Hat != "" || s.Gear.Effect != "" {
+		t.Fatalf("unexpected gear %+v", s)
+	}
+}
