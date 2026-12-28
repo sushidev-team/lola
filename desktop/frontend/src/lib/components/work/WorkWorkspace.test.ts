@@ -36,7 +36,8 @@ describe("Work", () => {
   });
 
   it("matches all six Lola outfits and honors manual choices", () => {
-    expect(profiles.map(p => outfits[outfit(p.name,p.purpose)])).toEqual(profiles.map(p => p.name));
+    expect(profiles.map(p => outfits[outfit(p.name,p.purpose)]).sort()).toEqual([...outfits].sort());
+    expect(outfits[outfit("Security")]).toBe("Debugging");
     expect(outfit("Max","Investigate incidents")).toBe(4);
     expect(outfit("Delivery","",6)).toBe(5);
   });
@@ -146,6 +147,26 @@ describe("Work", () => {
     expect(screen.getByText("Plan routed Linear issues")).toBeTruthy();
     expect(screen.getByText(/0 of 3 automatic runs/)).toBeTruthy();
     expect(screen.queryByText("Run once")).toBeNull();
+  });
+
+  it("saves multiple local times with CI-only reports", async () => {
+    work.go("settings", manager.id);
+    render(WorkWorkspace);
+    await fireEvent.click(await screen.findByLabelText("Watch project sessions"));
+    await fireEvent.click(screen.getByLabelText(/when sessions need attention/));
+    await fireEvent.change(screen.getByLabelText("Report on"), {target:{value:"ci"}});
+    await fireEvent.click(screen.getByLabelText(/on a schedule/));
+    expect(screen.getByLabelText("At")).toHaveValue("06:00");
+    await fireEvent.change(screen.getByLabelText("Repeat"), {target:{value:"weekdays"}});
+    await fireEvent.click(screen.getByText("+ Add time"));
+    await fireEvent.input(screen.getByLabelText("Also at"), {target:{value:"06:00"}});
+    expect(screen.getByRole("alert")).toBeTruthy();
+    await fireEvent.input(screen.getByLabelText("Also at"), {target:{value:"16:00"}});
+    await fireEvent.input(screen.getByLabelText("Read-only prompt"), {target:{value:"Release blockers"}});
+    await fireEvent.click(screen.getByText("Save manager"));
+    expect(confirm.request?.body).toContain("06:00, 16:00");
+    confirm.accept();
+    expect(payload().manager).toMatchObject({interval:0,weekdaysOnly:true,reportTimes:["06:00","16:00"],onCI:true,onAttention:false});
   });
 
   it("only enables paid intake planning after confirmation", async () => {

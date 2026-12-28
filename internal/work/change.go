@@ -38,6 +38,7 @@ type Change struct {
 }
 type Session struct {
 	ID, Project, Head, Status, Issue, PR, Progress string
+	CIFailure                                      string // stable PR identity and head, empty when CI is healthy
 	Live, Attention, HoldsSlot                     bool
 }
 type Context struct {
@@ -500,10 +501,28 @@ func (x *Image) saveManager(v Manager, c Context) error {
 	if v.AutoPlan && v.DailyRuns == 0 {
 		return errors.New("automatic Linear planning needs a daily run limit")
 	}
-	if v.OnAttention && (!v.Watch || v.Routine == "" || v.DailyRuns == 0) {
+	if v.OnAttention && v.OnCI {
+		return errors.New("choose all attention alerts or CI failures only")
+	}
+	if (v.OnAttention || v.OnCI) && (!v.Watch || v.Routine == "" || v.DailyRuns == 0) {
 		return errors.New("attention routines need Watch, a prompt and a daily run limit")
 	}
 	v.RunDay, v.RunsUsed, v.AttentionPending = "", 0, false
+	if v.WeekdaysOnly && len(v.ReportTimes) == 0 {
+		return errors.New("choose a weekday report time")
+	}
+	if len(v.ReportTimes) > 0 {
+		if v.Interval != 0 || v.Routine == "" || len(v.ReportTimes) > 8 {
+			return errors.New("choose a prompt and up to eight report times without an interval")
+		}
+		v.ReportTimes = slices.Clone(v.ReportTimes)
+		slices.Sort(v.ReportTimes)
+		for i, clock := range v.ReportTimes {
+			if _, err := time.Parse("15:04", clock); err != nil || len(clock) != 5 || (i > 0 && clock == v.ReportTimes[i-1]) {
+				return errors.New("choose distinct report times in HH:MM format")
+			}
+		}
+	}
 	if v.Interval != 0 && (v.Routine == "" || v.Interval < 15 || v.Interval > 10080) {
 		return errors.New("choose a routine and an interval of 15 to 10080 minutes")
 	}

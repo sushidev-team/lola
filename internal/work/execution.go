@@ -289,6 +289,22 @@ func (x *Image) watchChanges(c Context, write bool) bool {
 			if !m.Allows(c.Projects[s.Project]) {
 				continue
 			}
+			// CI-only reports follow the failing PR head, independent of agent activity.
+			ciKey := "ci:" + m.ID + ":" + s.ID
+			if x.Observed[ciKey] != s.CIFailure {
+				if !write {
+					return true
+				}
+				changed = true
+				if s.CIFailure == "" {
+					delete(x.Observed, ciKey)
+				} else {
+					x.Observed[ciKey] = s.CIFailure
+					if m.OnCI {
+						m.AttentionPending = true
+					}
+				}
+			}
 			key := "watch:" + m.ID + ":" + s.ID
 			want := ""
 			if s.Attention {

@@ -18,6 +18,7 @@ type Manager struct {
 	WorkerUSD   float64 `json:"workerUSD,omitempty"`
 	Avatar      int     `json:"avatar,omitempty"`
 	AutoPlan    bool    `json:"autoPlan,omitempty"`
+	OnCI        bool    `json:"onCI,omitempty"`
 	OnAttention bool    `json:"onAttention,omitempty"`
 	DailyRuns   int     `json:"dailyRuns,omitempty"`
 	WorkerCap   int     `json:"workerCap,omitempty"`
@@ -36,6 +37,8 @@ type Manager struct {
 	Memory           string   `json:"memory"`
 	Agent            string   `json:"agent"`
 	Interval         int      `json:"interval"`
+	ReportTimes      []string `json:"reportTimes,omitempty"`
+	WeekdaysOnly     bool     `json:"weekdaysOnly,omitempty"`
 	Routine          string   `json:"routine"`
 	LastRun          string   `json:"lastRun"`
 	Busy             bool     `json:"busy"`

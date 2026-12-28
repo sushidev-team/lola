@@ -15,7 +15,7 @@ Use **Work** to decide what to do, **Code** to inspect a worker and **Git** to r
 
 Choose **Lola** in the sidebar to set up the protected workspace manager. Select its scope before saving. It starts on demand and becomes the default conversation while active. Pause it or change its settings at any time. Its stable ID is `lola`. Existing managers keep their identities. The optional Brain helper still handles summaries independently. With Watch enabled, Lola displays new in-scope CI escalation and approved PR summaries for standalone repositories. These private notes never enter manager prompts or worker instructions.
 
-For specialist managers choose Delivery, Triage, Release watch, Quality, Debugging or Architecture. Each suggests instructions and a read-only prompt. Choosing a profile leaves custom text intact and never enables a paid routine. Automatic portraits use the name and role locally. Choose **Avatar** to pin a style or restore automatic selection.
+Choose a recurring responsibility for each manager. Release watch tracks readiness across PRs, Security follows reported vulnerabilities, Delivery tracks cross-project blockers, Triage organizes intake, Quality follows recurring gaps and Architecture coordinates interface changes. Each suggests instructions and a read-only prompt. Choosing a profile leaves custom text intact and never enables a paid routine. Automatic portraits use the name and role locally. Choose **Avatar** to pin a style or restore automatic selection.
 
 In a manager conversation, click **@** or begin a message with `@`, choose another active manager and review the message. **Ask** sends a single request to that manager and opens its conversation. Each conversation has a link back to the other. The receiving manager uses its own scope and history. No source attachments, tickets, previous messages or approvals are forwarded. Only a user can initiate a handoff.
 
@@ -45,12 +45,18 @@ lola work check LOL-1 --rev 9 --image "$CHECK_IMAGE" --command 'sh api/test-inte
 
 The check copies the accepted commits into project folders under `/workspace`. Each repository may contain up to 50,000 regular files and 256 MiB. Symlinks and submodules are refused. The container runs offline for up to three minutes with disposable copies, no Git metadata and no host working tree. A private ticket receipt records the revisions, command, image, result and up to 4,000 trailing characters of output. Keep secrets out of commands and logs. Inspect the receipt and accept the parent yourself.
 
+Security reviews evidence available to the manager, such as reported findings and ticket summaries. It has no built-in scanner or live advisory feed. A quiet report does not establish that repositories are free of known vulnerabilities. Use an existing dependency scanner for discovery and provide findings to the manager for follow-up.
+
 ## Choosing what runs automatically
 
 In manager settings, **Triggers** controls when work happens. **Reports** supplies the shared read-only prompt for scheduled and attention reports. Save a prompt with both triggers off to run it manually from **Work details → Run once**. Linear planning works without a report prompt. **Run limits** applies to automatic manager calls and **Worker limits** applies to coding sessions.
 
 - Leave Watch and routines off to use a manager on demand. **Watch project sessions** is on by default for new managers and records attention changes locally.
 - **Run the prompt when sessions need attention** requires Watch and a daily limit. The daemon groups alerts while busy and waits at least 15 minutes after setup or the last routine. An event report can run without a recurring schedule. Pausing or editing the manager clears pending alerts.
+- Under **Report on**, choose **CI failures only** for a release manager. This uses the daemon’s CI verdict for tracked session PRs. A failing head triggers once until recovery or a new head. Other alerts remain visible locally. The filter only affects event reports. A schedule still checks all scoped changes.
+- **Run the prompt on a schedule** offers daily or Monday–Friday checks. Use **+ Add time** for up to eight distinct local times on the daemon host. After sleep Lola checks missed times once for the current day. Saving or resuming starts from now. The first check and changed observations use a model call. Unchanged checks stay local. Event and scheduled reports share the prompt, last check and budget.
+- **Custom interval** preserves elapsed-time schedules of 15 to 10080 minutes. A 1440-minute interval follows the last check. Choose **Daily** for a fixed clock time across daylight saving changes.
+- With the CLI, use `--report-at 06:00,16:00 --weekdays-only` instead of `--interval`, and `--on-ci` instead of `--on-attention` for CI-only alerts. Supply `--routine` for reports and a positive `--daily-runs` for alerts.
 - **Plan incoming Linear issues** allows one planning request on a new routed draft. The issue description goes to the configured provider. A busy manager or exhausted budget leaves the draft for manual review. Planning never grants a worker permission to run.
 - **Automatic runs per UTC day** counts queued scheduled reports, attention reports and incoming plans, including failed attempts. Manual requests and coding sessions are separate. Editing settings does not refill the budget. The worker cap limits concurrent Work launches and slot-holding Work sessions across this manager's plans. Ordinary Linear dispatch and manual Best-of use their own existing capacity rules.
 

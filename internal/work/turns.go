@@ -133,15 +133,30 @@ func Due(m *Manager, now time.Time) bool {
 	if m.Paused || m.Busy || m.Routine == "" || m.budgetUsed(now) {
 		return false
 	}
+	last, err := time.Parse(time.RFC3339Nano, m.LastRun)
+	if err != nil || !now.After(last) {
+		return false
+	}
+	if len(m.ReportTimes) > 0 && (!m.WeekdaysOnly || (now.Weekday() != time.Saturday && now.Weekday() != time.Sunday)) {
+		// Compare wall clocks on the daemon host. Catch up only today's slots,
+		// once, including spring-forward times skipped by the local clock.
+		previous := last.In(now.Location()).Format("2006-01-02 15:04")
+		today := now.Format("2006-01-02 ")
+		current := now.Format("15:04")
+		for _, clock := range m.ReportTimes {
+			if today+clock > previous && clock <= current {
+				return true
+			}
+		}
+	}
 	interval := m.Interval
-	if m.OnAttention && m.Watch && m.AttentionPending && m.DailyRuns > 0 {
+	if (m.OnAttention || m.OnCI) && m.Watch && m.AttentionPending && m.DailyRuns > 0 {
 		interval = 15
 	}
 	if interval < 15 || interval > 10080 {
 		return false
 	}
-	last, err := time.Parse(time.RFC3339Nano, m.LastRun)
-	return err == nil && !now.Before(last.Add(time.Duration(interval)*time.Minute))
+	return !now.Before(last.Add(time.Duration(interval) * time.Minute))
 }
 
 // Schedule coalesces missed intervals and skips identical observations. A
@@ -151,7 +166,7 @@ func (x *Image) Schedule(m *Manager, c Context) error {
 	if !Due(m, c.Now) {
 		return Unchanged
 	}
-	triggered := m.AttentionPending && m.OnAttention
+	triggered := m.AttentionPending && (m.OnAttention || m.OnCI)
 	m.AttentionPending = false
 	key := "routine:" + m.ID
 	if err := checkTurnAgent(m, c); err != nil {

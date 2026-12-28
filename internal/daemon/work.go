@@ -176,6 +176,9 @@ func (d *Daemon) workContext(ctx context.Context, heads bool) work.Context {
 		ws := work.Session{ID: s.ID, Issue: s.IssueUUID, Project: s.Project, Status: string(s.AgentState) + " · " + string(s.Delivery), Live: s.AgentState != state.AgentDead && s.AgentState != state.AgentExited && s.AgentState != state.AgentOrphaned, Attention: state.Attention(s.AgentState, s.Delivery)}
 		ws.HoldsSlot = state.HoldsSlot(s.AgentState, s.Delivery)
 		if s.PR != nil {
+			if s.Delivery == state.DeliveryCIFailed {
+				ws.CIFailure = fmt.Sprintf("%d:%s", s.PR.Number, s.PR.HeadSHA)
+			}
 			ws.PR = s.PR.URL
 			major, blockers := 0, 0
 			for _, r := range s.ReviewTallies {

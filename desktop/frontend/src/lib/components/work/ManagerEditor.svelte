@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reportSchedule } from "$lib/work";
   import { untrack } from "svelte";
   import { work } from "$lib/work.svelte";
   import { store } from "$lib/store.svelte";
@@ -44,18 +45,27 @@
   let routine = $state(initial?.routine ?? "");
   let watch = $state(initial ? !!initial.watch : !workspace);
   let autoPlan = $state(!!initial?.autoPlan);
-  let attention = $state(!!initial?.onAttention);
-  let dailyRuns = $state(initial?.dailyRuns ?? (initial?.interval ? 0 : 4));
+  let attention = $state(!!initial?.onAttention || !!initial?.onCI);
+  let eventKind = $state(initial?.onCI ? "ci" : "all");
+  let frequency = $state(initial?.interval ? "interval" : initial?.weekdaysOnly ? "weekdays" : "daily");
+  let times = $state(initial?.reportTimes?.length ? [...initial.reportTimes] : ["06:00"]);
+  let automatic = $state(!!initial?.interval || !!initial?.reportTimes?.length);
+  const duplicate = $derived(automatic && frequency !== "interval" && new Set(times).size !== times.length);
+  const schedule = $derived({
+    interval: automatic && frequency === "interval" ? interval : 0,
+    reportTimes: automatic && frequency !== "interval" ? [...times].sort() : [],
+    weekdaysOnly: automatic && frequency === "weekdays",
+  });
+  let dailyRuns = $state(initial?.dailyRuns ?? (initial?.interval || initial?.reportTimes?.length ? 0 : 4));
   let workerUSD = $state(initial?.workerUSD ?? 0);
   let workerCap = $state(initial?.workerCap ?? 0);
   const onAttention = $derived(watch && attention);
-  let automatic = $state(!!initial?.interval);
   async function save() {
     const ids = new Set(work.data.managers.map(m => m.id));
     const ok = await work.change({ op: "manager", manager: {
       id: workspace ? "lola" : initial?.id, rev: initial?.rev, avatar, name, instructions, memory, agent, all, watch,
-      workerUSD, workerCap, autoPlan, onAttention, dailyRuns: automatic || onAttention || autoPlan ? dailyRuns : 0,
-      projects: all ? [] : projects, exclude, interval: automatic ? interval : 0, routine,
+      workerUSD, workerCap, autoPlan, onAttention: onAttention && eventKind === "all", onCI: onAttention && eventKind === "ci", dailyRuns: automatic || onAttention || autoPlan ? dailyRuns : 0,
+      projects: all ? [] : projects, exclude, ...schedule, routine,
     }});
     if (ok && work.page === "settings") {
       const id = initial?.id ?? work.data.managers.find(m => !ids.has(m.id))?.id;
@@ -66,7 +76,7 @@
   function submit(e: SubmitEvent) {
     e.preventDefault();
     if (automatic || onAttention || autoPlan) {
-      const triggers = [automatic && "every " + interval + " minutes when work changes", onAttention && "when sessions need attention", autoPlan && "on new routed Linear issues"].filter(Boolean).join(" and ");
+      const triggers = [automatic && reportSchedule(schedule) + " when work changes", onAttention && (eventKind === "ci" ? "on CI failures" : "when sessions need attention"), autoPlan && "on new routed Linear issues"].filter(Boolean).join(" and ");
       confirm.ask({ title: "Confirm automatic triggers?", subject: name, body: "Run " + triggers + ". Each run uses a model call. Reports and draft plans cannot start workers.",
         detail: dailyRuns ? "Up to " + dailyRuns + " automatic runs per UTC day." : "No daily limit on scheduled calls.",
         confirmLabel: "Save manager", confirmVariant: "primary", onConfirm: () => void save() });
@@ -97,7 +107,7 @@
         </button>
       {/each}
     </div>
-    {#if selected}<p class="text-sm text-faint">Fills empty fields and keeps your edits. Automatic runs stay off until you enable them.</p>{/if}
+    {#if selected}<p class="text-sm text-faint">{selected.suggestion} Automatic runs require your approval.</p>{/if}
   {/if}
   <div class="flex items-end gap-3">
     <button type="button" class="rounded-lg hover:bg-sel" aria-label="Customize avatar" aria-expanded={customizing} onclick={() => customizing = !customizing}>
@@ -144,6 +154,14 @@
         {#if watch}
           <div class="ml-[22px] mt-2 grid gap-1">
             <label class="flex items-center gap-2"><Checkbox bind:checked={attention} /> Run the prompt when sessions need attention</label>
+            {#if attention}
+              <label class="ml-[22px] max-w-xs">Report on
+                <Select bind:value={eventKind}>
+                  <option value="all">All attention alerts</option>
+                  <option value="ci">CI failures only</option>
+                </Select>
+              </label>
+            {/if}
             <p class="pl-[22px] text-sm text-faint">Uses a model call. Groups new alerts and waits at least 15 minutes after setup or the last run.</p>
           </div>
         {/if}
@@ -151,9 +169,35 @@
       <div class="grid gap-2">
         <label class="flex items-center gap-2"><Checkbox bind:checked={automatic} /> Run the prompt on a schedule</label>
         {#if automatic}
-          <div class="grid gap-1.5 pl-[22px]">
-            <label>Repeat every (minutes)<input type="number" min="15" max="10080" required bind:value={interval} /></label>
-            <p class="text-sm text-faint">Automatic checks use a model call only on the first run or after changes. Pause the manager to suspend its schedule.</p>
+          <div class="grid gap-2 pl-[22px]">
+            <div class="flex flex-wrap items-start gap-3">
+              <label class="w-44">Repeat
+                <Select bind:value={frequency}>
+                  <option value="daily">Daily</option>
+                  <option value="weekdays">Monday to Friday</option>
+                  <option value="interval">Custom interval</option>
+                </Select>
+              </label>
+              {#if frequency === "interval"}
+                <label class="w-44">Minutes<input type="number" min="15" max="10080" required bind:value={interval} /></label>
+              {:else}
+                <div class="grid gap-2">
+                  {#each times as _, i}
+                    <div class="flex items-end gap-2">
+                      <label class="w-36">{i ? "Also at" : "At"}<input type="time" required bind:value={times[i]} /></label>
+                      {#if times.length > 1}
+                        <Button aria-label={"Remove time " + (i+1)} onclick={() => times.splice(i,1)}>Remove</Button>
+                      {/if}
+                    </div>
+                  {/each}
+                  {#if times.length < 8}
+                    <Button class="justify-self-start" onclick={() => times.push("")}>+ Add time</Button>
+                  {/if}
+                  {#if duplicate}<p role="alert" class="text-sm text-orange">Choose distinct times.</p>{/if}
+                </div>
+              {/if}
+            </div>
+            <p class="text-sm text-faint">{frequency === "interval" ? "15 minutes to 7 days." : "Local time on the computer running Lola."} Checks use a model call on the first run or when work changes.</p>
           </div>
         {/if}
       </div>
@@ -191,7 +235,7 @@
     </div>
   </fieldset>
   <div class="flex flex-wrap items-center gap-2 border-t border-edge pt-4">
-    <Button type="submit" variant="primary" size="md" loading={work.saving === "manager"} disabled={!!work.saving || !name.trim() || (!all && !projects.length) || ((automatic || onAttention) && !routine.trim())}>{initial ? "Save manager" : forTicket ? "Create manager and continue" : "Create manager"}</Button>
+    <Button type="submit" variant="primary" size="md" loading={work.saving === "manager"} disabled={duplicate || !!work.saving || !name.trim() || (!all && !projects.length) || ((automatic || onAttention) && !routine.trim())}>{initial ? "Save manager" : forTicket ? "Create manager and continue" : "Create manager"}</Button>
     <Button onclick={() => forTicket ? work.go("tickets") : work.go("chat", initial?.id)}>Cancel</Button>
     {#if initial && !workspace && !work.data.tickets.some(t => t.manager === initial.id)}
       <Button variant="danger" class="ml-auto" onclick={remove}>Remove manager</Button>

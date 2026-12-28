@@ -12,6 +12,9 @@ export type WorkManager = {
   watch: boolean;
   autoPlan?: boolean;
   onAttention?: boolean;
+  onCI?: boolean;
+  reportTimes?: string[];
+  weekdaysOnly?: boolean;
   dailyRuns?: number;
   workerUSD?: number;
   workerCap?: number;
@@ -94,3 +97,9 @@ export type WorkChange = {
   ticket?: Partial<WorkTicket>;
   session?: string;
 };
+
+export function reportSchedule(m: Pick<WorkManager,"reportTimes"|"weekdaysOnly"|"interval">) {
+  if (m.reportTimes?.length) return (m.weekdaysOnly ? "Weekdays" : "Daily") + " at " + [...m.reportTimes].sort().join(", ") + " local time";
+  if (!m.interval) return "";
+  return m.interval % 60 ? "Every " + m.interval + " minutes" : m.interval === 60 ? "Hourly" : "Every " + m.interval / 60 + " hours";
+}

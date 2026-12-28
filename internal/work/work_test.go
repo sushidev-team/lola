@@ -340,3 +340,72 @@ func TestPlanWorkerCountIncludesLiveCancelledAndPendingAttempts(t *testing.T) {
 		t.Fatal(why)
 	}
 }
+
+func TestLocalReportTimes(t *testing.T) {
+	s, c := example(t)
+	c.Now = time.Date(2026, 1, 2, 5, 55, 0, 0, time.FixedZone("local", 3600))
+	m := *s.View().Managers[0]
+	m.Interval = 0
+	m.ReportTimes = []string{"16:00", "06:00"}
+	m.WeekdaysOnly = true
+	mustChange(t, s, c, Change{Op: "manager", Manager: m})
+	saved := *s.View().Managers[0]
+	cur := &saved
+	if Due(cur, c.Now) || !Due(cur, c.Now.Add(5*time.Minute)) {
+		t.Fatal("local morning")
+	}
+	cur.LastRun = stamp(c.Now.Add(6 * time.Minute))
+	if Due(cur, c.Now.Add(time.Hour)) || !Due(cur, c.Now.Add(11*time.Hour)) {
+		t.Fatal("afternoon catch-up")
+	}
+	if Due(cur, c.Now.Add(25*time.Hour)) || !Due(cur, c.Now.Add(73*time.Hour)) {
+		t.Fatal("weekend")
+	}
+	cur.OnAttention = true
+	cur.DailyRuns = 1
+	cur.AttentionPending = true
+	if !Due(cur, c.Now.Add(25*time.Hour)) {
+		t.Fatal("independent weekend alert")
+	}
+	cur.RunDay = c.Now.UTC().Format(time.DateOnly)
+	cur.RunsUsed = 1
+	if Due(cur, c.Now.Add(11*time.Hour)) {
+		t.Fatal("budget")
+	}
+	for _, times := range [][]string{{"06:00", "06:00"}, {"25:00"}, {"6:00"}, nil} {
+		m.ReportTimes = times
+		m.Rev = cur.Rev
+		if err := s.Update(func(x *Image) error { return x.Apply(Change{Op: "manager", Manager: m, Request: "invalid"}, c) }); err == nil {
+			t.Fatalf("accepted %v", times)
+		}
+	}
+}
+
+func TestCIOnlyReport(t *testing.T) {
+	s, c := example(t)
+	m := *s.View().Managers[0]
+	m.Interval = 0
+	m.OnCI = true
+	m.DailyRuns = 3
+	mustChange(t, s, c, Change{Op: "manager", Manager: m})
+	c.Now = c.Now.Add(time.Hour)
+	for i, step := range []struct {
+		status, failure string
+		pending         bool
+	}{
+		{"question", "", false}, {"ci_failed", "1:abc", true}, {"working · ci_failed", "1:abc", false}, {"ci_failed", "1:def", true}, {"green", "", false}, {"ci_failed", "1:def", true},
+	} {
+		c.Sessions["s"] = Session{ID: "s", Project: "server", Status: step.status, Attention: step.status != "green", CIFailure: step.failure}
+		if err := s.Update(func(x *Image) error {
+			x.observeWatches(c)
+			cur := x.Managers[0]
+			if Due(cur, c.Now) != step.pending {
+				t.Fatalf("step %d", i)
+			}
+			cur.AttentionPending = false
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

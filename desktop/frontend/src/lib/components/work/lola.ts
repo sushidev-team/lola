@@ -6,7 +6,7 @@ export const poses = ["idle", "working", "thinking", "done"] as const;
 export type Pose = typeof poses[number];
 
 function role(text: string) {
-  if (/debug|bug|incident|diagnos|troubleshoot/.test(text)) return 4;
+  if (/security|debug|bug|incident|diagnos|troubleshoot/.test(text)) return 4;
   if (/triage|backlog|prioriti[sz]e issues/.test(text)) return 1;
   if (/release|deploy|shipping|\bci\b/.test(text)) return 2;
   if (/architecture|architect|design|migration/.test(text)) return 5;

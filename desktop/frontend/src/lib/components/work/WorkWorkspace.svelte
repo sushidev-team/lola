@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reportSchedule } from "$lib/work";
   import { onMount } from "svelte";
   import { nav } from "$lib/nav.svelte";
   import { store } from "$lib/store.svelte";
@@ -149,7 +150,7 @@
         {/if}
         {#if !phone && (m.routine || m.autoPlan)}
           <h3 class="mt-4 border-t border-edge pt-4 font-medium">Triggers</h3>
-          <p class="mt-1 text-sm text-faint">{m.paused ? "Paused" : [m.onAttention && "On attention", m.autoPlan && "Plan routed Linear issues", !!m.interval && "Every " + m.interval + " minutes"].filter(Boolean).join(" · ") || "On demand"}</p>
+          <p class="mt-1 text-sm text-faint">{m.paused ? "Paused" : [m.onAttention && "On attention", m.onCI && "On CI failure", m.autoPlan && "Plan routed Linear issues", reportSchedule(m)].filter(Boolean).join(" · ") || "On demand"}</p>
           {#if m.dailyRuns}
             <p class="mt-1 text-sm text-ink-2">{m.runDay === new Date().toISOString().slice(0,10) ? m.runsUsed ?? 0 : 0} of {m.dailyRuns} automatic runs used today (UTC)</p>
           {/if}
