@@ -20,16 +20,19 @@ type AvatarGear struct {
 	Legs string `json:"legs,omitempty"`
 	Back string `json:"back,omitempty"`
 
-	Neck   string `json:"neck,omitempty"`
-	Form   string `json:"form,omitempty"`
-	Effect string `json:"effect,omitempty"`
-	Motion string `json:"motion,omitempty"`
-	Hat    string `json:"hat,omitempty"`
-	Eyes   string `json:"eyes,omitempty"`
-	Outfit string `json:"outfit,omitempty"`
-	Prop   string `json:"prop,omitempty"`
-	Cloth  string `json:"cloth,omitempty"`
-	Trim   string `json:"trim,omitempty"`
+	Neck       string `json:"neck,omitempty"`
+	Form       string `json:"form,omitempty"`
+	Effect     string `json:"effect,omitempty"`
+	Motion     string `json:"motion,omitempty"`
+	Hat        string `json:"hat,omitempty"`
+	HatColor   string `json:"hatColor,omitempty"`
+	Eyes       string `json:"eyes,omitempty"`
+	Beard      string `json:"beard,omitempty"`
+	BeardColor string `json:"beardColor,omitempty"`
+	Outfit     string `json:"outfit,omitempty"`
+	Prop       string `json:"prop,omitempty"`
+	Cloth      string `json:"cloth,omitempty"`
+	Trim       string `json:"trim,omitempty"`
 }
 
 type AvatarScene struct {
@@ -169,7 +172,7 @@ func parseAvatar(raw string, allowPartial bool) (*AvatarScene, error) {
 
 // Palette and motion alone don't add visible artwork.
 func (g AvatarGear) hasArtwork() bool {
-	g.Cloth, g.Trim, g.Motion = "", "", ""
+	g.Cloth, g.Trim, g.Motion, g.BeardColor, g.HatColor = "", "", "", "", ""
 	return g != (AvatarGear{})
 }
 
@@ -182,11 +185,18 @@ func (g *AvatarGear) sanitize() {
 	g.Form = choice(g.Form, "android", "spirit", "fae", "merfolk", "astronaut")
 	g.Effect = choice(g.Effect, "fire", "stars", "bubbles", "signal", "leaves", "wisps")
 	g.Motion = choice(g.Motion, "scan", "conjure", "present", "toss", "wave")
-	g.Hat = choice(g.Hat, "cap", "beret", "tricorn", "crown", "mitre", "toque", "wig", "brim", "beanie", "helmet")
+	g.Hat = choice(g.Hat, "cap", "beret", "tricorn", "crown", "mitre", "toque", "wig", "brim", "beanie", "helmet", "pointed")
+	if g.Hat == "" || !avatarFill.MatchString(g.HatColor) {
+		g.HatColor = ""
+	}
 	g.Eyes = choice(g.Eyes, "glasses", "patch")
+	g.Beard = choice(g.Beard, "short", "long", "moustache")
+	if g.Beard == "" || !avatarFill.MatchString(g.BeardColor) {
+		g.BeardColor = ""
+	}
 	g.Neck = choice(g.Neck, "stethoscope")
-	g.Outfit = choice(g.Outfit, "coat", "suit", "robe", "apron", "vest", "scarf", "uniform")
-	g.Prop = choice(g.Prop, "clipboard", "book", "staff", "scales", "scroll", "lens", "wand", "sword")
+	g.Outfit = choice(g.Outfit, "coat", "suit", "robe", "cloak", "apron", "vest", "scarf", "uniform")
+	g.Prop = choice(g.Prop, "clipboard", "book", "staff", "walkingStaff", "scales", "scroll", "lens", "wand", "sword")
 	if !avatarFill.MatchString(g.Cloth) {
 		g.Cloth = "#45547c"
 	}

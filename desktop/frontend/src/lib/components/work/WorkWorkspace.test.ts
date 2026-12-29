@@ -6,6 +6,8 @@ import { confirm } from "$lib/confirm.svelte";
 import { managerAllows, parseWork, scopeOf, work } from "$lib/work.svelte";
 import { outfit, outfits } from "./lola";
 import { profiles } from "./profiles";
+import { customKey, generateCharacter } from "./character";
+import LolaRig from "./LolaRig.svelte";
 import WorkSidebar from "./WorkSidebar.svelte";
 import WorkWorkspace from "./WorkWorkspace.svelte";
 
@@ -40,6 +42,26 @@ describe("Work", () => {
     expect(outfits[outfit("Security")]).toBe("Debugging");
     expect(outfit("Max","Investigate incidents")).toBe(4);
     expect(outfit("Delivery","",6)).toBe(5);
+  });
+
+  it("keeps the beard and hat on the neck and the long staff in the hand across poses", async () => {
+    const design = generateCharacter(customKey("Hill guide","",0));
+    const gear = {hat:"pointed",hatColor:"#697489",beard:"long",beardColor:"#faf9f2",
+      outfit:"cloak",prop:"walkingStaff",cloth:"#999faf",trim:"#abede6"} as const;
+    const scene = {gear,layers:[],frames:[[65,-23,0,0,0,0],[70,-40,70,25,5,8],[66,-35,-5,0,2,-3]]};
+    const props = {row:6,design,scene,sample:.4};
+    const {container,rerender} = render(LolaRig,{...props,pose:"idle"});
+    for (const pose of ["idle","working","thinking","done"] as const) {
+      await rerender({...props,pose});
+      const neck = container.querySelector('[data-joint="neck"]')!;
+      expect(neck.querySelector('[data-costume="hat"]')?.getAttribute("fill")).toBe(gear.hatColor);
+      expect(neck.querySelector('[data-costume="beard"]')?.getAttribute("fill")).toBe(gear.beardColor);
+      const hand = container.querySelector('[data-joint="farShoulder"] [data-costume="prop"]')!.parentElement!;
+      expect(hand.getAttribute("transform")).toMatch(/^rotate\(/);
+      expect(hand.getAttribute("opacity")).toBe(pose==="idle" || pose==="working" ? "1" : "0");
+    }
+    await rerender({...props,pose:"idle",scene:{...scene,gear:{...gear,head:"screen"}}});
+    expect(container.querySelector('[data-costume="beard"],[data-costume="hat"]')).toBeNull();
   });
 
   it("shows a local avatar and coalesces rapid edits before requesting artwork", async () => {

@@ -10,6 +10,15 @@ export function sceneFrame(scene: AvatarScene, seconds: number) {
   return frames[index].map((value, i) => value + (next[i] - value) * u);
 }
 
+// Long tools pivot at the palm. Lean the tip away from the head as the
+// wrist rises, even when the provider supplied a throw or a large rotation.
+export function propTransform(prop: string | undefined, [x, y, angle, lift]: number[]) {
+  if (prop === "walkingStaff") {
+    const lean = (70-x)*.4 + (-y-18)*.7 + angle*.3;
+    return `rotate(${Math.min(20, Math.max(4, lean))})`;
+  }
+  return `translate(0 ${-30-lift}) rotate(${angle})`;
+}
 
 // Existing stored scenes use a single form. Expand them only at render time.
 const legacy: Record<NonNullable<AvatarGear["form"]>, Partial<AvatarGear>> = {

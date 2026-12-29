@@ -48,6 +48,9 @@
     ["helmet","uniform","book","#e8ab45","#ffde8e"],
     ["beanie","vest","scroll","#307280","#feb669"],
     ["cap","scarf","book","#4778aa","#ed8574"],
+    ["pointed","cloak","walkingStaff","#999faf","#abede6",undefined,undefined,{beard:"long",beardColor:"#faf9f2",hatColor:"#697489"}],
+    ["brim","vest","scroll","#436873","#f6c275","glasses",undefined,{beard:"short",beardColor:"#94412f"}],
+    ["beret","apron","book","#934c64","#fff0d6",undefined,undefined,{beard:"moustache",beardColor:"#653b4a"}],
   ];
   const forms=new URLSearchParams(location.search).has("forms");
   const bodies=[
@@ -62,8 +65,8 @@
   ];
   const names = forms ? bodies.map(s=>s[0]) : wardrobe ? samples.map(s=>s[0] || s[1]) : custom ? ["Updater","Docs","Inbox","Auditor","Release lead","Delivery lead"] : outfits;
   names.forEach((name,index) => {
-    const [hat,outfit,prop,cloth,trim,eyes,neck]=samples[index];
-    const scene=wardrobe || forms ? {gear:{hat,outfit,prop,cloth,trim,eyes,neck},layers:[],frames:[[68,-23,0,0,0,0],[72,-40,8,0,4,6],[66,-35,-5,0,2,-3],[63,-25,0,0,0,0]]} : undefined;
+    const [hat,outfit,prop,cloth,trim,eyes,neck,extra]=samples[index];
+    const scene=wardrobe || forms ? {gear:{hat,outfit,prop,cloth,trim,eyes,neck,...extra},layers:[],frames:[[68,-23,0,0,0,0],[72,-40,8,0,4,6],[66,-35,-5,0,2,-3],[63,-25,0,0,0,0]]} : undefined;
     if(forms) {
       const [form,a,b,d]=bodies[index];
       scene.gear=typeof d==="object" ? {cloth:a,trim:b,...d} : {form,effect:a,cloth:b,trim:d};
@@ -78,7 +81,8 @@
     const design = forms ? generateCharacter(customKey(name,"",0,String(index))) : wardrobe || custom ? generateCharacter(customKey(name,"",0)) : undefined;
     const row = forms || wardrobe ? 6 : design?.row ?? index;
     const line = document.body.appendChild(document.createElement("section"));
-    line.appendChild(document.createElement("strong")).textContent = name;
+    const beard = wardrobe && extra?.beard;
+    line.appendChild(document.createElement("strong")).textContent = beard && beard!=="moustache" ? beard+" beard" : beard || name;
     const [a,b] = design?.mechanic ? [0,.7] : times[row] ?? [.25,.75];
     function frame(pose,sample,size=132) {
       const target = line.appendChild(document.createElement("div"));

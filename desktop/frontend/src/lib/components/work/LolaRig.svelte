@@ -11,7 +11,7 @@
   import { skeleton, reach, stance, step } from "./rig";
 
   import type { AvatarScene } from "$lib/work";
-  import { resolveGear, sceneFrame } from "./scene";
+  import { propTransform, resolveGear, sceneFrame } from "./scene";
   let { scene, row, pose, paused = false, sample, design }: { scene?:AvatarScene; design?:Character; row:number; pose:Pose; paused?:boolean; sample?:number } = $props();
   // Neck anchors in the original atlas. Preserve the hair, hats and faces.
   const heads = [[159,120],[145,371],[148,618],[149,866],[144,1132],[141,1380]];
@@ -37,13 +37,15 @@
   const colors = $derived(design?.colors ?? palette[row]);
   const face = $derived(row);
   const gear = $derived(resolveGear(scene));
+  // Keep the tip inside the cell through the full jump and breathing cycle.
+  const viewBox = $derived(gear?.hat==="pointed" && !gear.head ? "-10 -30 282 282" : "0 0 256 256");
   const legless = $derived(gear?.body==="wisp" || gear?.body==="tail");
   const floating = $derived(legless || gear?.back==="wings");
   let visible = $state(true);
   const animate = $derived(visible && !paused && sample===undefined);
   const seed = $derived(design?.seed ?? 0);
   const art = $derived(gear && design
-    ? figure(design.seed,6,[gear.outfit==="coat" ? "#faf8ef" : gear.cloth,"#20132440","#646180",gear.outfit==="robe" ? "#b28a62" : "#f4dfc5"],gear.trim)
+    ? figure(design.seed,6,[gear.outfit==="coat" ? "#faf8ef" : gear.cloth,"#20132440","#646180",gear.outfit==="robe" || gear.outfit==="cloak" ? "#b28a62" : "#f4dfc5"],gear.trim)
     : design?.body);
   const head = $derived(heads[face]);
   const mechanic = $derived(!scene && !!design?.mechanic);
@@ -222,7 +224,7 @@
       {#if side === 1 && row !== 0 && row !== 1 && row !== 5}
         <g transform="translate(0 {skeleton.forearm}) rotate({-angle-bend-joints.spine})">
           {#if scene && frame}
-            <g transform="translate(0 {-30-frame[3]}) rotate({frame[2]})" opacity={pose==="idle" || pose==="working" ? 1 : 0}>
+            <g transform={propTransform(gear?.prop,frame)} opacity={pose==="idle" || pose==="working" ? 1 : 0}>
               {#if gear?.prop}
                 <Accessories {gear} piece="prop"/>
               {:else}
@@ -295,7 +297,7 @@
   </g>
 {/snippet}
 
-<svg data-form={gear?.form} bind:this={svg} viewBox="0 0 256 256" width="100%" height="100%" fill="none" stroke={ink} stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<svg data-form={gear?.form} bind:this={svg} {viewBox} width="100%" height="100%" fill="none" stroke={ink} stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
   <g class:sampled={sample!==undefined} data-joint="pelvis" transform="translate({scene ? 114 : row===0 ? 145 : 128-28*joints.desk} {floor})">
     {#if row === 0 && pose === "working"}
       <g stroke="#90dff7" stroke-width="5" opacity=".8">
@@ -376,6 +378,9 @@
             {@render paint([art.neck])}
             {@render paint(art.face)}
             {@render paint(pose==="done" ? art.joy : art.eyes)}
+            {#if gear?.beard && !gear.head}
+              <Accessories {gear} piece="beard" tilt={joints.neck+joints.spine}/>
+            {/if}
             {@render paint([pose==="done" ? art.cheering : art.mouth])}
             {@render paint(art.top)}
             {#if gear && !gear.head}<Accessories {gear} piece="eyes"/>{/if}

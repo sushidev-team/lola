@@ -123,3 +123,24 @@ func TestAvatarReplyFailsClosed(t *testing.T) {
 		}
 	}
 }
+
+func TestAvatarLayeredCostumes(t *testing.T) {
+	s, err := ParseAvatarReply(`{"gear":{"hat":"pointed","hatColor":"#878E9E","beard":"long","beardColor":"#FEFEFC","outfit":"cloak","cloth":"#D7D8D6","prop":"walkingStaff","motion":"present"}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := s.Gear
+	if g.Hat != "pointed" || g.HatColor != "#878E9E" || g.Beard != "long" || g.BeardColor != "#FEFEFC" ||
+		g.Outfit != "cloak" || g.Cloth != "#D7D8D6" || g.Prop != "walkingStaff" {
+		t.Fatalf("lost costume details: %+v", g)
+	}
+	for _, beard := range []string{"short", "moustache"} {
+		s, err := ParseAvatarReply(`{"gear":{"beard":"` + beard + `","beardColor":"url(external)","hat":"cap","hatColor":"red"}}`)
+		if err != nil || s.Gear.Beard != beard || s.Gear.BeardColor != "" || s.Gear.HatColor != "" {
+			t.Fatalf("failed to filter unsafe colors: %+v (%v)", s, err)
+		}
+	}
+	if _, err := ParseAvatarReply(`{"gear":{"beard":"unknown","beardColor":"#887766","hatColor":"#445566"}}`); err == nil {
+		t.Fatal("orphaned palette overrides are not artwork")
+	}
+}

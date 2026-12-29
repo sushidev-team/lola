@@ -77,6 +77,12 @@ Short responses can omit polygon layers and frame arrays. The daemon expands mot
 
 Open `/lola-baseline.html?gear` to review fitted gear in every pose at 44, 72 and 132 px. The examples are fixtures. The model picks independent pieces and colors for each manager. Keep the choices in `avatar_design.md`, the validation in `internal/work/avatar.go` and the drawings in `Accessories.svelte` aligned. A custom badge, handheld item, headpiece or shin can accompany fitted gear. Drawn hats, props and back pieces override stock pieces in the same slot. Shoulder and cuff details follow both arms. Verify hand contact, clear eyes, boot contrast and hat clearance in the jump.
 
+The last three rows show facial hair on different outfits. Use `beard` for a long or short beard or a moustache. `beardColor` defaults to silver white. `hatColor` defaults to the cloth color. Both overrides accept six-digit hex colors. Paint facial hair on the neck joint behind the smile and below the eyes. The long beard tilts slightly against the head rotation. A replacement head hides facial hair and headwear.
+
+The `pointed` hat reserves extra space above the head in every pose so a jump never changes the scale. The `cloak` drapes over the hips and leaves the boots visible. The `walkingStaff` pivots at the palm and leans away as the wrist rises. Keep its long shaft in hand during any gesture, including throws. Check that the tip clears the brim at full reach. Capture this gallery at 1130 × 2152 CSS pixels with device scale 1.
+
+Existing saved designs keep their appearance. Use **Customize → Regenerate** to request a new combination or describe the changes in **Appearance and motion**.
+
 ![Fitted Lola accessories in motion and at sidebar size](lola-accessories.png)
 
 ### Reviewing new designs
