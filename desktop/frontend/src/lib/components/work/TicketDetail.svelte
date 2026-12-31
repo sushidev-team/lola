@@ -6,19 +6,27 @@
   import { nav } from "$lib/nav.svelte";
   import Button from "../Button.svelte";
   import Icon from "../Icon.svelte";
-  import { bestOf } from "$lib/bestof.svelte";
-  import { reviewWorkspace } from "$lib/reviewworkspace.svelte";
+  import { workerState, workerStateText, type WorkerActivity } from "./workerActivity";
+  import TicketSessionTools from "./TicketSessionTools.svelte";
   import WorkGoal from "./WorkGoal.svelte";
   import WorkAnswer from "./WorkAnswer.svelte";
   import TicketDocument from "./TicketDocument.svelte";
   import TicketRow from "./TicketRow.svelte";
   import { ticketPlan, ticketText } from "./ticketDetail";
 
-  let { ticket: t, openSession, phone }: { ticket: WorkTicket; openSession: (id:string) => void; phone: boolean } = $props();
+  let { ticket: t, openSession, phone, grouped }: { grouped?:ReadonlyMap<string,WorkerActivity>; ticket: WorkTicket; openSession: (id:string) => void; phone: boolean } = $props();
   const { parent, root, children, linear, incomplete, unsavedChildren, complete, used, canEdit, active } = $derived(ticketPlan(t));
   const locked = $derived(!!work.saving || !!work.readError);
-  const agents = ["claude", "codex", "opencode"] as const;
-  const agentName = { claude:"Claude", codex:"Codex", opencode:"OpenCode" };
+  // Linked sessions and attempts outside the loaded activity page keep their
+  // own controls here. A visible launch owns its single session link below.
+  const standalone = $derived(t.sessions.filter(id=>grouped?.get(id)?.ticket.id!==t.id));
+  const current = $derived(grouped?.get(t.sessions.at(-1) ?? ""));
+  const reason = $derived.by(()=>{
+    if (!t.reason) return "";
+    const status=workerState(t.reason);
+    if (current && (status || t.reason==="Starting worker" || current.steps.some(step=>step.event.text===t.reason))) return "";
+    return status ? workerStateText(status.agent,status.delivery) : t.reason;
+  });
   const proposal = $derived.by(()=>{
     const decision = work.events.find(e=>e.kind==="decision" && e.ticket===t.id && e.manager===t.manager && e.proposalId);
     return decision && work.data.events.find(e=>e.id===decision.proposalId && e.kind==="proposal" && e.manager===t.manager);
@@ -48,7 +56,7 @@
     {:else}
       <h1 class="select-text text-xl font-semibold text-pretty">{t.title}</h1>
     {/if}
-    {#if t.reason}<p class="text-ink-2">{t.reason}</p>{/if}
+    {#if reason}<p class="text-ink-2">{reason}</p>{/if}
     {#if t.brief}
       {#if phone}<p class="text-prose whitespace-pre-wrap">{t.brief}</p>
       {:else}<div class="ticket-copy"><WorkAnswer text={ticketText(t.brief)}/></div>{/if}
@@ -99,38 +107,24 @@
       {#if t.comparison && active}<p class="mt-2 text-sm text-ink-2">Send each attempt to review, then choose a winner here. Both checkouts and sessions remain available.</p>{/if}
     </div>
   {/if}
-  {#if t.sessions.length}
+  {#if standalone.length}
     <div class="space-y-1">
       <h3 class="font-semibold">Sessions</h3>
-      {#each t.sessions as id (id)}
+      {#each standalone as id (id)}
         {@const s = store.sessionById(id)}
         <div class="flex items-center gap-2">
           <Button block class="h-auto! min-w-0 shrink! py-1.5! text-left text-ink!" onclick={() => openSession(id)}>
             <Icon name="square-terminal" />
             <span class="min-w-0 flex-1">
               <span class="block truncate">{s?.title || id}</span>
-              <span class="block truncate text-sm text-faint">{s ? [s.branch, s.agentState, s.delivery, s.checks].filter(Boolean).join(" · ") : "Open session history"}</span>
+              <span class="block truncate text-sm text-faint">{s ? [s.branch, workerStateText(s.agentState ?? "",s.delivery ?? ""), s.checks].filter(Boolean).join(" · ") : "Open session history"}</span>
             </span>
             {#if work.waiting.some(w => w.id === id)}<span class="text-orange">Needs you</span>{/if}
             <Icon name="chevron-right" />
           </Button>
           {#if s?.prUrl}<Button variant="accent" onclick={() => store.openURL(s.prUrl)}>PR #{s.prNumber}</Button>{/if}
         </div>
-        {#if !phone && s}
-          <div class="flex flex-wrap gap-1">
-            {#if s.prNumber && !s.prStale}
-              <Button size="xs" onclick={() => reviewWorkspace.open(id)}>Review</Button>
-            {/if}
-            {#if s.bestOf}
-              <Button size="xs" onclick={() => bestOf.open(id)}>Compare attempts</Button>
-            {/if}
-            {#if !s.location && s.status !== "shell"}
-              {#each agents.filter(a => a !== (s.agent || "claude")) as agent}
-                <Button size="xs" onclick={() => store.askSwitchAgent(id, agent)}>Switch to {agentName[agent]}</Button>
-              {/each}
-            {/if}
-          </div>
-        {/if}
+        {#if !phone && s}<TicketSessionTools session={s}/>{/if}
       {/each}
     </div>
   {/if}

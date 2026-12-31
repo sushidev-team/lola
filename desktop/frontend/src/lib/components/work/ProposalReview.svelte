@@ -11,6 +11,7 @@
   import EditorLayout from "../EditorLayout.svelte";
   import Chevron from "../Chevron.svelte";
   import Icon from "../Icon.svelte";
+  import { ruleHint } from "./ticketRules";
   import Select from "../Select.svelte";
 
   let { proposal, manager }: { proposal:WorkProposal; manager:WorkManager } = $props();
@@ -22,6 +23,7 @@
   let project = $state(initial.project);
   let preview = $state<LinearPreview>();
   const task = $derived({project, title, brief, criteria});
+  const automation = $derived(ruleHint(manager,{projects:[project],labels:[],agent:""}));
   const options = $derived(store.projects.filter(p => p.kind!=="stack" && managerAllows(manager,p)));
   const stale = $derived(manager.rev !== rev);
   const locked = $derived(!!work.saving || !!work.readError || stale);
@@ -112,6 +114,7 @@
       {/snippet}
     </EditorLayout>
     <div class="sticky bottom-0 mt-4 border-t border-edge bg-canvas py-3">
+      {#if automation && !initial.issueId}<p class="mb-2 text-sm text-orange">{automation}</p>{/if}
       <div class="flex flex-wrap items-center gap-2">
           {#if !initial.issueId}
             <Button size="md" variant="primary" disabled={blocked} loading={work.saving==="acceptProposal"} onclick={()=>work.decideProposal(initial,rev,{op:"acceptProposal",task})}>Add to Lola</Button>

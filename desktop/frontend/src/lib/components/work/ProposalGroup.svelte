@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { confirm } from "$lib/confirm.svelte";
+  import TicketActionDialogs from "./TicketActionDialogs.svelte";
+  import TicketLaunchHeader from "./TicketLaunchHeader.svelte";
   import { projectNames, work } from "$lib/work.svelte";
   import { agoPhrase, exactTime } from "$lib/time";
   import Button from "../Button.svelte";
@@ -8,6 +11,7 @@
   import LinearMark from "../LinearMark.svelte";
   import Icon from "../Icon.svelte";
   import TicketStatus from "./TicketStatus.svelte";
+  import { configuredRules } from "./ticketRules";
   import ProposalRow from "./ProposalRow.svelte";
 
   // Keep the original event targets, including after a task is resolved.
@@ -20,6 +24,9 @@
     conversation?: boolean;
   } = $props();
 
+  let single=$state<TicketActionDialogs>();
+  let launchOwner=$state.raw<WorkManager>();
+  let sharedWorker=$state("");
   const active = $derived(items.flatMap(item=>work.proposalsByID.get(item.id) ?? []));
   const pending = $derived(active.filter(p=>!p.publishing));
   const project = $derived(active.length && active.every(p=>p.project===active[0].project) ? active[0].project : "");
@@ -41,8 +48,21 @@
   const drafts = $derived(pending.filter(p=>work.proposalStatus(p).quick));
   const batch = $derived(drafts.length>=2 && drafts.length<=4 && drafts[0].replyId &&
     drafts.every(p=>p.replyId===drafts[0].replyId && p.manager===drafts[0].manager));
+  const autoStart = $derived(drafts.some(p=>configuredRules(work.proposalStatus(p).manager,{projects:[p.project],labels:[],agent:""}).length>0));
   const adding = $derived(work.saving==="acceptProposals" && work.savingProposal===drafts[0]?.id);
 </script>
+
+{#snippet launchHeader()}
+  <TicketLaunchHeader title={confirm.request?.title ?? ""} manager={launchOwner}/>
+{/snippet}
+{#snippet launchCount()}
+  {@const options=confirm.request?.choices?.items ?? []}
+  {@const count=options.filter(o=>o.checked).length}
+  <div class="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-2">
+    {#if sharedWorker}<span class="flex items-center gap-1.5"><Icon name="cpu" size={14}/>{sharedWorker}</span>{/if}
+    <span class="num">{count} of {options.length} selected{!sharedWorker ? " · One session per ticket" : ""}</span>
+  </div>
+{/snippet}
 
 <section aria-label={author ? "Suggestions from "+author.name : "Proposed tasks"} class="my-4 min-w-0 overflow-hidden rounded-xl border border-edge bg-panel">
   <div class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5">
@@ -76,18 +96,29 @@
     </div>
     {#if batch}
       <Button class="ml-auto" variant="primary" disabled={!!work.saving || !!work.readError} loading={adding}
-        title={"Add "+drafts.length+" tickets to To do. No workers start."} onclick={()=>work.addDrafts(drafts)}>
+        title={"Add "+drafts.length+" tickets to To do"} onclick={()=>work.addDrafts(drafts)}>
         <Icon name="plus" size={15}/>
         {drafts.length===pending.length ? "Add all to Lola ("+drafts.length+")" : "Add "+drafts.length+" to Lola"}
       </Button>
     {:else if launch}
+      {#if toStart.length===1}<TicketActionDialogs bind:this={single}/>{/if}
       <Button class="ml-auto" variant="primary" disabled={!!work.saving || !!work.readError}
-        loading={work.saving==="startTickets"} onclick={()=>work.startTickets(toStart)}>
+        loading={work.saving==="startTickets"} onclick={()=>{
+          if (toStart.length===1) return single?.run(toStart[0],"start");
+          work.startTickets(toStart,shared=>{
+            launchOwner=work.data.managers.find(m=>m.id===toStart[0].manager);
+            sharedWorker=shared;
+            return {header:launchHeader,content:launchCount,width:"540px"};
+          });
+        }}>
         <Icon name="play" size={14}/>
         {toStart.length===1 ? "Start work" : (toStart.length===items.length ? "Start all" : "Start remaining")+" ("+toStart.length+")"}
       </Button>
     {/if}
   </div>
+  {#if autoStart}
+    <p class="px-3 pb-2.5 text-sm text-orange">A ticket rule can start local work automatically when you add these tasks to Lola.</p>
+  {/if}
   <ul class="mx-3">
     {#each items as item (item.id)}
       {@const proposal=work.proposalsByID.get(item.id)}

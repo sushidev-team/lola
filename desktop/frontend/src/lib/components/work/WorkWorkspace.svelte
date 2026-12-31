@@ -239,7 +239,20 @@
           {/each}
         {/if}
         {#if !phone}
-          <h3 class="mt-4 border-t border-edge pt-4 font-medium">Projects</h3>
+          {#if !phone}
+          <div class="mt-4 flex items-center justify-between border-t border-edge pt-4">
+            <h3 class="font-medium">Ticket rules</h3>
+            <Button size="xs" variant="accent" onclick={()=>m && work.openRules(m.id)}>{m.ticketRules?.length ? "Manage rules" : "Set up rules"}</Button>
+          </div>
+          <p class="mt-1 text-sm text-faint">
+            {#if m.ticketRules?.length}
+              {m.paused ? "Manager paused" : (m.ticketRules.filter(r=>r.enabled).length+" of "+m.ticketRules.length+" enabled")}
+            {:else}
+              Start To do tickets by project and label.
+            {/if}
+          </p>
+        {/if}
+        <h3 class="mt-4 border-t border-edge pt-4 font-medium">Projects</h3>
           {#each store.projects.filter(p => m && managerAllows(m, p)) as p (p.name)}
             <div class="mt-1 flex items-center gap-1">
               <span class="mr-auto truncate text-ink-2">{store.displayNameFor(p.name)}</span>

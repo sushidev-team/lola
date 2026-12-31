@@ -68,6 +68,8 @@ const fakeDto = {
 // the factories run.
 const {
   GetSettings,
+  ReadWork,
+  goWork,
   PickFolder,
   SaveSettings,
   SaveSSHHost,
@@ -94,6 +96,8 @@ const {
   closeOverlay,
 } = vi.hoisted(() => ({
   GetSettings: vi.fn(),
+  ReadWork: vi.fn(),
+  goWork: vi.fn(),
   PickFolder: vi.fn(),
   SaveSettings: vi.fn(),
   SaveSSHHost: vi.fn(),
@@ -121,6 +125,7 @@ const {
 }));
 
 vi.mock("@bindings/desktop", () => ({
+  DaemonService: { Work: ReadWork },
   ConfigService: {
     GetSettings: () => GetSettings(),
     SSHHostForms: async () => [{ alias: "web", name: "ops", label: "Web host" }],
@@ -175,14 +180,15 @@ vi.mock("@bindings/desktop", () => ({
     Teams: vi.fn(),
   },
 }));
-vi.mock("$lib/store.svelte", () => ({ store: { setFlash, reload, refresh: vi.fn() } }));
-vi.mock("$lib/nav.svelte", () => ({ nav: { closeOverlay, overlayTab: "" } }));
+vi.mock("$lib/store.svelte", () => ({ store: { setFlash, reload, refresh: vi.fn(), displayNameFor: (id:string)=>id==="api" ? "API server" : id } }));
+vi.mock("$lib/nav.svelte", () => ({ nav: { closeOverlay, goWork, overlayTab: "" } }));
 
 import SettingsForm from "./SettingsForm.svelte";
 // Captions come from the shared vocabulary, so a rewording there is not a
 // failure here.
 import { PICKUP_FIELDS, ENTRY_FORMAT } from "$lib/settingsFields";
 import { nav } from "$lib/nav.svelte"; // the mock above — used to drive overlayTab
+import { work } from "$lib/work.svelte";
 import { confirm } from "$lib/confirm.svelte"; // the real singleton — the guard uses it
 import { terms } from "$lib/terms.svelte";
 // The real appearance store, not a mock: the preview's whole job is to repaint
@@ -274,6 +280,9 @@ const workspaceLabels = [
 describe("SettingsForm", () => {
   beforeEach(() => {
     cleanup();
+    work.reset();
+    ReadWork.mockReset().mockResolvedValue(JSON.stringify({version:1, managers:[]}));
+    goWork.mockReset();
     GetSettings.mockReset().mockResolvedValue({ ...fakeDto });
     PickFolder.mockReset().mockResolvedValue("");
     SaveSettings.mockReset().mockResolvedValue(undefined);
@@ -520,6 +529,11 @@ describe("SettingsForm", () => {
     expect(content.scrollTop).toBe(0);
     const permissions = within(screen.getByRole("complementary", { name: "Project permissions" }));
     expect(permissions.getByLabelText("Require plan")).toBeInTheDocument();
+    expect(screen.getByLabelText("Symlinks")).toHaveValue(".env");
+    expect(WorkspaceLabels).not.toHaveBeenCalled();
+    expect(screen.queryByRole("complementary", { name:"Pickup rules" })).toBeNull();
+    await fireEvent.click(screen.getByRole("button", {name:"Linear pickup"}));
+    expect(screen.getByRole("heading",{name:"Linear pickup"})).toHaveFocus();
     const pickup = within(screen.getByRole("complementary", { name: "Pickup rules" }));
     expect(pickup.getByLabelText(PICKUP_FIELDS.matchMode)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
@@ -531,6 +545,9 @@ describe("SettingsForm", () => {
     const general = await screen.findByRole("tab", { name: "General" });
     expect(screen.getByRole("tablist")).toHaveAttribute("aria-orientation", "vertical");
     await fireEvent.keyDown(general, { key: "ArrowDown" });
+    const managers = screen.getByRole("tab", { name: "Work & managers" });
+    expect(managers).toHaveFocus();
+    await fireEvent.keyDown(managers, { key: "ArrowDown" });
     const project = screen.getByRole("tab", { name: "Project defaults" });
     expect(project).toHaveFocus();
     expect(project).toHaveAttribute("aria-selected", "true");
@@ -538,6 +555,68 @@ describe("SettingsForm", () => {
     expect(screen.getByRole("tab", { name: "Assistants" })).toHaveFocus();
     await fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(closeOverlay).toHaveBeenCalled();
+  });
+
+  it("uses a compact section picker when settings have little horizontal space", async () => {
+    const width=vi.spyOn(HTMLElement.prototype,"clientWidth","get").mockReturnValue(480);
+    try {
+      render(SettingsForm);
+      const picker=await screen.findByRole("combobox",{name:"Settings sections"});
+      expect(screen.queryByRole("tablist")).toBeNull();
+      await fireEvent.change(picker,{target:{value:"work"}});
+      expect(await screen.findByRole("heading",{name:"Work & managers"})).toBeVisible();
+      expect(await screen.findByRole("button",{name:"Set up Lola"})).toBeVisible();
+      expect(screen.getByRole("button",{name:"Save"})).toBeDisabled();
+    } finally { width.mockRestore(); }
+  });
+
+  it("opens workspace manager setup from a deep link without saving or fetching Linear labels",async()=>{
+    nav.overlayTab="work";
+    try {
+      render(SettingsForm);
+      expect(await screen.findByRole("tab",{name:"Work & managers"})).toHaveAttribute("aria-selected","true");
+      const updates=within(screen.getByRole("complementary",{name:"Manager updates"}));
+      expect(updates.getByLabelText("In-app notifications")).toBeVisible();
+      await fireEvent.click(await screen.findByRole("button",{name:"Set up Lola"}));
+      expect(confirm.request).toBeNull();
+      expect(closeOverlay).toHaveBeenCalledBefore(goWork);
+      expect(work.page).toBe("settings");
+      expect(work.managerID).toBe("lola");
+      expect(work.ruleTarget).toBeUndefined();
+      expect(SaveSettings).not.toHaveBeenCalled();
+      expect(WorkspaceLabels).not.toHaveBeenCalled();
+    } finally { nav.overlayTab=""; }
+  });
+
+  it("keeps settings on cancel and opens the requested manager’s rules only after discarding edits",async()=>{
+    ReadWork.mockResolvedValue(JSON.stringify({version:2,managers:[
+      {id:"security",name:"Security",all:true,rev:1,ticketRules:[{
+        id:"security-fixes",enabled:true,mode:"merge",labels:["Dependencies"],files:["go.sum"],
+        destination:{repository:"api",agent:"codex",branch:"main",token:"verified"},
+      }]},
+    ]}));
+    render(SettingsForm);
+    await fireEvent.click(await screen.findByRole("tab",{name:"Notifications"}));
+    await fireEvent.click(screen.getByLabelText("Desktop notifications"));
+    await fireEvent.click(screen.getByRole("button",{name:"Manager notifications"}));
+    const rules=await screen.findByRole("button",{name:"Ticket rules for Security"});
+    expect(rules).toHaveTextContent("1 active rule");
+    await fireEvent.click(rules);
+    expect(confirm.request?.title).toBe("Discard changes?");
+    confirm.cancel();
+    expect(closeOverlay).not.toHaveBeenCalled();
+    expect(goWork).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole("button",{name:"Desktop and Slack"}));
+    expect(screen.getByLabelText("Desktop notifications")).not.toBeChecked();
+    await fireEvent.click(screen.getByRole("tab",{name:"Work & managers"}));
+    const specific=await screen.findByRole("button",{name:"Edit rule for Security · API server · Dependencies"});
+    expect(specific).toHaveTextContent("Merge after checks");
+    await fireEvent.click(specific);
+    confirm.accept();
+    expect(closeOverlay).toHaveBeenCalledBefore(goWork);
+    expect(work.managerID).toBe("security");
+    expect(work.ruleTarget).toMatchObject({rule:"security-fixes"});
+    expect(SaveSettings).not.toHaveBeenCalled();
   });
 
   it("preserves summary tuning while the feature is disabled", async () => {
@@ -626,6 +705,8 @@ describe("SettingsForm", () => {
     // [[review.provider]] kind, claude-session included.
     for (const t of [
       "General",
+      "Work & managers",
+      "Linear pickup",
       "Project defaults",
       "Notifications",
       "Assistants",
@@ -728,7 +809,7 @@ describe("SettingsForm", () => {
   it("retries workspace labels and preserves IDs entered during failure", async () => {
     WorkspaceLabels.mockRejectedValueOnce(new Error("offline"));
     render(SettingsForm);
-    await fireEvent.click(await screen.findByRole("tab", { name: "Project defaults" }));
+    await fireEvent.click(await screen.findByRole("tab", { name: "Linear pickup" }));
     await screen.findByRole("button", { name: "Retry workspace labels" });
     await fireEvent.input(screen.getByLabelText("Blocked label"), { target: { value: "manual-label" } });
     await fireEvent.click(screen.getByRole("button", { name: "Retry workspace labels" }));
@@ -748,11 +829,10 @@ describe("SettingsForm", () => {
     expect(WorkspaceLabels).not.toHaveBeenCalled();
 
     await fireEvent.click(
-      screen.getByRole("tab", { name: "Project defaults" }),
+      screen.getByRole("tab", { name: "Linear pickup" }),
     );
     await waitFor(() => expect(WorkspaceLabels).toHaveBeenCalledTimes(1));
 
-    expect(screen.getByLabelText("Symlinks")).toHaveValue(".env");
     // matchLabels is a checkbox list built from the workspace labels.
     expect(
       (await screen.findByRole("checkbox", {
@@ -779,7 +859,7 @@ describe("SettingsForm", () => {
     render(SettingsForm);
     await screen.findByDisplayValue("60s");
     await fireEvent.click(
-      screen.getByRole("tab", { name: "Project defaults" }),
+      screen.getByRole("tab", { name: "Linear pickup" }),
     );
 
     await fireEvent.click(
@@ -800,7 +880,7 @@ describe("SettingsForm", () => {
     await screen.findByDisplayValue("60s");
 
     await fireEvent.click(
-      screen.getByRole("tab", { name: "Project defaults" }),
+      screen.getByRole("tab", { name: "Linear pickup" }),
     );
 
     expect(
@@ -817,7 +897,7 @@ describe("SettingsForm", () => {
     await screen.findByDisplayValue("60s");
 
     await fireEvent.click(
-      screen.getByRole("tab", { name: "Project defaults" }),
+      screen.getByRole("tab", { name: "Linear pickup" }),
     );
 
     expect(
@@ -831,12 +911,12 @@ describe("SettingsForm", () => {
     await screen.findByDisplayValue("60s");
 
     await fireEvent.click(
-      screen.getByRole("tab", { name: "Project defaults" }),
+      screen.getByRole("tab", { name: "Linear pickup" }),
     );
     await waitFor(() => expect(WorkspaceLabels).toHaveBeenCalledTimes(1));
     await fireEvent.click(screen.getByRole("tab", { name: "Notifications" }));
     await fireEvent.click(
-      screen.getByRole("tab", { name: "Project defaults" }),
+      screen.getByRole("tab", { name: "Linear pickup" }),
     );
 
     expect(WorkspaceLabels).toHaveBeenCalledTimes(1);
@@ -1034,7 +1114,7 @@ describe("SettingsForm", () => {
     render(SettingsForm);
     await screen.findByDisplayValue("60s"); // the form only renders once loaded
     await fireEvent.click(
-      screen.getByRole("tab", { name: "Project defaults" }),
+      screen.getByRole("tab", { name: "Linear pickup" }),
     );
 
     await waitFor(() => expect(PrioritySortKeys).toHaveBeenCalled());
@@ -1059,7 +1139,7 @@ describe("SettingsForm", () => {
     render(SettingsForm);
     await screen.findByDisplayValue("60s");
     await fireEvent.click(
-      screen.getByRole("tab", { name: "Project defaults" }),
+      screen.getByRole("tab", { name: "Linear pickup" }),
     );
 
     await waitFor(() => expect(PrioritySortKeys).toHaveBeenCalled());

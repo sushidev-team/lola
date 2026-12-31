@@ -82,7 +82,7 @@
       bind:textContent={()=>content.title,text=>update("title",text ?? "")}></span>
     {#if !content.title}<span aria-hidden="true" class="pointer-events-none absolute top-0 left-0 text-faint">Ticket title</span>{/if}
   </h1>
-  {#if ticket.reason}<p class="text-ink-2">{ticket.reason}</p>{/if}
+  {#if ticket.reason}<p class={ticket.reason.startsWith("Ticket rule · ") ? "text-sm text-orange" : "text-ink-2"}>{ticket.reason}</p>{/if}
   {#each ["brief","criteria"] as field}
     {@const criteria = field==="criteria"}
     {@const text = (criteria ? content.criteria : content.brief) || ""}

@@ -7,11 +7,12 @@
   import Modal from "$lib/components/Modal.svelte";
   import AISettings from "$lib/components/AISettings.svelte";
   import CommitInstructions from "$lib/components/CommitInstructions.svelte";
-  import Tabs from "$lib/components/Tabs.svelte";
+  import SettingsNav, { type SettingsTab } from "$lib/components/SettingsNav.svelte";
   import HelpText from "$lib/components/HelpText.svelte";
   import Disclosure from "$lib/components/Disclosure.svelte";
   import Button from "$lib/components/Button.svelte";
   import ManagerNotificationSettings from "$lib/components/work/ManagerNotificationSettings.svelte";
+  import WorkSettings from "$lib/components/work/WorkSettings.svelte";
   import EditorLayout from "$lib/components/EditorLayout.svelte";
   import SettingsGroup from "$lib/components/SettingsGroup.svelte";
   import Chevron from "$lib/components/Chevron.svelte";
@@ -30,6 +31,7 @@
   import TeamLock from "$lib/components/TeamLock.svelte";
   import PhonesPanel from "$lib/components/phones/PhonesPanel.svelte";
   import { store } from "$lib/store.svelte";
+  import { work } from "$lib/work.svelte";
   import { nav } from "$lib/nav.svelte";
   import { confirm } from "$lib/confirm.svelte";
   import { overlayClose } from "$lib/overlayClose";
@@ -88,20 +90,22 @@
     loaded = dto ? ($state.snapshot(dto) as SettingsDTO) : null;
   }
 
-  const TABS = [
-    { id: "defaults", label: "General", group: "Workspace" },
-    { id: "project", label: "Project defaults", group: "Workspace" },
-    { id: "appearance", label: "Appearance", group: "Workspace" },
-    { id: "sandbox", label: "Sandbox", group: "Workspace" },
-    { id: "linear", label: "Linear", group: "Connections" },
-    { id: "linearAgent", label: "Linear agent", group: "Connections" },
-    { id: "notify", label: "Notifications", group: "Connections" },
-    { id: "sshhosts", label: "SSH hosts", group: "Connections" },
-    { id: "remote", label: "Phones", group: "Connections" },
-    { id: "hub", label: "Team hub", group: "Connections" },
-    { id: "ai", label: "AI", group: "Automation" },
-    { id: "review", label: "Review", group: "Automation" },
-    { id: "assistants", label: "Assistants", group: "Automation" },
+  const TABS: SettingsTab[] = [
+    { id: "defaults", label: "General", group: "Workspace", icon:"sliders-horizontal" },
+    { id: "work", label: "Work & managers", group: "Workspace", icon:"kanban" },
+    { id: "project", label: "Project defaults", group: "Workspace", icon:"folder" },
+    { id: "appearance", label: "Appearance", group: "Workspace", icon:"monitor" },
+    { id: "notify", label: "Notifications", group: "Workspace", icon:"megaphone" },
+    { id: "sandbox", label: "Sandbox", group: "Workspace", icon:"shield-check" },
+    { id: "linear", label: "Linear", group: "Connections", icon:"plug" },
+    { id: "linearAgent", label: "Linear agent", group: "Connections", icon:"user-check" },
+    { id: "sshhosts", label: "SSH hosts", group: "Connections", icon:"square-terminal" },
+    { id: "remote", label: "Phones", group: "Connections", icon:"smartphone" },
+    { id: "hub", label: "Team hub", group: "Connections", icon:"users" },
+    { id: "pickup", label: "Linear pickup", group: "Automation", icon:"list-filter" },
+    { id: "ai", label: "AI", group: "Automation", icon:"cpu" },
+    { id: "review", label: "Review", group: "Automation", icon:"git-pull-request" },
+    { id: "assistants", label: "Assistants", group: "Automation", icon:"sparkles" },
   ];
   // "Summaries" and "Status interpretation" were two tabs; old deep links land
   // on the one tab that holds both.
@@ -117,7 +121,7 @@
   // team-scoped label cannot match issues outside its own team. ProjectForm's
   // per-project pickers keep using TeamMeta, where a team label is correct.
   //
-  // Loaded lazily on first visit to the Project-defaults tab so the rest of the
+  // Loaded lazily on first visit to Linear pickup so the rest of the
   // settings form never waits on a Linear round-trip.
   let wsLabels = $state<LinearOption[] | null>(null);
   let wsLoading = $state(false);
@@ -297,31 +301,34 @@
     appearance.preview(baseline);
   }
 
-  function cancel() {
-    revertTheme();
-    nav.closeOverlay();
-  }
-
   /**
    * The single close path for the ✕, the backdrop, Escape and the cancel button
    * (see overlayClose): a stray one of those after editing several tabs would drop
    * every edit, so a dirty form routes the close through the confirm dialog first.
-   * Both the plain and the confirmed path go through cancel(), which also reverts
+   * Both the plain and the confirmed path go through close(), which also reverts
    * an uncommitted theme preview. Save closes directly and never reaches here.
    */
   function requestClose() {
+    leaveSettings();
+  }
+  function openRules(manager:string, project?:string, rule?:string) {
+    leaveSettings(()=>work.openRules(manager,project,rule));
+  }
+  function leaveSettings(afterClose?:()=>void) {
     // The save closes the form itself, or keeps it open with its error.
     if (saving) return;
-    if (!dirty) {
-      cancel();
-      return;
+    function close() {
+      revertTheme();
+      nav.closeOverlay();
+      afterClose?.();
     }
+    if (!dirty) return close();
     confirm.ask({
       title: "Discard changes?",
       subject: "Settings",
-      body: "",
+      body: afterClose ? "Opening manager rules closes Settings. Your unsaved edits will be lost." : "",
       confirmLabel: "Discard",
-      onConfirm: cancel,
+      onConfirm: close,
     });
   }
 
@@ -338,7 +345,7 @@
   // Per-tab lazy loads, shared by the tab strip and the deep-link on mount so
   // the two can't drift.
   function lazyLoadFor(id: string) {
-    if (id === "project") {
+    if (id === "pickup") {
       void loadWorkspaceLabels();
       void loadSortKeys();
     } else if (id === "appearance") {
@@ -361,6 +368,11 @@
     if (content && id !== tab) content.scrollTop = 0;
     tab = id;
     lazyLoadFor(id);
+  }
+  async function followLink(id:string) {
+    selectTab(id);
+    await tick();
+    content?.querySelector<HTMLElement>(".settings-heading")?.focus({preventScroll:true});
   }
   let sshVisited = $state(false);
   let hubVisited = $state(false);
@@ -815,8 +827,17 @@
   </span>
 {/snippet}
 
-{#snippet head(label: string)}
-  <h3 class="settings-heading">{label}</h3>
+{#snippet sectionLink(id:string, label:string)}
+  <Button variant="accent" class="gap-1! px-1.5!" onclick={()=>followLink(id)}>
+    {label}<Icon name="arrow-right" size={14}/>
+  </Button>
+{/snippet}
+
+{#snippet head(label:string, link?:string, destination?:string)}
+  <div class="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+    <h3 class="settings-heading" tabindex="-1">{label}</h3>
+    {#if link && destination}{@render sectionLink(link,destination)}{/if}
+  </div>
 {/snippet}
 
 {#snippet areaRow(caption: string, value: string[] | null, onChange: (v: string[]) => void, placeholder = "", hint = "")}
@@ -897,17 +918,14 @@
     <div class="py-10 text-center text-bad">{loadError}</div>
   {:else if dto}
     {@const d = dto}
-    <div class="settings-layout grid min-h-0 grid-cols-[11.5rem_minmax(0,1fr)] overflow-hidden">
-    <nav aria-label="Settings sections" use:scrollfade class="settings-nav min-h-0 border-r border-edge overflow-y-auto overscroll-contain px-3 pt-1 pb-4">
-      <Tabs tabs={TABS} active={tab} onSelect={selectTab} vertical />
-    </nav>
+    <SettingsNav tabs={TABS} active={tab} onSelect={selectTab} ariaLabel="Settings sections">
 
     <!-- No size class: every field caption, control and option inherits the
          13px base. Only the faint explanations and micro-labels step down. -->
-    <div bind:this={content} role="region" aria-label="Settings content" use:scrollfade class="settings-content min-h-0 min-w-0 overflow-y-auto overscroll-contain px-6 pt-1 pb-8">
+    <div bind:this={content} role="region" aria-label="Settings content" use:scrollfade class="settings-content min-h-0 min-w-0 overflow-y-auto overscroll-contain px-5 pt-1 pb-6">
       {#if tab === "defaults"}
         <section>
-          {@render head("General")}
+          {@render head("General","work","Manager rules")}
           <EditorLayout sideLabel="Workspace limits">
             <SettingsGroup title="Agent sessions">
               <AgentModelFields provider={d.agent || "claude"} providerLabel="Default agent" rowClass={rowCls}
@@ -987,71 +1005,98 @@
             {/snippet}
           </EditorLayout>
         </section>
+      {:else if tab === "work"}
+        <section>
+          {@render head("Work & managers","defaults","Agent limits")}
+          <EditorLayout sideLabel="Manager updates">
+            <WorkSettings onOpen={openRules}/>
+            {#snippet side()}
+              <ManagerNotificationSettings/>
+              <div class="border-t border-edge pt-2">{@render sectionLink("notify","Desktop and Slack")}</div>
+            {/snippet}
+          </EditorLayout>
+        </section>
       {:else if tab === "linear"}
         <section>
           {@render head("Linear")}
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div class="min-w-0">
-              {#if !keyStatus}
-                <span class="text-faint">Checking…</span>
-              {:else if keyStatus.resolvable}
-                <span class="text-good"><Icon name="check" size={14} /> Key configured</span>
-              {:else if keyStatus.configured}
-                <span class="text-bad"><Icon name="x" size={14} /> Key configured but unreadable</span>
-                <span class="mt-1 block text-sm text-faint">{keyStatus.source}: {keyStatus.detail}</span>
-              {:else}
-                <span class="text-ink">No key configured</span>
-                <span class="mt-1 block text-sm text-faint">Optional. Add a key to browse Linear issues. Turn on automatic pickup separately for each project.</span>
-              {/if}
-            </div>
-            {#if keyStatus?.configured && !keyEditing}
-              <Button id={`${formId}-replace-key`} variant="secondary" onclick={() => editKey(true)}>Replace key…</Button>
-            {/if}
-          </div>
-
-          {#if !keyStatus?.configured || keyEditing}
-            <div class="space-y-2">
-              <div class={rowTopCls}>
-                <label for={`${formId}-linear-key`} class="text-faint">{keyStatus?.configured ? "New API key" : "API key"}</label>
-                <span>
-                  <input
-                    id={`${formId}-linear-key`}
-                    class="{inputCls} font-mono"
-                    type="password"
-                    autocomplete="off"
-                    aria-label="Linear API key"
-                    aria-describedby={`${formId}-linear-key-help`}
-                    placeholder="lin_api_…"
-                    bind:value={keyInput}
-                    disabled={keyBusy !== ""}
-                    oninput={() => (keyMsg = "")}
-                  />
-                  <span id={`${formId}-linear-key-help`} class={hintCls}>Create a personal key in Linear → Settings → Security &amp; access → API keys.</span>
-                </span>
-              </div>
-              <div class={rowCls}>
-                <span></span>
-                <span class="flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="secondary"
-                    disabled={!keyInput.trim() || keyBusy !== ""}
-                    loading={keyBusy === "validating"}
-                    onclick={validateKey}>Validate</Button
-                  >
-                  <Button
-                    variant="primary"
-                    disabled={!keyInput.trim() || keyBusy !== ""}
-                    loading={keyBusy === "saving"}
-                    onclick={saveKey}>Save key</Button
-                  >
-                  {#if keyStatus?.configured}
-                    <Button disabled={keyBusy !== ""} onclick={() => editKey(false)}>Cancel replacement</Button>
+          <EditorLayout sideLabel="Linear workflows">
+            <SettingsGroup title="Personal API key">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="min-w-0">
+                  {#if !keyStatus}
+                    <span class="text-faint">Checking…</span>
+                  {:else if keyStatus.resolvable}
+                    <span class="text-good"><Icon name="check" size={14} /> Key configured</span>
+                  {:else if keyStatus.configured}
+                    <span class="text-bad"><Icon name="x" size={14} /> Key configured but unreadable</span>
+                    <span class="mt-1 block text-sm text-faint">{keyStatus.source}: {keyStatus.detail}</span>
+                  {:else}
+                    <span class="text-ink">No key configured</span>
+                    <span class="mt-1 block text-sm text-faint">Add a key to browse Linear issues. Enable pickup separately in each project.</span>
                   {/if}
-                </span>
+                </div>
+                {#if keyStatus?.configured && !keyEditing}
+                  <Button id={`${formId}-replace-key`} variant="secondary" onclick={() => editKey(true)}>Replace key…</Button>
+                {/if}
               </div>
-            </div>
-          {/if}
-          <p role="status" class="mt-2 text-sm {keyMsgKind === 'good' ? 'text-good' : 'text-bad'}">{keyMsg}</p>
+
+              {#if !keyStatus?.configured || keyEditing}
+                <div class="space-y-2">
+                  <div class={rowTopCls}>
+                    <label for={`${formId}-linear-key`} class="text-faint">{keyStatus?.configured ? "New API key" : "API key"}</label>
+                    <span>
+                      <input
+                        id={`${formId}-linear-key`}
+                        class="{inputCls} font-mono"
+                        type="password"
+                        autocomplete="off"
+                        aria-label="Linear API key"
+                        aria-describedby={`${formId}-linear-key-help`}
+                        placeholder="lin_api_…"
+                        bind:value={keyInput}
+                        disabled={keyBusy !== ""}
+                        oninput={() => (keyMsg = "")}
+                      />
+                      <span id={`${formId}-linear-key-help`} class={hintCls}>Create a personal key in Linear → Settings → Security &amp; access → API keys.</span>
+                    </span>
+                  </div>
+                  <div class={rowCls}>
+                    <span></span>
+                    <span class="flex flex-wrap items-center gap-2">
+                      <Button
+                        variant="secondary"
+                        disabled={!keyInput.trim() || keyBusy !== ""}
+                        loading={keyBusy === "validating"}
+                        onclick={validateKey}>Validate</Button
+                      >
+                      <Button
+                        variant="primary"
+                        disabled={!keyInput.trim() || keyBusy !== ""}
+                        loading={keyBusy === "saving"}
+                        onclick={saveKey}>Save key</Button
+                      >
+                      {#if keyStatus?.configured}
+                        <Button disabled={keyBusy !== ""} onclick={() => editKey(false)}>Cancel replacement</Button>
+                      {/if}
+                    </span>
+                  </div>
+                </div>
+              {/if}
+              {#if keyMsg}<p role="status" class="text-sm {keyMsgKind === 'good' ? 'text-good' : 'text-bad'}">{keyMsg}</p>{/if}
+            </SettingsGroup>
+            {#snippet side()}
+              <SettingsGroup title="Start work from Linear">
+                <div class="grid justify-items-start gap-1">
+                  {@render sectionLink("pickup","Linear pickup")}
+                  <p class="text-sm text-ink-2">Start a session when an issue matches a project’s filters.</p>
+                </div>
+                <div class="grid justify-items-start gap-1">
+                  {@render sectionLink("linearAgent","Linear agent")}
+                  <p class="text-sm text-ink-2">Delegate an issue to Lola directly in Linear.</p>
+                </div>
+              </SettingsGroup>
+            {/snippet}
+          </EditorLayout>
         </section>
       {:else if tab === "linearAgent"}
         <section>
@@ -1123,10 +1168,9 @@
         </section>
       {:else if tab === "project"}
         <section>
-          {@render head("Project defaults")}
-          <p class="mb-6 text-sm text-faint">Projects can override these settings.</p>
+          {@render head("Project defaults","pickup","Linear pickup")}
           <EditorLayout sideLabel="Project permissions">
-            <SettingsGroup title="Worktree setup">
+            <SettingsGroup title="Worktree setup" description="Projects can override these defaults.">
               <div class={rowCls}>
                 <span class="text-ink">Branch prefix</span>
                 <PresetInput label="Branch prefix" value={d.branchPrefix} options={BRANCH_PREFIXES} onChange={(v) => { d.branchPrefix = v; }} />
@@ -1152,127 +1196,128 @@
               </SettingsGroup>
             {/snippet}
           </EditorLayout>
-          <div class="mt-6 border-t border-edge pt-5">
-            <EditorLayout sideLabel="Pickup rules">
-              <SettingsGroup title="Issue pickup">
-                {#if wsLoading}
-                  <p role="status" class="text-sm text-faint">Loading workspace labels…</p>
-                {:else if wsErr}
-                  <div role="alert" class="rounded border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn">
-                    <p>Couldn’t load workspace labels. Retry or enter IDs manually below.</p>
-                    <HelpText label="workspace labels error" detail={wsErr} />
-                    <Button size="sm" onclick={() => void loadWorkspaceLabels(true)}>Retry workspace labels</Button>
-                  </div>
-                {:else if wsLabels && wsLabels.length === 0}
-                  <p class="rounded border border-edge bg-canvas px-3 py-2 text-sm text-faint">
-                    This workspace has no organisation-level labels. Create one in Linear or paste a UUID.
-                  </p>
-                {/if}
+        </section>
+      {:else if tab === "pickup"}
+        <section>
+          {@render head("Linear pickup","linear","Linear connection")}
+          <EditorLayout sideLabel="Pickup rules">
+            <SettingsGroup title="Issue labels" description="Defaults for projects that poll Linear. Each project selects its team and workflow states.">
+              {#if wsLoading}
+                <p role="status" class="text-sm text-faint">Loading workspace labels…</p>
+              {:else if wsErr}
+                <div role="alert" class="rounded border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn">
+                  <p>Couldn’t load workspace labels. Retry or enter IDs manually below.</p>
+                  <HelpText label="workspace labels error" detail={wsErr} />
+                  <Button size="sm" onclick={() => void loadWorkspaceLabels(true)}>Retry workspace labels</Button>
+                </div>
+              {:else if wsLabels && wsLabels.length === 0}
+                <p class="rounded border border-edge bg-canvas px-3 py-2 text-sm text-faint">
+                  This workspace has no organisation-level labels. Create one in Linear or paste a UUID.
+                </p>
+              {/if}
 
-                {#if wsReady}
+              {#if wsReady}
+                <div class={rowTopCls}>
+                  <span class="text-ink">Match labels</span>
+                  <span>
+                    <CheckboxOptions label="Match labels" options={wsLabels ?? []} selected={(d.matchLabels ?? []).filter(isKnownLabel)}
+                      onChange={(value) => { d.matchLabels = [...value, ...matchLabelNames]; }} />
+                    <span class={hintCls}>Choose labels or enter names below.</span>
+                  </span>
+                </div>
+                {@render areaRow(
+                  "Match label names",
+                  matchLabelNames,
+                  (v) => { d.matchLabels = [...(d.matchLabels ?? []).filter(isKnownLabel), ...v]; },
+                  "one name per line, e.g. agent/agent-ready",
+                  NAME_HINT,
+                )}
+              {:else}
+                {@render areaRow(
+                  "Match labels",
+                  d.matchLabels,
+                  (v) => { d.matchLabels = v; },
+                  "one name or UUID per line",
+                  NAME_HINT,
+                )}
+              {/if}
+
+              {#if d.dedupMode === "label"}
+                {@render labelRow(PICKUP_FIELDS.onSentSetLabel, d.onSentSetLabel, (v) => { d.onSentSetLabel = v; })}
+              {/if}
+              {@render labelRow("Blocked label", d.blockedLabelId, (v) => { d.blockedLabelId = v; })}
+            </SettingsGroup>
+            {#snippet side()}
+              <SettingsGroup title="Pickup rules">
+                {@render selectRow(
+                  PICKUP_FIELDS.matchMode,
+                  d.matchMode,
+                  LABEL_MATCHING,
+                  (v) => { d.matchMode = v; },
+                )}
+                {@render selectRow(
+                  PICKUP_FIELDS.dedupMode,
+                  d.dedupMode,
+                  REPEAT_PICKUP,
+                  (v) => { d.dedupMode = v; },
+                )}
+                {#if sortKeys.length}
                   <div class={rowTopCls}>
-                    <span class="text-ink">Match labels</span>
+                    <span class="flex items-center gap-1.5 text-faint">
+                      <span>Priority sort</span>
+                      <HelpText label="priority order" detail="Numbers show the tie-break order. Click a key to add or remove it. Empty uses priority, then creation time." />
+                    </span>
                     <span>
-                      <CheckboxOptions label="Match labels" options={wsLabels ?? []} selected={(d.matchLabels ?? []).filter(isKnownLabel)}
-                        onChange={(value) => { d.matchLabels = [...value, ...matchLabelNames]; }} />
-                      <span class={hintCls}>Choose labels or enter names below.</span>
+                      <div class="space-y-1 rounded border border-edge p-1">
+                        {#each sortKeys as k (k)}
+                          {@const rank = (d.prioritySort ?? []).indexOf(k)}
+                          <Button block class="h-auto! py-1 text-left" onclick={() => toggleSortKey(k)}>
+                            <span
+                              class="w-4 shrink-0 text-center font-mono {rank >= 0 ? 'text-accent-ink' : 'text-faint/40'}"
+                            >{rank >= 0 ? rank + 1 : "·"}</span>
+                            <span class="grid min-w-0 whitespace-normal">
+                              <span>{k === "createdAt" ? "Creation time" : k === "priority" ? "Priority" : k}</span>
+                              <span class="text-sm text-faint">{SORT_KEY_HELP[k] ?? ""}</span>
+                            </span>
+                          </Button>
+                        {/each}
+                      </div>
+                      <span class={hintCls}>Click to order.</span>
                     </span>
                   </div>
-                  {@render areaRow(
-                    "Match label names",
-                    matchLabelNames,
-                    (v) => { d.matchLabels = [...(d.matchLabels ?? []).filter(isKnownLabel), ...v]; },
-                    "one name per line, e.g. agent/agent-ready",
-                    NAME_HINT,
-                  )}
                 {:else}
                   {@render areaRow(
-                    "Match labels",
-                    d.matchLabels,
-                    (v) => { d.matchLabels = v; },
-                    "one name or UUID per line",
-                    NAME_HINT,
+                    "Priority sort",
+                    d.prioritySort,
+                    (v) => { d.prioritySort = v; },
+                    "priority\ncreatedAt",
+                    "one key per line. Empty means priority, then createdAt",
                   )}
                 {/if}
-
-                {#if d.dedupMode === "label"}
-                  {@render labelRow(PICKUP_FIELDS.onSentSetLabel, d.onSentSetLabel, (v) => { d.onSentSetLabel = v; })}
-                {/if}
-                {@render labelRow("Blocked label", d.blockedLabelId, (v) => { d.blockedLabelId = v; })}
               </SettingsGroup>
-              {#snippet side()}
-                <SettingsGroup title="Pickup rules">
-                  {@render selectRow(
-                    PICKUP_FIELDS.matchMode,
-                    d.matchMode,
-                    LABEL_MATCHING,
-                    (v) => { d.matchMode = v; },
-                  )}
-                  {@render selectRow(
-                    PICKUP_FIELDS.dedupMode,
-                    d.dedupMode,
-                    REPEAT_PICKUP,
-                    (v) => { d.dedupMode = v; },
-                  )}
-                  {#if sortKeys.length}
-                    <div class={rowTopCls}>
-                      <span class="flex items-center gap-1.5 text-faint">
-                        <span>Priority sort</span>
-                        <HelpText label="priority order" detail="Numbers show the tie-break order. Click a key to add or remove it. Empty uses priority, then creation time." />
-                      </span>
-                      <span>
-                        <div class="space-y-1 rounded border border-edge p-1">
-                          {#each sortKeys as k (k)}
-                            {@const rank = (d.prioritySort ?? []).indexOf(k)}
-                            <Button block class="h-auto! py-1 text-left" onclick={() => toggleSortKey(k)}>
-                              <span
-                                class="w-4 shrink-0 text-center font-mono {rank >= 0 ? 'text-accent-ink' : 'text-faint/40'}"
-                              >{rank >= 0 ? rank + 1 : "·"}</span>
-                              <span class="grid min-w-0 whitespace-normal">
-                                <span>{k === "createdAt" ? "Creation time" : k === "priority" ? "Priority" : k}</span>
-                                <span class="text-sm text-faint">{SORT_KEY_HELP[k] ?? ""}</span>
-                              </span>
-                            </Button>
-                          {/each}
-                        </div>
-                        <span class={hintCls}>Click to order.</span>
-                      </span>
-                    </div>
-                  {:else}
-                    {@render areaRow(
-                      "Priority sort",
-                      d.prioritySort,
-                      (v) => { d.prioritySort = v; },
-                      "priority\ncreatedAt",
-                      "one key per line. Empty means priority, then createdAt",
-                    )}
-                  {/if}
-                </SettingsGroup>
-              {/snippet}
-            </EditorLayout>
-          </div>
+            {/snippet}
+          </EditorLayout>
         </section>
       {:else if tab === "notify"}
         <section>
-          {@render head("Notifications")}
-          <EditorLayout sideLabel="Manager updates" balanced>
+          {@render head("Notifications","work","Manager notifications")}
+          <EditorLayout sideLabel="Slack settings" balanced>
             <SettingsGroup title="Desktop">
               <label class="flex cursor-pointer items-center gap-2">
                 <Checkbox bind:checked={d.notifyDesktop} />
                 <span>Desktop notifications</span>
               </label>
             </SettingsGroup>
-            <SettingsGroup title="Slack">
-              <label class={rowTopCls}>
-                <span class="text-ink">Slack webhook env</span>
-                <div>
-                  <input class={inputCls} type="text" placeholder="LOLA_SLACK_WEBHOOK" bind:value={d.slackWebhookEnv} />
-                  <span class={hintCls}>Enter the variable name only.</span>
-                </div>
-              </label>
-            </SettingsGroup>
             {#snippet side()}
-              <ManagerNotificationSettings />
+              <SettingsGroup title="Slack">
+                <label class={rowTopCls}>
+                  <span class="text-ink">Webhook environment variable</span>
+                  <div>
+                    <input class={inputCls} type="text" placeholder="LOLA_SLACK_WEBHOOK" bind:value={d.slackWebhookEnv} />
+                    <span class={hintCls}>Keep the webhook URL in the named variable.</span>
+                  </div>
+                </label>
+              </SettingsGroup>
             {/snippet}
           </EditorLayout>
         </section>
@@ -1689,7 +1734,7 @@
         </section>
       {/if}
     </div>
-    </div>
+    </SettingsNav>
   {/if}
 
   {#snippet footer()}
@@ -1729,12 +1774,12 @@
   .settings-content :global(aside.editor-fields h4) { font-size: 13px; font-weight: 600; }
   .settings-content :global(.settings-field > :last-child) { min-width: 0; }
   .settings-heading, .settings-content :global([data-ssh-settings] > h3) {
-    margin-bottom: 20px;
     font-size: 18px;
     line-height: 24px;
     font-weight: 600;
     color: var(--color-ink);
   }
+  .settings-content :global([data-ssh-settings] > h3) { margin-bottom: 16px; }
   .settings-content :global(.settings-field > :first-child) { color: var(--color-ink); }
   .settings-content :global(input[type="number"]) { width: 7.5rem; max-width: 100%; }
   .settings-content :global(.settings-field > span) { min-width: 0; }
@@ -1750,9 +1795,5 @@
       align-items: center;
       gap: 12px;
     }
-  }
-  @media (max-width: 540px) {
-    .settings-layout { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
-    .settings-nav { max-height: 10rem; border-right: 0; border-bottom: 1px solid var(--color-edge); }
   }
 </style>

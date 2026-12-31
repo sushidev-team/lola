@@ -9,6 +9,7 @@
   import Icon from "../Icon.svelte";
   import AssigneeAvatar from "./AssigneeAvatar.svelte";
   import TicketStatus from "./TicketStatus.svelte";
+  import { ruleHint } from "./ticketRules";
   import TicketPriority from "./TicketPriority.svelte";
 
   let { ticket:initial, anchor:trigger, field, action, onclose }: {
@@ -61,11 +62,24 @@
   let input=$state<HTMLInputElement>();
   let query=$state("");
   let labels=$state<string[]>(untrack(()=>[...ticket.labels]));
-  const known=$derived([...new Set([...ticket.labels,...work.data.tickets.flatMap(t=>t.labels)])]);
+  const known=$derived([...new Set([...ticket.labels,...work.data.tickets.flatMap(t=>t.labels),...work.data.managers.flatMap(m=>m.ticketRules?.flatMap(r=>r.labels ?? []) ?? [])])]);
   const suggestions=$derived(known.filter(l=>!labels.includes(l) && matches(l)).slice(0,8));
   const visible=$derived(choices.filter(c=>matches(c.name)));
   const label=$derived(query.trim());
   const canAdd=$derived(!!label && !labels.includes(label) && labels.length<20);
+  function automatic(change:Partial<WorkTicket>, manager=owner) {
+    if (ticket.state!=="draft" || ticket.manualOnly || ticket.parent || ticket.link || ticket.attempts ||
+        ticket.sessions.length || plan.children.length || ticket.after.length || ticket.delivery) return "";
+    return ruleHint(manager,{...ticket,...change});
+  }
+  const labelHint=$derived(field==="labels" && automatic({labels:canAdd ? [...labels,label] : labels}));
+  function choiceHint(c:Choice) {
+    if (c.disabled || c.current) return "";
+    if (field==="assignee") return automatic({},c.manager);
+    if (field==="project") return automatic({projects:[c.value]});
+    if (field==="agent") return automatic({agent:c.value});
+    return "";
+  }
   function matches(value:string) {return value.toLowerCase().includes(query.trim().toLowerCase());}
   function focusable() {return [...menu.querySelectorAll<HTMLElement>("input,button:not(:disabled)")];}
   function close(focus=true) {
@@ -163,6 +177,7 @@
           <Button block disabled={labels.length>=20} class="text-ink-2!" onclick={()=>add(item)}><Icon name="tag" size={14}/><span class="truncate">{item}</span></Button>
         {/each}
       </div>
+      {#if labelHint}<p class="mt-2 text-sm text-orange">{labelHint}</p>{/if}
       <div class="mt-2 flex items-center justify-end gap-1 border-t border-edge pt-2">
         <Button onclick={()=>close()}>Cancel</Button>
         <Button variant="primary" disabled={locked || (!!label && !canAdd)} onclick={save}>Save labels</Button>
@@ -175,6 +190,7 @@
       <div class="px-2 pt-1.5 pb-1 text-sm font-medium text-faint">{field==="status" ? "Change status" : field==="agent" ? "Worker agent" : field[0].toUpperCase()+field.slice(1)}</div>
     {/if}
     {#each visible as item (item.value)}
+      {@const hint=choiceHint(item)}
       <MenuItem trailing={item.current ? "✓" : ""} aria-current={item.current || undefined}
         aria-label={item.disabled ? item.name+" · "+item.disabled : item.name} disabled={locked || !!item.disabled} onclick={()=>select(item)}>
         {#snippet leading()}
@@ -188,6 +204,7 @@
           {#if item.disabled}<span class="text-sm">{item.disabled}</span>{/if}
         </span>
       </MenuItem>
+      {#if hint}<p class="px-2 pt-0.5 pb-2 text-sm text-orange">{hint}</p>{/if}
     {:else}
       <p class="p-2 text-sm text-ink-2">{query ? "No matches" : "No available changes"}</p>
     {/each}

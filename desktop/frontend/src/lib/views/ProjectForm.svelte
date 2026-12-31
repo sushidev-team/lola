@@ -13,7 +13,9 @@
   import { deepEqual } from "$lib/deepEqual";
   import Modal from "$lib/components/Modal.svelte";
   import PortSetupReview from "./PortSetupReview.svelte";
-  import Tabs from "$lib/components/Tabs.svelte";
+  import SettingsNav from "$lib/components/SettingsNav.svelte";
+  import WorkSettings from "$lib/components/work/WorkSettings.svelte";
+  import { managerAllows, work } from "$lib/work.svelte";
   import CommitInstructions from "$lib/components/CommitInstructions.svelte";
   import EditorLayout from "$lib/components/EditorLayout.svelte";
   import HelpText from "$lib/components/HelpText.svelte";
@@ -54,20 +56,20 @@
   // stack-owned keys stay in the DTO untouched (hidden, never cleared), so
   // leaving the stack gives them back.
   const ALL_TABS = [
-    { id: "repo", label: "General" },
-    { id: "execution", label: "Execution" },
-    { id: "worktree", label: "Worktree setup" },
-    { id: "stack", label: "Stack" },
-    { id: "filter", label: "Issue pickup" },
-    { id: "writeback", label: "Linear updates" },
-    // Last on a stack: its members' labels refine the pickup set up before it.
-    { id: "members", label: "Members" },
-  ];
+    { id: "repo", label: "General", group: "Project", icon: "folder" },
+    { id: "work", label: "Work & managers", group: "Project", icon: "kanban" },
+    { id: "execution", label: "Execution", group: "Project", icon: "cpu" },
+    { id: "worktree", label: "Worktree setup", group: "Project", icon: "git-branch" },
+    { id: "stack", label: "Stack", group: "Project", icon: "layers" },
+    { id: "members", label: "Members", group: "Project", icon: "layers" },
+    { id: "filter", label: "Issue pickup", group: "Linear", icon: "list-filter" },
+    { id: "writeback", label: "Linear updates", group: "Linear", icon: "arrow-right-left" },
+  ] as const;
   type Role = "project" | "stack" | "member";
   const TABS_FOR: Record<Role, string[]> = {
-    project: ["repo", "execution", "worktree", "filter", "writeback"],
-    stack: ["repo", "execution", "filter", "writeback", "members"],
-    member: ["repo", "worktree", "stack"],
+    project: ["repo", "execution", "worktree", "work", "filter", "writeback"],
+    stack: ["repo", "execution", "work", "filter", "writeback", "members"],
+    member: ["repo", "worktree", "stack", "work"],
   };
 
   // The [defaults]-inheritable keys, mirroring config.ProjectInherits. A set bit
@@ -103,10 +105,19 @@
   let confirmRemove = $state(false);
   let tab = $state(nav.overlayTab === "labels" ? "filter" : ALL_TABS.some((t) => t.id === nav.overlayTab) ? nav.overlayTab : "repo");
   const role = $derived<Role>(f?.kind === "stack" ? "stack" : f?.stack ? "member" : "project");
-  const TABS = $derived(ALL_TABS.filter((t) => TABS_FOR[role].includes(t.id)));
+  const invalidCap = $derived(!!f && customCap && !(Number.isInteger(f.concurrencyCap) && f.concurrencyCap > 0));
+  const TABS = $derived(ALL_TABS
+    .filter((t) => TABS_FOR[role].includes(t.id) && (t.id !== "work" || !f?.isNew))
+    .map(t => ({ ...t, alert: t.id === "execution" && invalidCap })));
   // A tab the role does not have (a deep link to "filter" on a member, say)
   // falls back to General rather than rendering nothing.
   const shownTab = $derived(TABS.some((t) => t.id === tab) ? tab : "repo");
+  let heading = $state<HTMLHeadingElement>();
+  async function followLink(id: string) {
+    tab = id;
+    await tick();
+    heading?.focus({ preventScroll: true });
+  }
 
   // A member's Linear side is its stack's: the label picker lists the STACK's
   // team labels, and the form links there. Loaded once on open.
@@ -222,6 +233,14 @@
   // the human types an id of their own, after which it is never rewritten.
   let origName = $state("");
   let idAuto = $state(false);
+  // An existing ID may predate the current slug rules. Saving a routing or
+  // settings change must never turn that into an implicit project rename.
+  const saveName = $derived(!f ? "" : !f.isNew && f.name === origName ? origName : slug(f.name));
+  // Match intakeWork on the daemon. A missing, paused or excluded manager holds
+  // dispatch, so never replace an existing route with ordinary pickup on load.
+  const routes = $derived(work.readError ? [] : work.data.managers.filter(m => !m.paused && managerAllows(m, { name: origName })));
+  const route = $derived(routes.find(m => m.id === f?.workManager));
+  const managerName = $derived(work.data.managers.find(m => m.id === f?.workManager)?.name || f?.workManager);
 
   // The checkout's branches, offered as suggestions on Default branch. A
   // custom option keeps the input free text, so a path that is not a checkout — or a
@@ -309,17 +328,17 @@
   // Saving needs a folder (config refuses a project without a path; a stack has
   // none) and a usable ID, not merely non-empty text: an all-non-ASCII label
   // slugs to "" and there is no id to write.
-  const saveBlock = $derived.by(() => {
-    if (!f) return "";
-    if (role !== "stack" && !f.path.trim()) return "Choose the project folder to save.";
-    if (slug(f.name) === "") return "Give the project a label or an ID to save.";
-    if (customCap && !(Number.isInteger(f.concurrencyCap) && f.concurrencyCap > 0)) {
-      return "Set the concurrency cap to a whole number of at least 1 to save.";
+  const validation = $derived.by(() => {
+    if (!f) return;
+    if (role !== "stack" && !f.path.trim()) return { tab: "repo", text: "Choose the project folder to save." };
+    if (!saveName) return { tab: "repo", text: "Give the project a label or an ID to save." };
+    if (invalidCap) {
+      return { tab: "execution", text: "Set the concurrency cap to a whole number of at least 1 to save." };
     }
-    return "";
   });
+  const saveBlock = $derived(validation?.text);
   const canSave = $derived(!!f && !saving && !scanningMembers && !addingMembers && !saveBlock);
-  const renaming = $derived(!!f && !f.isNew && slug(f.name) !== origName);
+  const renaming = $derived(!!f && !f.isNew && saveName !== origName);
 
 
 
@@ -385,6 +404,7 @@
         break;
       case "requirePlan":
         f.requirePlan = !!d.requirePlan;
+        break;
       case "autoPRComments":
         f.autoPRComments = d.autoPRComments;
         break;
@@ -445,6 +465,8 @@
         ...d,
         initialGroup: d.isNew ? initialGroup : undefined,
         label: d.label ?? "",
+        workManager: d.workManager ?? "",
+        workAutoLabel: d.workAutoLabel ?? "",
         portRange: d.portRange ?? "",
         execution: d.execution ? { ...d.execution } : null,
         inherits: inheritsOf(d.inherits),
@@ -500,27 +522,14 @@
     if (!f.linearDisabled && metaTeam) void loadMeta(metaTeam);
   });
 
-  /**
-   * Open the stack's own form in place of this one. Closed and reopened (not
-   * just re-pointed) so it mounts fresh, and through the dirty guard so edits
-   * here are not dropped silently.
-   */
-  async function openStack() {
+  function openStack() {
     const stack = f?.stack;
-    if (!stack) return;
-    const go = async () => {
-      nav.closeOverlay();
-      await tick();
-      nav.openOverlay("project", stack);
-    };
-    if (!dirty) return void go();
-    confirm.ask({
-      title: "Discard changes?",
-      subject: f ? displayName(f) : "this project",
-      body: "",
-      confirmLabel: "Discard",
-      onConfirm: () => void go(),
-    });
+    if (stack) leaveProject(() => nav.openOverlay("project", stack));
+  }
+
+  function openRules(manager:string, _project?:string, rule?:string) {
+    const project = origName;
+    if (project) leaveProject(() => rule ? work.openRules(manager,project,rule) : work.openRules(manager,project));
   }
 
   /**
@@ -532,6 +541,7 @@
   function onTeam(v: string) {
     if (!f || v === f.teamId) return;
     f.teamId = v;
+    f.workAutoLabel = "";
     if (!v) f.enabled = false;
     // Team-specific drafts cannot be restored into another team's picker.
     for (const key of ["matchLabels", "onSentSetLabel", "blockedLabelId"] as const) overrideDrafts.delete(key);
@@ -585,7 +595,7 @@
     if (!f || !canSave) return;
     saving = true;
     saveErr = "";
-    const id = slug(f.name);
+    const id = saveName;
     if (!f.isNew && id !== origName && !(await renameFirst(id))) return;
     const label = f.label.trim();
     const dto: ProjectFormDTO = {
@@ -598,6 +608,7 @@
       repo: f.repo.trim(),
       defaultBranch: f.defaultBranch.trim(),
       branchPrefix: f.branchPrefix.trim(),
+      workAutoLabel: (f.workAutoLabel ?? "").trim(),
       symlinks: cleanLines(f.symlinks),
       postCreate: cleanLines(f.postCreate),
       devCommands: cleanLines(f.devCommands),
@@ -651,19 +662,25 @@
    * instead of closing outright. Save and remove close directly and never reach
    * here, so neither trips the prompt.
    */
-  function requestClose() {
+  function leaveProject(afterClose?: () => void) {
     if (addingMembers || saving) return;
-    if (!dirty) {
+    const go = () => {
       nav.closeOverlay();
-      return;
-    }
+      // Replacing an overlay needs a fresh mount after this one closes.
+      if (afterClose) void tick().then(afterClose);
+    };
+    if (!dirty) return go();
     confirm.ask({
       title: "Discard changes?",
       subject: f ? displayName(f) : "this project",
       body: "",
       confirmLabel: "Discard",
-      onConfirm: () => nav.closeOverlay(),
+      onConfirm: go,
     });
+  }
+
+  function requestClose() {
+    leaveProject();
   }
 
   // Escape closes from App.svelte's global handler; register so it asks this
@@ -701,11 +718,17 @@
 
 {#snippet section(title: string, children: Snippet, icon?: IconName)}
   <section aria-label={title} class="project-group grid min-w-0 grid-cols-1 gap-4">
-    <h3 class="flex items-center gap-2 text-lg text-ink">
+    <h4 class="flex items-center gap-2 text-lg text-ink">
       {#if icon}<Icon name={icon} class="text-accent-ink" />{/if}{title}
-    </h3>
+    </h4>
     {@render children()}
   </section>
+{/snippet}
+
+{#snippet sectionLink(id: string, label: string)}
+  <Button variant="accent" class="gap-1! px-1.5!" onclick={() => followLink(id)}>
+    {label}<Icon name="arrow-right" size={14} />
+  </Button>
 {/snippet}
 
 <!--
@@ -915,9 +938,9 @@
 {#if portReviewProject && f}
   <PortSetupReview project={portReviewProject} label={displayName(f)} path={f.path.trim()} range={f.portRange ?? ""} onClose={() => nav.closeOverlay()} />
 {:else}
-<Modal {title} onClose={requestClose} width="1024px" height="min(84vh, 760px)" bodyClass="flex min-h-0 flex-col px-6">
+<Modal {title} onClose={requestClose} width="1080px" height="min(84vh, 780px)" bodyClass="grid grid-rows-[minmax(0,1fr)] overflow-hidden">
   {#if loadErr}
-    <div class="rounded border border-bad/40 bg-bad/10 px-3 py-2 text-sm text-bad">{loadErr}</div>
+    <div role="alert" class="mx-5 overflow-auto text-sm break-words text-bad">{loadErr}</div>
   {:else if !f}
     <div class="px-3 py-8 text-center text-sm text-faint">Loading project…</div>
   {:else}
@@ -954,11 +977,25 @@
         </p>
       {/if}
     {/snippet}
-    <Tabs tabs={TABS} ariaLabel="Project settings" active={shownTab} onSelect={(id) => (tab = id)} />
+    <SettingsNav tabs={TABS} ariaLabel="Project settings" active={shownTab} onSelect={(id) => (tab = id)}>
 
     <!-- Keep navigation in view and start each newly selected tab at the top. -->
     {#key shownTab}
-    <div use:scrollfade class="project-pane -mx-6 min-h-0 flex-1 overflow-y-auto px-6 pt-1 pb-5">
+    <div use:scrollfade role="region" aria-label="Project settings content" class="project-pane min-h-0 min-w-0 overflow-y-auto overscroll-contain px-5 pt-1 pb-6">
+    <div class="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <h3 bind:this={heading} tabindex="-1" class="text-[18px] leading-6 font-semibold text-ink">
+        {TABS.find(t => t.id === shownTab)?.label}
+      </h3>
+      {#if shownTab === "repo" && !d.isNew}
+        {@render sectionLink("work", role === "project" ? "Manager rules" : "Managers")}
+      {:else if shownTab === "work" && role !== "member"}
+        {@render sectionLink("execution", "Session limits")}
+      {:else if shownTab === "filter" && role === "project" && !d.isNew}
+        {@render sectionLink("work", "Manager routing")}
+      {:else if shownTab === "writeback"}
+        {@render sectionLink("filter", "Issue filters")}
+      {/if}
+    </div>
     {#if shownTab === "repo"}
       {#snippet repository()}
         {#if role !== "stack"}
@@ -1045,7 +1082,10 @@
       <EditorLayout sideLabel={role === "member" ? "Stack and team" : "Agent and team"}>
         {@render section(role === "stack" ? "Stack" : "Repository", repository)}
         <details class="project-identity">
-          <summary class="cursor-pointer text-faint"><Chevron class="disclosure-chevron" />Advanced identity</summary>
+          <summary class="flex min-w-0 cursor-pointer items-center gap-1.5 text-sm text-ink-2">
+            <Chevron class="disclosure-chevron" />{role === "stack" ? "Stack" : "Project"} ID
+            <code class="min-w-0 truncate text-faint">{d.name}</code>
+          </summary>
           <div class="mt-3">
             {@render textRow(
               "ID",
@@ -1060,7 +1100,7 @@
               null,
               false,
               renaming
-                ? `Renames ${origName} to ${slug(d.name)}. Needs no live sessions.`
+                ? `Renames ${origName} to ${saveName}. Needs no live sessions.`
                 : "Used in paths and tmux names. Changing it renames the project.",
             )}
           </div>
@@ -1072,7 +1112,7 @@
           {#snippet newPickup()}
             {@render teamRow("Linear team")}
             {#if d.teamId}
-              {@render boolRow("Automatic pickup", d.enabled, () => { d.enabled = !d.enabled; }, "Start a session for each matching Linear issue")}
+              {@render boolRow("Automatic pickup", d.enabled, () => { d.enabled = !d.enabled; }, "Start coding sessions for matching issues")}
               {#if metaLoading}<p class="text-sm text-faint">Loading workflow states…</p>{/if}
               {@render multiRow("Workflow states", d.stateIds, meta?.states ?? null, (v) => { d.stateIds = v; })}
             {/if}
@@ -1102,7 +1142,7 @@
                   <option value="off">Off</option>
                 </Select>
               </div>
-              <p class="text-sm text-faint">When enabled, the idle agent pushes fixes and resolves the threads it addressed.</p>
+              <p class="-mt-2 text-sm text-faint">When on, the idle agent pushes fixes and resolves the threads it addressed.</p>
             {/snippet}
             {@render section("Agent settings", agentSettings, "sparkles")}
           {/if}
@@ -1133,6 +1173,36 @@
         {/snippet}
       </EditorLayout>
     {:else if shownTab === "execution"}
+      {#snippet limits()}
+        <div class={rowTopCls}>
+          <span class="{labelCls} sm:pt-1.5">Concurrency cap</span>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="min-w-[140px] flex-1">
+                <Select aria-label="Concurrency" value={customCap ? "custom" : "default"}
+                  onchange={(e) => {
+                    customCap = e.currentTarget.value === "custom";
+                    d.concurrencyCap = customCap ? Math.max(1, defaults?.concurrencyCap ?? 1) : 0;
+                  }}>
+                  <option value="default">Use default{defaults?.concurrencyCap ? ` (${defaults.concurrencyCap})` : ""}</option>
+                  <option value="custom">Set project limit</option>
+                </Select>
+              </div>
+              {#if customCap}
+                <input type="number" min="1" step="1" class="{inputCls} num w-20!" aria-label="Concurrency cap"
+                  aria-invalid={invalidCap} aria-describedby={`${formId}-cap-help`} bind:value={d.concurrencyCap} />
+              {/if}
+            </div>
+            {#if invalidCap}
+              <span id={`${formId}-cap-help`} role="alert" class="mt-1 block text-sm text-warn">Enter a whole number of at least 1.</span>
+            {:else}
+              <span id={`${formId}-cap-help`} class={hintCls}>
+                {role === "stack" ? "Maximum automatic sessions in this stack." : "Shared by Work and Linear sessions in this project."}
+              </span>
+            {/if}
+          </div>
+        </div>
+      {/snippet}
       {#if d.execution}
         {@const execution = d.execution}
         {#snippet isolation()}
@@ -1144,10 +1214,10 @@
               <option value="docker">Docker workspace</option>
             </Select>
           </div>
-          <p class="text-sm text-faint">Only new sessions use this workspace.</p>
+          <p class="text-sm text-faint">Changes apply to new sessions.</p>
           {#if execution.sandbox === "docker" || execution.image}
             {@render textRow("Container image", execution.image, (value) => { execution.image = value; }, sandboxDefaultImage || "Lola’s sandbox image")}
-            <p class="text-sm text-faint">Empty uses Lola’s image. <HelpText label="container image" detail="Lola’s image carries Claude Code, Codex, OpenCode, git, gh and Node, plus the toolchains below. A custom image needs the coding agent and git, and replaces the toolchains; Lola mounts its own binary. Clear this override when switching to Host workspace." /></p>
+            <p class="text-sm text-faint">Leave blank to use Lola’s image. <HelpText label="container image" detail="Lola’s image carries Claude Code, Codex, OpenCode, git, gh and Node, plus the toolchains below. A custom image replaces the toolchains and must include the agent and git. Clear this override when switching to Host workspace." /></p>
           {/if}
           {#if execution.sandbox === "docker" && !execution.image.trim()}
             <SandboxToolchains path={d.path} toolchains={execution.toolchains ?? []} packages={execution.packages ?? []}
@@ -1172,17 +1242,19 @@
             <p class="text-sm text-faint">Goals are tracked locally in Lola.</p>
           {:else if !d.teamId || !d.projectId}
             <p class="text-sm text-faint">Choose both a team and project, or clear both for local tracking.</p>
-            <Button size="sm" onclick={() => { tab = "filter"; }}>Choose Linear project</Button>
+            <Button size="sm" onclick={() => followLink("filter")}>Choose Linear project</Button>
           {/if}
         {/snippet}
         <EditorLayout sideLabel="Autonomous goals">
+          {@render section("Session limits", limits)}
           {@render section("Workspace isolation", isolation)}
           {#snippet side()}
             {@render section("Autonomous goals", goals, "list-checks")}
           {/snippet}
         </EditorLayout>
       {:else}
-        <p class="text-sm text-faint">Update the daemon to edit execution settings here.</p>
+        {@render section("Session limits", limits)}
+        <p class="mt-4 text-sm text-faint">Update the daemon to edit workspace isolation and autonomous goals.</p>
       {/if}
     {:else if shownTab === "worktree"}
       {#snippet preparation()}
@@ -1201,6 +1273,9 @@
           "One path per line, linked into each worktree.",
           "symlinks",
         )}
+        {@render areaRow("Env", d.env, (v) => { d.env = v; }, "KEY=value\nAPI_URL=http://localhost", "One KEY=value per line.", "env", envValueVars)}
+      {/snippet}
+      {#snippet hooks()}
         {@render areaRow(
           "Post-create",
           d.postCreate,
@@ -1215,11 +1290,10 @@
           d.preRemove,
           (v) => { d.preRemove = v; },
           'dropdb --if-exists "$LOLA_DB_NAME"',
-          "One command per line. Runs in the worktree before Lola removes it, after a merge or a kill. Time-limited; failures are only logged.",
+          "Runs before Lola removes a clean worktree. Commands have a time limit and failures appear in the log.",
           null,
           commandVars,
         )}
-        {@render areaRow("Env", d.env, (v) => { d.env = v; }, "KEY=value\nAPI_URL=http://localhost", "One KEY=value per line.", "env", envValueVars)}
       {/snippet}
       {#snippet testing()}
         {@render areaRow(
@@ -1263,7 +1337,8 @@
         {/if}
       {/snippet}
       <EditorLayout sideLabel="Local testing">
-        {@render section("Worktree preparation", preparation)}
+        {@render section("Branch and environment", preparation)}
+        {@render section("Setup and cleanup", hooks)}
         {#snippet side()}
           {@render section("Local testing", testing, "square-terminal")}
           {#if d.path.trim()}{@render portOffer()}{/if}
@@ -1388,32 +1463,97 @@
         {#snippet side()}{@render stackNote()}{/snippet}
         {@render section("Issues", included)}
       </EditorLayout>
+    {:else if shownTab === "work"}
+      {#snippet managers()}
+        <WorkSettings project={origName} onOpen={openRules} />
+      {/snippet}
+      {#if role === "project" && (!d.linearDisabled || loaded?.workManager)}
+        <EditorLayout sideLabel="Linear routing">
+          {@render managers()}
+          {#snippet side()}
+            <div class="flex flex-wrap items-center justify-between gap-1">
+              <h4 class="font-semibold text-ink">Linear routing</h4>
+              {@render sectionLink("filter", "Issue pickup")}
+            </div>
+            {#if d.linearDisabled}
+              <p class="text-sm text-faint">Connect Linear in Settings to use issue pickup.</p>
+            {:else if !d.teamId || !d.enabled}
+              <p class="text-sm text-faint">Pickup is off. Enable it in Issue pickup to use this route.</p>
+            {/if}
+            <div class="grid min-w-0 content-start gap-1.5">
+              <label for={`${formId}-route`}>Manager for new Linear matches</label>
+              <Select id={`${formId}-route`} value={d.workManager ?? ""} aria-describedby={`${formId}-route-help`}
+                onchange={(e) => {
+                  d.workManager = e.currentTarget.value;
+                  if (!d.workManager) d.workAutoLabel = "";
+                }}>
+                <option value="">Start sessions directly</option>
+                {#if d.workManager && !route}
+                  <option value={d.workManager} disabled>{managerName} (current)</option>
+                {/if}
+                {#each routes as manager (manager.id)}
+                  <option value={manager.id}>{manager.name}</option>
+                {/each}
+              </Select>
+              <p id={`${formId}-route-help`} class="text-sm text-ink-2 [overflow-wrap:anywhere]" aria-live="polite">
+                {#if d.workManager && work.readError}
+                  <span class="text-warn">Can’t verify {managerName}. The saved route stays in place.</span>
+                {:else if d.workManager && work.loaded && !route}
+                  <span class="text-warn">{managerName} is unavailable. Pickup waits for an active manager with access.</span>
+                {:else if d.workManager}
+                  Lola creates a To do ticket for each match.{route?.autoPlan ? " The manager can propose subtasks." : ""}
+                {:else if loaded?.workManager}
+                  <span class="text-warn">All new matches can start coding sessions without a Work ticket or a direct start label.</span>
+                {:else}
+                  Matching issues can start coding sessions without a Work ticket.
+                {/if}
+              </p>
+            </div>
+            {#if d.workManager}
+              <div class="grid min-w-0 content-start gap-1.5">
+                <label for={`${formId}-direct`}>Direct start label <span class="text-sm text-faint">· Optional</span></label>
+                {#if meta?.labels}
+                  <Select id={`${formId}-direct`} aria-label="Direct start label" aria-describedby={`${formId}-direct-help`}
+                    value={d.workAutoLabel ?? ""} onchange={(e) => { d.workAutoLabel = e.currentTarget.value; }}>
+                    <option value="">None</option>
+                    {#if d.workAutoLabel && !meta.labels.some(l => l.id === d.workAutoLabel)}
+                      <option value={d.workAutoLabel}>{d.workAutoLabel} (current)</option>
+                    {/if}
+                    {#each meta.labels as label (label.id)}
+                      <option value={label.id}>{label.label}</option>
+                    {/each}
+                  </Select>
+                {:else}
+                  <input id={`${formId}-direct`} aria-label="Direct start label" aria-describedby={`${formId}-direct-help`}
+                    class="{inputCls} font-mono" placeholder="Linear label UUID" spellcheck="false"
+                    value={d.workAutoLabel ?? ""} oninput={(e) => { d.workAutoLabel = e.currentTarget.value; }} />
+                {/if}
+                <p id={`${formId}-direct-help`} class="text-sm {d.workAutoLabel ? 'text-warn' : 'text-ink-2'}">
+                  New matches with this label can start coding sessions directly, skipping Work.
+                </p>
+              </div>
+            {/if}
+          {/snippet}
+        </EditorLayout>
+      {:else}
+        {@render managers()}
+      {/if}
     {:else if shownTab === "filter"}
       {#snippet pickup()}
         {#if d.linearDisabled}
           <p class="text-sm text-faint">Connect Linear in Settings for automatic issue pickup. Local tickets don’t require Linear.</p>
         {:else}
-          {@render boolRow("Enabled", d.enabled, () => { d.enabled = !d.enabled; }, "Start a session for each matching Linear issue")}
-        {/if}
-        <div class={rowCls}>
-          <span class={labelCls}>Concurrency cap</span>
-          <div class="space-y-2">
-            <Select aria-label="Concurrency" value={customCap ? "custom" : "default"}
-              onchange={(e) => {
-                customCap = e.currentTarget.value === "custom";
-                d.concurrencyCap = customCap ? Math.max(1, defaults?.concurrencyCap ?? 1) : 0;
-              }}>
-              <option value="default">Use default{defaults?.concurrencyCap ? ` (${defaults.concurrencyCap})` : ""}</option>
-              <option value="custom">Set project limit</option>
-            </Select>
-            {#if customCap}
-              <input type="number" min="1" step="1" class="{inputCls} num" aria-label="Concurrency cap" aria-invalid={!Number.isInteger(d.concurrencyCap) || !(d.concurrencyCap > 0)} aria-describedby={!Number.isInteger(d.concurrencyCap) || !(d.concurrencyCap > 0) ? `${formId}-cap-error` : undefined} bind:value={d.concurrencyCap} />
-              {#if !Number.isInteger(d.concurrencyCap) || !(d.concurrencyCap > 0)}
-                <span id={`${formId}-cap-error`} role="alert" class="text-sm text-warn">Enter a whole number of at least 1.</span>
-              {/if}
+          {@render boolRow("Enabled", d.enabled, () => { d.enabled = !d.enabled; }, "Check Linear for matching issues")}
+          <p class="text-sm text-ink-2 [overflow-wrap:anywhere]">
+            {#if d.workManager && work.loaded && !work.readError && !route}
+              <span class="text-warn">Pickup is waiting for {managerName} to be active and have access.</span>
+            {:else if d.workManager}
+              New matches go to {managerName} in Work.{d.workAutoLabel ? " A direct start label can bypass Work." : ""}
+            {:else}
+              New matches can start coding sessions directly.
             {/if}
-          </div>
-        </div>
+          </p>
+        {/if}
       {/snippet}
       {#snippet planGate()}
         {@render inheritBoolRow(
@@ -1421,8 +1561,8 @@
           "requirePlan",
           !!d.requirePlan,
           () => { d.requirePlan = !d.requirePlan; },
-          "Approve a plan before the agent edits files",
-          "The agent investigates in read-only mode. Approve the plan in Lola, with `lola plan-gate approve` or in the Linear agent session.",
+          "Ask for approval before editing files",
+          "Approve plans in Lola or Linear. Claude Code blocks file-edit tools while connected. Shell commands and other agents rely on instructions.",
         )}
       {/snippet}
       {#snippet filters()}
@@ -1506,7 +1646,7 @@
         {/if}
 
         {#if d.linearDisabled}
-          {@render section("Session limits", pickup)}
+          {@render section("Automatic pickup", pickup)}
         {:else}
           {@render section("Issue filters", filters)}
           {@render section("Labels and repeat pickup", labels)}
@@ -1548,6 +1688,7 @@
     {/if}
     </div>
     {/key}
+    </SettingsNav>
   {/if}
 
   {#snippet footer()}
@@ -1574,8 +1715,12 @@
           }}>{role === "stack" ? "Remove stack…" : "Remove project…"}</Button>
         {/if}
       {/if}
-      <span class="ml-auto text-right text-sm {dirty && !saveBlock ? 'text-ink' : 'text-faint'}">
-        {#if saveBlock}<span id={`${formId}-save-why`}>{saveBlock}</span>
+      <span class="ml-auto min-w-0 text-right text-sm {dirty && !saveBlock ? 'text-ink' : 'text-faint'}">
+        {#if validation}
+          <span id={`${formId}-save-why`}>{validation.text}</span>
+          {#if validation.tab !== shownTab}
+            {@render sectionLink(validation.tab, validation.tab === "execution" ? "Edit limit" : "Edit project")}
+          {/if}
         {:else if f && !f.isNew && !saving && !confirmRemove}<span role="status">{dirty ? "Unsaved changes" : "No unsaved changes"}</span>{/if}
       </span>
       {#if !confirmRemove}<Button size="md" onclick={requestClose}>Cancel</Button>{/if}
@@ -1587,6 +1732,8 @@
 
 <style>
   .project-pane { container: project / inline-size; }
+  .project-pane :global(aside.editor-fields) { background: color-mix(in srgb, var(--color-canvas) 52%, var(--color-panel)); }
+  .project-pane :global(aside.editor-fields h4) { font-size: 13px; font-weight: 600; }
   .project-group, .project-identity { container: fields / inline-size; }
   :global(.project-group) + .project-group { padding-top: 16px; border-top: 1px solid var(--color-edge); }
   @container project (min-width: 680px) {
@@ -1594,7 +1741,10 @@
     .update-grid .project-group:nth-child(2) { border-top: 0; padding-top: 0; }
   }
   .project-pane :global(.project-field > *) { min-width: 0; }
-  @container fields (max-width: 485px) {
+  @container fields (min-width: 441px) and (max-width: 580px) {
+    .project-pane :global(.project-field) { grid-template-columns: 9rem minmax(0, 1fr); column-gap: 16px; }
+  }
+  @container fields (max-width: 440px) {
     .project-pane :global(.project-field) { grid-template-columns: minmax(0, 1fr); gap: 6px; }
     .project-caption { flex-direction: row; align-items: center; flex-wrap: wrap; }
   }

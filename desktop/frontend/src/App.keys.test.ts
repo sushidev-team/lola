@@ -246,7 +246,7 @@ describe("project workspace toolbar", () => {
       const memory = screen.getByLabelText("Memory");
       memory.focus();
       await fireEvent.input(memory,{target:{value:"Keep this setting"}});
-      await fireEvent.click(within(screen.getByRole("group",{name:"Workspace"})).getByRole("button",{name:"Code"}));
+      await fireEvent.click(within(screen.getByRole("group",{name:"Workspace"})).getByRole("button",{name:"Runs"}));
       expect(confirm.request?.title).toBe("Discard manager changes?");
       expect(nav.view).toBe("work");
       await press("Escape");

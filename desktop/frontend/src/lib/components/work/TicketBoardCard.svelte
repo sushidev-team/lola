@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ticketNote } from "./workerActivity";
   import type { WorkManager, WorkTicket } from "$lib/work";
   import { work } from "$lib/work.svelte";
   import Button from "../Button.svelte";
@@ -12,7 +13,7 @@
   } = $props();
 
   const needsInput = $derived(ticket.sessions.some(id=>waiting.has(id)));
-  const note = $derived(ticket.reason || (ticket.after.length ? "After "+ticket.after.join(", ") : ""));
+  const note = $derived(ticketNote(ticket));
   const children = $derived(work.byParent.get(ticket.id) ?? []);
   const done = $derived(children.filter(c=>c.state==="done").length);
   const revealChildren = $derived(!!work.query.trim() || !!work.filters.project || work.byID.get(focused)?.parent===ticket.id);

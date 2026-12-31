@@ -7,6 +7,8 @@
   import { managerCapabilities } from "$lib/work";
   import { reportsFor } from "./automations";
   import AutomationRows from "./AutomationRows.svelte";
+  import TicketRuleRows from "./TicketRuleRows.svelte";
+  import { ruleDraft } from "./ticketRules";
   import AutomationTemplates from "./AutomationTemplates.svelte";
   import Button from "../Button.svelte";
   import Icon from "../Icon.svelte";
@@ -16,7 +18,7 @@
 
   let {menuButton}:{menuButton:Snippet}=$props();
   let pane:HTMLDivElement;
-  const configured = $derived(work.data.managers.filter(m => m.automations?.length || m.routine || m.pages || m.autoPlan));
+  const configured = $derived(work.data.managers.filter(m => m.automations?.length || m.ticketRules?.length || m.routine || m.pages || m.autoPlan));
   let now = $state(new Date());
   onMount(() => {
     const timer=setInterval(()=>now=new Date(),30000);
@@ -85,7 +87,8 @@
     {:else}
       {#if adding || !configured.length}
         <section class="mb-6 grid gap-5">
-          <label class="grid max-w-xs gap-2">Manager
+          <div class="flex flex-wrap items-end gap-3">
+          <label class="grid min-w-0 flex-1 basis-44 gap-2 sm:max-w-xs">Manager
             <Select bind:value={owner}>
               {#if !work.data.managers.some(m=>m.id==="lola")}
                 <option value="lola">Lola · Set up workspace manager</option>
@@ -94,6 +97,11 @@
               {#each work.data.managers as m}<option value={m.id}>{m.name}</option>{/each}
             </Select>
           </label>
+          <Button variant="secondary" size="md" disabled={(ownerInfo?.ticketRules?.length ?? 0)>=16}
+            onclick={()=>{work.go("settings",owner);work.ruleTarget={rule:"new"};}}>
+            <Icon name="list-checks" size={15}/>New ticket rule
+          </Button>
+          </div>
           <AutomationTemplates choose={kind=>{work.go("settings",owner); work.automation=kind;}}
             plans={!!ownerInfo?.autoPlan} full={reportsFor(ownerInfo).length>=9}/>
         </section>
@@ -111,11 +119,20 @@
               {#if m.paused}Paused{:else if m.busy}Busy{:else if next}<span>Next check · {when(next.date)}</span>{/if}
               {#if m.dailyRuns}<span title="Resets at midnight UTC">{m.runDay===new Date().toISOString().slice(0,10) ? m.runsUsed ?? 0 : 0} of {m.dailyRuns} runs today</span>{/if}
             </div>
-            <Button variant="secondary" onclick={()=>work.editAutomation(m.id)}>Manage</Button>
+            <Button variant="secondary" onclick={()=>m.ticketRules?.length && !reportsFor(m).length && !m.autoPlan ? work.openRules(m.id) : work.editAutomation(m.id)}>Manage</Button>
           </div>
-          <AutomationRows reports={reportsFor(m)} grants={managerCapabilities(m)} plans={!!m.autoPlan} paused={m.paused}
-            manager={m} edit={a=>work.editAutomation(m.id,a.primary ? "" : a.name)}
-            intake={()=>{work.go("settings",m.id);work.automation="linear";}}/>
+          {#if reportsFor(m).length || m.autoPlan}
+            <AutomationRows reports={reportsFor(m)} grants={managerCapabilities(m)} plans={!!m.autoPlan} paused={m.paused}
+              manager={m} edit={a=>work.editAutomation(m.id,a.primary ? "" : a.name)}
+              intake={()=>{work.go("settings",m.id);work.automation="linear";}}/>
+          {/if}
+          {#if m.ticketRules?.length}
+            <div class="mt-1 flex items-center gap-2">
+              <h3 class="font-medium">Ticket rules</h3>
+              <Button size="xs" variant="accent" onclick={()=>work.openRules(m.id)}>Manage rules</Button>
+            </div>
+            <TicketRuleRows rules={m.ticketRules.map(r=>ruleDraft(r))} paused={m.paused} edit={r=>work.openRules(m.id,undefined,r.id)}/>
+          {/if}
         </section>
       {/each}
     {/if}

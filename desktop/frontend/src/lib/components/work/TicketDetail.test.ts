@@ -8,6 +8,9 @@ import ConfirmDialog from "../ConfirmDialog.svelte";
 import WorkWorkspace from "./WorkWorkspace.svelte";
 import TicketHeader from "./TicketHeader.svelte";
 import TicketDetail from "./TicketDetail.svelte";
+import { threadMessages } from "./workMessages";
+import { ticketNote } from "./workerActivity";
+import WorkThread from "./WorkThread.svelte";
 import { ticketActivity, ticketText } from "./ticketDetail";
 
 vi.mock("@bindings/desktop", async importOriginal => ({
@@ -131,6 +134,10 @@ it("offers retry only inside Start, unchecked each time, and pins the reviewed r
   const scope=dialog.getByRole("list",{name:"Approved scope"});
   expect(scope).toHaveTextContent(first.title);
   expect(scope).toHaveTextContent("Codex");
+  expect(dialog.getByText("Launch 1 of 2")).toBeVisible();
+  expect(dialog.queryByText(/worktree alone/)).toBeNull();
+  await fireEvent.click(dialog.getByRole("button",{name:"More about permissions and costs"}));
+  expect(screen.getByRole("note",{name:"permissions and costs"})).toHaveTextContent("Agent usage may incur charges");
   expect(dialog.getByRole("checkbox")).not.toBeChecked();
   await fireEvent.click(dialog.getByRole("checkbox"));
   work.data=parseWork(snapshot.replace('"rev":3','"rev":4').replace(first.title,"Changed title"));
@@ -161,4 +168,104 @@ it("waits for edits to a subtask before starting its parent plan",()=>{
   render(TicketDetail,{ticket:work.ticket!,phone:false,openSession:vi.fn()});
   expect(screen.getByRole("button",{name:"Start 1 session"})).toBeDisabled();
   expect(screen.getByText("Save or discard changes to LOL-8 before starting.")).toBeVisible();
+});
+
+function launchData() {
+  const started={...first,state:"running",sessions:["session-1"],reason:"starting · ",attempts:1};
+  const stream=["start · "+first.title,"Starting codex on lola-work/lol-7-1","Worker started","starting · "].map((text,index)=>({
+    id:index+1,kind:index ? "status" : "decision",ticket:first.id,manager:manager.id,session:index ? "session-1" : "",text,at,
+  }));
+  return {started,stream};
+}
+
+it("turns the approval, launch and first status into one session with an inspectable history",async()=>{
+  const {started,stream}=launchData();
+  work.data=parseWork(JSON.stringify({version:2,managers:[manager],tickets:[started],events:stream}));
+  const openSession=vi.fn();
+  render(WorkThread,{phone:false,openSession});
+  const row=within(screen.getByRole("region",{name:"Worker activity for LOL-7"}));
+  expect(row.getByText("Codex")).toBeVisible();
+  expect(row.getByText("Starting")).toBeVisible();
+  expect(row.getByText("lola-work/lol-7-1")).toBeVisible();
+  expect(screen.queryByText("Sessions")).toBeNull();
+  expect(screen.queryByText("Decision")).toBeNull();
+  expect(screen.queryByText("starting ·")).toBeNull();
+  expect(screen.queryByText("Start approved")).toBeNull();
+  await fireEvent.click(screen.getByRole("button",{name:"Open session"}));
+  expect(openSession).toHaveBeenCalledExactlyOnceWith("session-1");
+  await fireEvent.click(row.getByRole("button",{name:"Session history for LOL-7"}));
+  expect(row.getAllByRole("listitem")).toHaveLength(4);
+  expect(row.getByText("Start approved")).toBeVisible();
+  expect(row.getByText("Session created")).toBeVisible();
+  expect(write).not.toHaveBeenCalled();
+});
+
+it("keeps every event target and separates retries, failures and interleaved tickets",()=>{
+  const {started,stream}=launchData();
+  const second={...started,id:"LOL-9",sessions:["session-2"]};
+  const event=(id:number,text:string,session="session-1")=>({...stream[1],id,text,session});
+  const data=parseWork(JSON.stringify({version:3,managers:[manager],tickets:[
+    {...started,sessions:["session-1","retry-1"]},second,
+  ],events:[
+    stream[0],{...stream[0],ticket:second.id,id:2},
+    {...stream[1],id:3},{...stream[1],ticket:second.id,id:4,session:"session-2",text:"Starting claude on lola-work/lol-9-1"},
+    {...stream[2],id:5,ticket:second.id,session:"session-2"},
+    event(6,"Worker launch failed. Inspect the worktree and daemon log before retrying."),
+    {...stream[0],id:7,text:"retry · "+first.title},
+    event(8,"dead · none"),
+    event(9,"Starting codex on lola-work/lol-7-2","retry-1"),
+    event(10,"working · ci_failed","retry-1"),
+    event(11,"Automation stopped. Review the pull request.","retry-1"),
+    {...event(12,"Worker started"),kind:"reply"},
+  ]}));
+  const tickets=new Map(data.tickets.map(t=>[t.id,t]));
+  const feed=threadMessages(data.events,tickets,false);
+  expect(feed.messages.map(m=>m.event.id)).toEqual([1,2,7,11,12]);
+  expect(feed.messages[0].worker?.failure).toContain("Worker launch failed");
+  expect(feed.messages[1].worker?.session).toBe("session-2");
+  expect(feed.messages[2].worker).toMatchObject({session:"retry-1",retry:true,state:"working",delivery:"ci_failed"});
+  expect([...feed.targets.values()]).toEqual([1,2,2,1,1,7,7]);
+  expect(threadMessages(data.events,tickets,true).messages).toHaveLength(data.events.length);
+  expect(ticketNote(data.tickets[0])).toBe("Starting");
+});
+
+it("keeps warnings on failed launches visible with the history closed",async()=>{
+  const {started,stream}=launchData();
+  const failure="Launch interrupted. Inspect the worktree before retrying.";
+  work.data=parseWork(JSON.stringify({version:4,managers:[manager],tickets:[{...started,state:"blocked",reason:failure}],
+    events:[...stream.slice(0,2),{...stream[2],text:failure}]}));
+  render(WorkThread,{phone:false,openSession:vi.fn()});
+  expect(screen.getByText(failure)).toBeVisible();
+  expect(screen.getByText("Needs review")).toBeVisible();
+  expect(screen.queryByRole("button",{name:"Open session"})).toBeNull();
+  await fireEvent.click(screen.getByRole("button",{name:"Session history for LOL-7"}));
+  expect(screen.getByText("session-1")).toBeVisible();
+});
+
+it("keeps rule launches distinct from approvals and uses current status if the first observation is stale",()=>{
+  const {started,stream}=launchData();
+  const decision={...stream[0],run:"Ticket rule · LOL-7",outcome:"Queued",text:"Queued a local worker"};
+  work.data=parseWork(JSON.stringify({version:4,managers:[manager],tickets:[{...started,reason:"working · ci_pending"}],
+    events:[decision,...stream.slice(1)]}));
+  render(WorkThread,{phone:false,openSession:vi.fn()});
+  const row=within(screen.getByRole("region",{name:"Worker activity for LOL-7"}));
+  expect(row.getByText("Ticket rule")).toBeVisible();
+  expect(row.getByText("Working")).toBeVisible();
+  expect(row.getByText(/^CI /)).toBeVisible();
+  expect(row.queryByText("Start approved")).toBeNull();
+});
+
+it("names ticket decisions without echoing the title or losing earlier notes",()=>{
+  const {started,stream}=launchData();
+  const evidence="Build passed";
+  const review={...stream[0],id:5,text:"review · "+first.title+" "+evidence};
+  const earlier={...stream[0],id:6,text:"fail · "+first.title+" Missing lockfile"};
+  work.data=parseWork(JSON.stringify({version:4,managers:[manager],tickets:[{...started,state:"review",reason:"",evidence}],
+    events:[...stream,review,earlier]}));
+  render(WorkThread,{phone:false,openSession:vi.fn()});
+  expect(screen.getByText("Sent to review")).toBeVisible();
+  expect(screen.getByText("Marked failed")).toBeVisible();
+  expect(screen.getByText("Missing lockfile")).toBeVisible();
+  expect(screen.getAllByText(evidence)).toHaveLength(1);
+  expect(screen.queryByText(review.text)).toBeNull();
 });

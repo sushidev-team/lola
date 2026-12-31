@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ticketNote } from "./workerActivity";
   import type { WorkTicket } from "$lib/work";
   import { phase, projectNames, work } from "$lib/work.svelte";
   import Button from "../Button.svelte";
@@ -19,7 +20,7 @@
       {#if !compact && t.labels.length} · {t.labels.join(", ")}{/if}
     </span>
     {#if t.reason || t.after.length}
-      <span class="block truncate text-sm text-ink-2" title={t.reason}>{t.reason || "After " + t.after.join(", ")}</span>
+      <span class="block truncate text-sm text-ink-2">{ticketNote(t)}</span>
     {/if}
   </span>
   {#if !compact}<span class="text-sm"><TicketStatus state={t.state} {waiting} chip/></span>{/if}

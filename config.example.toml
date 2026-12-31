@@ -760,9 +760,11 @@ endpoint = "https://api.linear.app/graphql"
 # ("lola-nori-app-eng-42"). Keep it slug-shaped; changing it is a rename that
 # only succeeds while the project has no live sessions.
 name = "nori-app"
-# Optional for standalone polls. Route new matches to a manager as linked
-# drafts. With a trusted label ID, new issues bearing it use normal dispatch
-# instead, including its write-back. See docs/work.md before enabling.
+# Optional for standalone polls. Set in Project settings → Work & managers.
+# Route new matches to a manager as linked To do tickets. A trusted Linear
+# label ID can bypass that route and use normal dispatch and write-back.
+# Local ticket rules are set on the manager and skip linked Linear issues.
+# See docs/work.md before enabling.
 # work_manager = "manager-1"
 # work_auto_label_id = "linear-label-uuid"
 # label is the free-text display name the UIs show. Optional — empty falls back

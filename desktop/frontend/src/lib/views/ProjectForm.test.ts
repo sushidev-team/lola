@@ -4,11 +4,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Mock the bindings (never a live daemon/Linear). vi.hoisted so the fns exist
 // when the hoisted vi.mock factories run.
-const { suggestPorts, applyPorts, getProject, saveProject, setMemberLabels, scanStackMembers, addStackMembers, removeProject, getSettings, inspectPath, pickFolder, teamsFn, teamMetaFn, renameProject } = vi.hoisted(
+const { suggestPorts, applyPorts, getProject, saveProject, setMemberLabels, scanStackMembers, addStackMembers, removeProject, getSettings, inspectPath, pickFolder, teamsFn, teamMetaFn, renameProject, getWork } = vi.hoisted(
   () => ({
     suggestPorts: vi.fn(),
     applyPorts: vi.fn(),
     getProject: vi.fn(),
+    getWork: vi.fn(),
     saveProject: vi.fn(),
     setMemberLabels: vi.fn(),
     scanStackMembers: vi.fn(),
@@ -43,6 +44,7 @@ vi.mock("@bindings/desktop", () => ({
     TeamMeta: (...a: unknown[]) => teamMetaFn(...a),
   },
   DaemonService: {
+    Work: getWork,
     RenameProject: (...a: unknown[]) => renameProject(...a),
   },
 }));
@@ -58,6 +60,7 @@ vi.mock("@wailsio/runtime", () => ({
 import ProjectForm from "./ProjectForm.svelte";
 import { nav } from "$lib/nav.svelte";
 import { store } from "$lib/store.svelte";
+import { work } from "$lib/work.svelte";
 import { confirm } from "$lib/confirm.svelte";
 import { PICKUP_FIELDS } from "$lib/settingsFields";
 
@@ -176,6 +179,14 @@ function rowOf(control: HTMLElement): HTMLElement {
 describe("ProjectForm", () => {
   beforeEach(() => {
     cleanup();
+    work.reset();
+    getWork.mockReset().mockResolvedValue(JSON.stringify({version: 1, managers: [
+      { id: "lola", name: "Lola", all: true },
+      { id: "ops", name: "Operations", projects: ["acme"] },
+      { id: "hold", name: "Paused", paused: true, all: true },
+      { id: "other", name: "Excluded", all: true, exclude: ["acme"] },
+      { id: "legacy", name: "Legacy", projects: ["archive"] },
+    ] }));
     suggestPorts.mockReset();
     applyPorts.mockReset();
     getProject.mockReset().mockResolvedValue(sampleDto());
@@ -262,12 +273,152 @@ describe("ProjectForm", () => {
     expect(within(testing).getByLabelText("Dev commands")).toBeVisible();
     expect(within(testing).queryByLabelText("Post-create")).toBeNull();
 
+    await fireEvent.click(screen.getByRole("tab", { name: "Execution" }));
+    expect(screen.getByLabelText("Concurrency")).toBeVisible();
     await fireEvent.click(screen.getByRole("tab", { name: "Issue pickup" }));
     const pickup = screen.getByRole("complementary", { name: "Automatic pickup" });
-    expect(within(pickup).getByLabelText("Concurrency")).toBeVisible();
+    expect(within(pickup).queryByLabelText("Concurrency")).toBeNull();
     expect(within(pickup).getByLabelText("Require plan")).toBeVisible();
     expect(within(pickup).queryByLabelText("Team")).toBeNull();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  describe("Work & managers", () => {
+    const routing = "Manager for new Linear matches";
+    const direct = "Direct start label";
+    const workPage = () => screen.getByRole("tab", { name: "Work & managers" });
+    afterEach(() => vi.restoreAllMocks());
+
+    it("lists scoped managers, offers active ones for routing and saves the direct-start exception", async () => {
+      render(ProjectForm);
+      await fireEvent.click(await screen.findByRole("button", { name: "Manager rules" }));
+      expect(screen.getByRole("heading", { name: "Work & managers" })).toHaveFocus();
+      expect(workPage()).toHaveAttribute("aria-selected", "true");
+      await screen.findByRole("button", { name: "Ticket rules for Operations" });
+      expect(screen.queryByRole("button", { name: "Ticket rules for Excluded" })).toBeNull();
+      const field = within(screen.getByRole("complementary", {name: "Linear routing"})).getByLabelText(routing);
+      expect(field).toHaveValue("");
+      expect(within(field).getAllByRole("option").map(o => o.textContent)).toEqual(["Start sessions directly", "Lola", "Operations"]);
+      expect(screen.queryByLabelText(direct)).toBeNull();
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+      await fireEvent.change(field, { target: { value: "ops" } });
+      const label = screen.getByLabelText(direct);
+      expect(label).toHaveValue("");
+      expect(within(label).getByRole("option", {name: "bug"})).toHaveValue("lab-1");
+      await fireEvent.change(label, { target: { value: "lab-1" } });
+      await fireEvent.click(screen.getByRole("button", { name: "Issue pickup" }));
+      expect(screen.getByText(/New matches go to Operations/)).toBeVisible();
+      expect(screen.getByRole("checkbox", { name: "Enabled" })).toBeChecked();
+      await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(saveProject.mock.calls[0][0]).toMatchObject({ workManager: "ops", workAutoLabel: "lab-1", enabled: true });
+    });
+
+    it("keeps the existing manager and unknown label if a manager loses access", async () => {
+      getProject.mockResolvedValue({ ...sampleDto(), workManager: "other", workAutoLabel: "lab-removed" });
+      nav.overlayTab = "work";
+      render(ProjectForm);
+      expect(await screen.findByText(/Excluded is unavailable/)).toBeVisible();
+      expect(screen.getByLabelText(routing)).toHaveValue("other");
+      expect(screen.getByLabelText(direct)).toHaveValue("lab-removed");
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+      await fireEvent.click(screen.getByRole("tab", { name: "General" }));
+      await fireEvent.input(screen.getByLabelText("Label"), { target: { value: "Acme Web" } });
+      await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(saveProject.mock.calls[0][0]).toMatchObject({ workManager: "other", workAutoLabel: "lab-removed" });
+    });
+
+    it("preserves a legacy project ID when saving a manager and a pasted label ID", async () => {
+      nav.overlayProject = "Okane";
+      nav.overlayTab = "work";
+      getProject.mockResolvedValue({ ...sampleDto(), name: "Okane" });
+      teamMetaFn.mockRejectedValue(new Error("metadata offline"));
+      render(ProjectForm);
+      await screen.findByRole("button", { name: "Ticket rules for Lola" });
+      await fireEvent.change(screen.getByLabelText(routing), { target: { value: "lola" } });
+      await fireEvent.input(screen.getByLabelText(direct), { target: { value: "  pasted-id " } });
+      await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(renameProject).not.toHaveBeenCalled();
+      expect(saveProject.mock.calls[0][0]).toMatchObject({name: "Okane", workManager: "lola", workAutoLabel: "pasted-id"});
+    });
+
+    it("clears the bypass when explicitly switching back to normal pickup, even if Work is offline", async () => {
+      getProject.mockResolvedValue({ ...sampleDto(), workManager: "gone", workAutoLabel: "lab-1" });
+      getWork.mockRejectedValue(new Error("offline"));
+      nav.overlayTab = "work";
+      render(ProjectForm);
+      await screen.findByText(/Can’t reach Work/);
+      expect(screen.getByLabelText(routing)).toHaveValue("gone");
+      await fireEvent.change(screen.getByLabelText(routing), { target: { value: "" } });
+      expect(screen.queryByLabelText(direct)).toBeNull();
+      expect(screen.getByText(/All new matches can start/)).toBeVisible();
+      await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(saveProject.mock.calls[0][0]).toMatchObject({ workManager: "", workAutoLabel: "" });
+    });
+
+    it("accepts a label ID offline, then removes the exception when the Linear team changes", async () => {
+      teamMetaFn.mockRejectedValue(new Error("metadata offline"));
+      getProject.mockResolvedValue({ ...sampleDto(), workManager: "ops", enabled: false });
+      nav.overlayTab = "work";
+      render(ProjectForm);
+      await fireEvent.input(await screen.findByLabelText(direct), { target: { value: "  pasted-id  " } });
+      await fireEvent.click(screen.getByRole("button", { name: "Issue pickup" }));
+      await fireEvent.change(screen.getByLabelText("Team"), { target: { value: "team-uuid-2" } });
+      await fireEvent.click(workPage());
+      expect(screen.getByLabelText(direct)).toHaveValue("");
+      await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(saveProject.mock.calls[0][0]).toMatchObject({ workManager: "ops", workAutoLabel: "", enabled: false });
+    });
+
+    it("guards a rules link and opens the saved project only after discarding a rename", async () => {
+      const open = vi.spyOn(work, "openRules").mockImplementation(() => {});
+      const close = vi.spyOn(nav, "closeOverlay");
+      render(ProjectForm);
+      await fireEvent.input(await screen.findByLabelText("ID"), { target: {value: "unsaved"} });
+      await fireEvent.click(workPage());
+      const rules = await screen.findByRole("button", { name: "Ticket rules for Operations" });
+      await fireEvent.click(rules);
+      expect(confirm.request?.title).toBe("Discard changes?");
+      confirm.cancel();
+      expect(open).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      await fireEvent.click(rules);
+      confirm.accept();
+      await tick();
+      expect(close).toHaveBeenCalledBefore(open);
+      expect(open).toHaveBeenCalledWith("ops", "acme");
+      expect(saveProject).not.toHaveBeenCalled();
+    });
+
+    it("offers setup from an existing local project without enabling Linear", async () => {
+      getWork.mockResolvedValue(JSON.stringify({version: 1}));
+      getProject.mockResolvedValue({ ...sampleDto(), linearDisabled: true });
+      const open = vi.spyOn(work, "openRules").mockImplementation(() => {});
+      nav.overlayTab = "work";
+      render(ProjectForm);
+      await fireEvent.click(await screen.findByRole("button", { name: "Set up Lola" }));
+      await tick();
+      expect(open).toHaveBeenCalledWith("", "acme");
+      expect(confirm.request).toBeNull();
+      expect(teamsFn).not.toHaveBeenCalled();
+      expect(teamMetaFn).not.toHaveBeenCalled();
+    });
+
+    it.each([{kind: "stack", stack: ""}, {kind: "", stack: "nori"}])("hides routing for stacks and members %o", async role => {
+      getProject.mockResolvedValue({ ...sampleDto(), ...role });
+      nav.overlayTab = "work";
+      render(ProjectForm);
+      await screen.findByRole("region", { name: "Work managers" });
+      expect(screen.queryByLabelText(routing)).toBeNull();
+    });
+
+    it("leaves manager settings out of first-time setup until the project exists", async () => {
+      getProject.mockResolvedValue({ ...sampleDto(), isNew: true });
+      nav.overlayTab = "work";
+      render(ProjectForm);
+      await screen.findByLabelText("Path");
+      expect(screen.queryByRole("tab", { name: "Work & managers" })).toBeNull();
+      expect(getWork).not.toHaveBeenCalled();
+    });
   });
 
   it("loads the whole project and opens on the Repo tab", async () => {
@@ -350,7 +501,7 @@ describe("ProjectForm", () => {
   it("saves explicit defaults for agent and concurrency", async () => {
     render(ProjectForm);
     await fireEvent.change(await screen.findByLabelText("Agent"), { target: { value: "" } });
-    await fireEvent.click(screen.getByRole("tab", { name: "Issue pickup" }));
+    await fireEvent.click(screen.getByRole("tab", { name: "Execution" }));
     await fireEvent.change(screen.getByLabelText("Concurrency"), { target: { value: "default" } });
     expect(screen.queryByLabelText("Concurrency cap")).not.toBeInTheDocument();
     await fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
@@ -360,14 +511,17 @@ describe("ProjectForm", () => {
 
   it("keeps a custom limit editable while cleared and rejects invalid limits", async () => {
     render(ProjectForm);
-    await fireEvent.click(await screen.findByRole("tab", { name: "Issue pickup" }));
+    await fireEvent.click(await screen.findByRole("tab", { name: "Execution" }));
     const cap = screen.getByLabelText("Concurrency cap");
     for (const value of ["", "0", "1.5"]) {
       await fireEvent.input(cap, { target: { value } });
       expect(screen.getByLabelText("Concurrency cap")).toBe(cap);
       expect(screen.getByRole("button", { name: /^save$/i })).toBeDisabled();
     }
-    await fireEvent.input(cap, { target: { value: "7" } });
+    await fireEvent.click(screen.getByRole("tab", { name: "General" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Edit limit" }));
+    expect(screen.getByLabelText("Concurrency cap")).toHaveValue(1.5);
+    await fireEvent.input(screen.getByLabelText("Concurrency cap"), { target: { value: "7" } });
     await fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
     await waitFor(() => expect(saveProject).toHaveBeenCalledTimes(1));
     expect(saveProject.mock.calls[0][0].concurrencyCap).toBe(7);
@@ -827,7 +981,8 @@ describe("ProjectForm", () => {
   });
 
   it("reverting require plan hands it back to [defaults] and shows the default's value", async () => {
-    getProject.mockResolvedValue({ ...sampleDto(), requirePlan: false, inherits: { ...sampleDto().inherits, requirePlan: false } });
+    getProject.mockResolvedValue({ ...sampleDto(), requirePlan: false, autoPRComments: false,
+      inherits: { ...sampleDto().inherits, requirePlan: false, autoPRComments: false } });
     getSettings.mockResolvedValue({ ...settingsDto(), requirePlan: true });
     render(ProjectForm);
     await fireEvent.click(await screen.findByRole("tab", { name: "Issue pickup" }));
@@ -839,6 +994,8 @@ describe("ProjectForm", () => {
     const arg = saveProject.mock.calls[0][0] as ReturnType<typeof sampleDto>;
     expect(arg.inherits.requirePlan).toBe(true);
     expect(arg.requirePlan).toBe(true);
+    expect(arg.autoPRComments).toBe(false);
+    expect(arg.inherits.autoPRComments).toBe(false);
   });
 
   it("promotes an inherited field when Customize is clicked", async () => {
@@ -1348,8 +1505,9 @@ describe("ProjectForm", () => {
       render(ProjectForm);
       await fireEvent.click(await screen.findByRole("tab", { name: "Issue pickup" }));
       expect(await screen.findByText(/Connect Linear in Settings/)).toBeVisible();
-      expect(screen.getByLabelText("Concurrency")).toBeVisible();
       expect(screen.queryByLabelText("Team")).toBeNull();
+      await fireEvent.click(screen.getByRole("tab", { name: "Execution" }));
+      expect(screen.getByLabelText("Concurrency")).toBeVisible();
       expect(teamsFn).not.toHaveBeenCalled();
     });
 

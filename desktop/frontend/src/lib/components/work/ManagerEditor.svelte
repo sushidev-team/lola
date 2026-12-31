@@ -5,6 +5,10 @@
   import { automationSummary, checkedWorker, eventFor, nameIssue, needsDestination, newReport, placeholderIn, profileFor, publishes, reportsFor, serializeReports, usesWorker, type ReportDraft } from "./automations";
   import { tick, untrack, type Snippet } from "svelte";
   import AutomationReview from "./AutomationReview.svelte";
+  import TicketRuleEditor from "./TicketRuleEditor.svelte";
+  import TicketRuleReview from "./TicketRuleReview.svelte";
+  import TicketRuleRows from "./TicketRuleRows.svelte";
+  import { ruleCandidates, ruleDraft, ruleIssue, ruleMatches, serializeRule, verifyRuleWorker, type RuleDraft } from "./ticketRules";
   import AutomationRows from "./AutomationRows.svelte";
   import AutomationTemplates from "./AutomationTemplates.svelte";
   import { work, managerAllows, scopeOf } from "$lib/work.svelte";
@@ -44,6 +48,12 @@
   const template = !!preset && preset!=="edit";
   const additional = template && (!!initial || workspace);
   const initialReports = reportsFor(initial);
+  const ruleTarget=untrack(()=>work.ruleTarget);
+  const hadLabels=!!initial?.ticketLabels?.length || !!initial?.automations?.some(a=>a.ticketLabels?.length);
+  let rules=$state(initial?.ticketRules?.map(r=>ruleDraft(r)) ?? []);
+  let ruleID=$state(ruleTarget?.rule ?? "");
+  let ruleProject=$state(ruleTarget?.project ?? "");
+  let ruleError=$state("");
   const initialCount = initialReports.length+Number(!!initial?.autoPlan);
   let avatar = $state(initial?.avatar ?? ((preset==="competitors" || preset==="updates") && !additional ? 3 : 0));
   let selected = $state<(typeof profiles)[number]>();
@@ -125,8 +135,8 @@
   }
   let showEstimate = $state(!!initial?.workerUSD);
   const quotas = $derived(store.status?.usage?.quotas ?? []);
-  let editingManager = $state(!preset);
-  let mode = $state<"list"|"templates"|"report"|"intake">("list");
+  let editingManager = $state(!preset && !ruleTarget);
+  let mode = $state<"list"|"templates"|"report"|"intake"|"rules">(ruleTarget ? "rules" : "list");
   let activeIndex = $state(-1);
   let directEntry = $state(template);
   let returning = $state<keyof ManagerCapabilities>();
@@ -140,32 +150,52 @@
   const agentLabel = $derived(agent ? agentName(agent) : defaultLabel);
   const full = $derived(reports.length>=9);
   const scoped = $derived(store.projects.filter(p=>managerAllows({projects,all,exclude},p)));
+  const ruleView=$derived(!editingManager && mode==="rules");
+  const ruleIndex=$derived(rules.findIndex(r=>r.id===ruleID));
+  const activeRule=$derived(ruleView ? rules[ruleIndex] : undefined);
+  const visibleRules=$derived(rules.filter(r=>!ruleProject || r.repository===ruleProject));
+  const enabledRules=$derived(rules.filter(r=>r.enabled));
+  const editingRules=$derived(!!rules.length || !!initial?.ticketRules?.length || hadLabels ||
+    reports.some(a=>a.output==="lola" && a.ticketLabels.length>0));
+  const candidates=$derived(ruleCandidates(initial?.id,work.data.tickets));
+  const matches=$derived(ruleMatches(enabledRules,candidates));
+  const matchedRefs=$derived(matches.map(({ticket})=>({id:ticket.id,rev:ticket.rev})));
+  const invalidRule=$derived(rules.find(r=>ruleIssue(r,rules,scoped)));
+  const savingManager=$derived(work.saving==="saveManager" || work.saving==="saveManagerRules");
   const held = $derived(reports.filter(a=>!a.disabled && missingAccess(grants,a)));
   const setupAccess = $derived(held.find(a=>a.added || (publishes(a.output) && !grants.dependabot && !initial?.capabilities?.dependabot)));
   const scheduled = $derived(reports.filter(a=>!a.disabled && !a.pages && !missingAccess(grants,a) && a.timing.trigger!=="manual"));
   const events = $derived(scheduled.filter(a=>eventFor(a)));
   const direct = $derived(scheduled.filter(a=>a.output==="linear" || a.output==="lola"));
-  const needsWorkers = $derived(reports.some(a=>usesWorker(a.output)));
+  const needsWorkers = $derived(enabledRules.length>0 || reports.some(a=>usesWorker(a.output)));
   const activeWorker = $derived(active && usesWorker(active.output));
   const workers = $derived(scheduled.filter(a=>usesWorker(a.output)));
-  const merge = $derived(workers.some(a=>a.output==="merge"));
-  const publish = $derived(workers.some(a=>publishes(a.output)));
+  const hasWorkers=$derived(!!workers.length || !!enabledRules.length);
+  const merge = $derived(enabledRules.some(r=>r.mode==="merge") || workers.some(a=>a.output==="merge"));
+  const publish = $derived(enabledRules.some(r=>r.mode!=="worker") || workers.some(a=>publishes(a.output)));
   const capped = $derived(autoPlan || events.length>0 || direct.length>0 || needsWorkers);
   const invalidLimit = $derived(!Number.isInteger(dailyRuns) || dailyRuns<(capped ? 1 : 0) || dailyRuns>96);
-  const automaticCount = $derived(scheduled.length + Number(autoPlan));
+  const automaticCount = $derived(scheduled.length + Number(autoPlan) + enabledRules.length);
   const automatic = $derived(automaticCount > 0);
+  const revokesWork = $derived(!!initial && work.data.tickets.some(t=>t.manager===initial?.id && t.delivery && t.state!=="done"));
   const review = $derived(automationSummary(scheduled,autoPlan,id=>store.displayNameFor(id)));
   const reviewTitle = $derived(merge ? "Allow automatic merges?" : publish ? "Allow automatic pull requests?"
-    : workers.length ? "Allow automatic workers?" : direct.length ? "Allow automatic task creation?"
-    : review.length===1 ? review[0].title : "Review "+review.length+" automations");
+    : hasWorkers ? "Allow automatic workers?" : direct.length ? "Allow automatic task creation?"
+    : !automatic && revokesWork ? "Stop automatic work?" : review.length===1 ? review[0].title : "Review "+review.length+" automations");
   const provider = $derived(agent ? agentName(agent) : workspaceAgent ? agentName(workspaceAgent) : "Workspace default");
   const activity = $derived.by(() => {
     if (initial?.paused) return "Paused";
     if (!automatic) return !held.length ? "On demand" : held.length === 1 ? "Automation on hold" : held.length + " automations on hold";
-    const onSave = scheduled.some(a=>a.added) || (autoPlan && !initial?.autoPlan);
-    return automaticCount + (automaticCount === 1 ? " automation" : " automations") + (onSave ? " on save" : " enabled");
+    const onSave = scheduled.some(a=>a.added) || (autoPlan && !initial?.autoPlan) ||
+      enabledRules.some(r=>!initial?.ticketRules?.some(old=>old.id===r.id && old.enabled));
+    const checks=scheduled.length+Number(autoPlan);
+    const parts=[
+      checks && checks+(checks===1 ? " automation" : " automations"),
+      enabledRules.length && enabledRules.length+(enabledRules.length===1 ? " rule" : " rules"),
+    ].filter(Boolean);
+    return parts.join(" · ") + (onSave ? " on save" : " enabled");
   });
-  const showAutomationList = $derived(!editingManager && mode !== "list" && (mode !== "templates" || count > 0));
+  const showAutomationList = $derived(!editingManager && !ruleView && mode !== "list" && (mode !== "templates" || count > 0));
   const managerHelp = workspace ? {
     label:"workspace manager",
     detail:"Your default chat for priorities, blockers and task proposals across the projects you select. Choose an automation for regular checks. You can pause this manager at any time. It can’t be deleted.",
@@ -197,6 +227,31 @@
     mode="list";
     activeIndex=-1;
     scrollTop();
+  }
+  function showRules(rule?:RuleDraft) {
+    editingManager=false;
+    mode="rules";
+    ruleID=rule?.id || "";
+    ruleError="";
+    returning=undefined;
+    scrollTop();
+  }
+  function addRule(labels:string[] = []) {
+    const repos=scoped.filter(p=>p.kind!=="stack" && !p.stack);
+    const rule=ruleDraft(undefined,ruleProject || (repos.length===1 ? repos[0].name : ""));
+    rule.labels=[...labels];
+    rules.push(rule);
+    showRules(rule);
+  }
+  function deleteRule(r:RuleDraft) {
+    const remove=()=>{
+      rules=rules.filter(item=>item!==r);
+      showRules();
+    };
+    if (!initial?.ticketRules?.some(item=>item.id===r.id)) return remove();
+    confirm.ask({title:"Remove ticket rule?", subject:store.displayNameFor(r.repository),
+      body:"After saving, this rule will stop queuing tickets and approving merges. Existing sessions continue.",
+      confirmLabel:"Remove rule",onConfirm:remove});
   }
   function openReport(a:ReportDraft) {
     activeIndex=reports.indexOf(a);
@@ -230,7 +285,9 @@
     }
     scrollTop();
   }
-  if (preset==="edit") {
+  if (ruleTarget?.rule==="new") {
+    untrack(()=>addRule(ruleTarget.labels));
+  } else if (preset==="edit") {
     const reportKey = untrack(()=>work.report);
     const match = untrack(()=>reports.find(a=>(a.primary ? "" : a.name)===reportKey));
     if (match) {
@@ -250,7 +307,7 @@
   // editor. The window back button must not throw away the in-memory draft.
   function draftState() {
     return JSON.stringify([name,instructions,memory,avatar,variant,avatarBrief,agent,projects,exclude,all,watch,
-      workerUSD,workerCap,autoPlan,grants,dailyRuns,reports.map(({worker:_,...a})=>a)]);
+      workerUSD,workerCap,autoPlan,grants,dailyRuns,rules.map(({worker:_,...r})=>r),reports.map(({worker:_,...a})=>a)]);
   }
   const baseline = untrack(draftState);
   $effect(() => work.onEdit(() => draftState() === baseline ? undefined : {
@@ -260,6 +317,8 @@
   }));
   $effect(() => {
     if (editingManager && customizing) return work.onBack("manager settings", () => { customizing=false; });
+    if (ruleView && activeRule) return work.onBack("ticket rules",()=>showRules());
+    if (ruleView && ruleTarget) return;
     if (editingManager && (returning || active || mode==="intake")) {
       const target = mode==="intake" ? "Linear planning" : active?.name.trim() || "automation editor";
       return work.onBack(target, () => openSettings(false));
@@ -284,7 +343,9 @@
   }
   async function save() {
     const ids = new Set(work.data.managers.map(m => m.id));
-    const ok = await work.change({ op: "saveManager", createAvatar: createAvatar || undefined, manager: {
+    const ok = await work.change({ op: editingRules ? "saveManagerRules" : "saveManager",
+      tickets:editingRules ? matchedRefs : undefined, createAvatar: createAvatar || undefined, manager: {
+      ticketRules:editingRules ? rules.map(serializeRule) : undefined,
       id: workspace ? "lola" : initial?.id, rev: initial?.rev, avatar, avatarBrief, avatarVariant:variant, name, instructions, memory, agent, all, watch,
       workerUSD, workerCap, autoPlan, capabilities:grants, dailyRuns, projects: all ? [] : projects, exclude, ...serializeReports(reports),
     }});
@@ -303,6 +364,23 @@
   // Saved destinations contain the approval token, but the environment and
   // GitHub repository are display-only. Resolve them before showing consent
   // and never silently replace a saved token if the configuration changed.
+  async function checkRule(r:RuleDraft,recheck=false) {
+    checking=true;
+    ruleError="";
+    try {
+      const raw=await DaemonService.WorkChange(JSON.stringify({op:"previewWorker",task:{project:r.repository}}));
+      if (!editor?.isConnected) return false;
+      const preview=verifyRuleWorker(recheck ? {...r,destination:undefined} : r,raw);
+      r.worker=preview;
+      r.destination=preview.destination;
+      return true;
+    } catch (error) {
+      if (!editor?.isConnected) return false;
+      showRules(r);
+      ruleError=String(error).replace(/^Error: /,"");
+      return false;
+    } finally {checking=false;}
+  }
   async function checkSavedWorkers() {
     checking=true;
     try {
@@ -338,6 +416,11 @@
       await manageAccess();
       return;
     }
+    if (invalidRule) {
+      showRules(invalidRule);
+      ruleError="";
+      return;
+    }
     if (invalidLimit) {
       if (!editor.querySelector("#manager-runs")) openSettings(true);
       await tick();
@@ -366,17 +449,21 @@
       field.reportValidity();
       return;
     }
-    if (!automatic) return void save();
+    if (!automatic && !revokesWork) return void save();
     if (workers.length && !await checkSavedWorkers()) return;
+    for (const r of enabledRules) {
+      if (!await checkRule(r)) return;
+    }
     if (invalid) return openReport(invalid);
     const snapshot=draftState();
+    const reviewed=JSON.stringify(matchedRefs);
     confirm.ask({
-      title:workers.length || direct.length || review.length!==1 ? reviewTitle : "Review automation · "+reviewTitle,
+      title:hasWorkers || direct.length || review.length!==1 ? reviewTitle : "Review automation · "+reviewTitle,
       body:"",
-      review:{header:reviewHeader,content:reviewContent,width:review.length>1 || workers.length ? "600px" : "520px"},
-      confirmLabel:merge ? "Allow merges and save" : publish ? "Allow PRs and save" : workers.length ? "Allow workers and save" : direct.length ? "Allow and save" : saveLabel,
+      review:{header:reviewHeader,content:reviewContent,width:review.length>1 || hasWorkers ? "600px" : "520px"},
+      confirmLabel:merge ? "Allow merges and save" : publish ? "Allow PRs and save" : hasWorkers ? "Allow workers and save" : direct.length ? "Allow and save" : saveLabel,
       confirmVariant:merge ? "danger-solid" : "primary", onConfirm:()=>{
-        if (snapshot!==draftState() || invalid) {
+        if (snapshot!==draftState() || invalid || invalidRule || reviewed!==JSON.stringify(matchedRefs)) {
           work.error="Automation settings changed. Review them again.";
           return;
         }
@@ -403,7 +490,16 @@
 {/snippet}
 
 {#snippet reviewContent()}
-  <AutomationReview runs={review} {dailyRuns} {workerCap} paused={!!initial?.paused} held={held.map(a=>a.name)} manager={name.trim()}/>
+  {#if revokesWork}
+    <p class="mb-4 text-orange">Saving returns queued automatic tickets to To do for manual start. Running workers continue, but Lola stops automatic merges for their PRs.</p>
+  {/if}
+  {#if enabledRules.length}
+    <TicketRuleReview rules={enabledRules} {matches} {dailyRuns} {workerCap} paused={initial?.paused}/>
+  {/if}
+  {#if review.length}
+    {#if enabledRules.length}<h3 class="mt-4 mb-3 border-t border-edge pt-4 font-semibold">Other automations</h3>{/if}
+    <AutomationReview runs={review} withRules={!!enabledRules.length} {dailyRuns} {workerCap} paused={!!initial?.paused} held={held.map(a=>a.name)} manager={name.trim()}/>
+  {/if}
 {/snippet}
 
 <form bind:this={editor} class="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]" novalidate inert={checking} onsubmit={submit}>
@@ -415,20 +511,24 @@
         <LolaSprite {name} {instructions} {avatar} {variant} source={avatarSource} draftScene={preview?.scene} pending={waiting} size={44} bind:loading={creatingAvatar} preview/>
       </Button>
     {/snippet}
-    <div role="group" aria-label="Editor" class="flex max-w-full items-center gap-1 rounded-lg border border-edge bg-panel p-1 @max-[530px]:order-last @max-[530px]:w-full">
+    <div role="group" aria-label="Editor" class="flex max-w-full items-center gap-1 flex-wrap rounded-lg border border-edge bg-panel p-1 @max-[680px]:order-last @max-[680px]:w-full">
       <Button variant="bare" class="flex-1! enabled:hover:text-accent-ink" aria-label="Manager settings" selected={editingManager} aria-pressed={editingManager} onclick={()=>openSettings(true)}>
         <Icon name="settings" size={14}/>Settings
       </Button>
-      <Button variant="bare" class="flex-1! enabled:hover:text-accent-ink" selected={!editingManager} aria-pressed={!editingManager}
-        onclick={()=>showAutomationList ? openList() : openSettings(false)}>
+      <Button variant="bare" class="flex-1! enabled:hover:text-accent-ink" selected={!editingManager && !ruleView} aria-pressed={!editingManager && !ruleView}
+        onclick={()=>{ if (showAutomationList || mode==="rules") openList(); openSettings(false); }}>
         <Icon name={showAutomationList ? "list" : "clock"} size={14}/><span>{showAutomationList ? "All automations" : "Automations"}</span>
         {#if count}<span aria-hidden="true" class="num rounded bg-canvas/70 px-1.5 text-sm">{count}</span>{/if}
+      </Button>
+      <Button variant="bare" class="flex-1! enabled:hover:text-accent-ink" selected={ruleView} aria-pressed={ruleView} onclick={()=>showRules()}>
+        <Icon name="list-checks" size={14}/>Ticket rules
+        {#if rules.length}<span aria-hidden="true" class="num rounded bg-canvas/70 px-1.5 text-sm">{rules.length}</span>{/if}
       </Button>
     </div>
   </WorkHeader>
 
   <div bind:this={content} class="min-h-0 min-w-0 overflow-y-auto">
-    <div class="work-form mx-auto w-full max-w-[1160px] px-5 py-5" inert={work.saving==="saveManager"}>
+    <div class="work-form mx-auto w-full max-w-[1160px] px-5 py-5" inert={savingManager}>
       <div data-manager-settings hidden={!editingManager}>
         <EditorLayout sideLabel="Manager access and limits">
           {#if !initial && !workspace && !preset}
@@ -528,7 +628,38 @@
         </EditorLayout>
       </div>
       {#if !editingManager}
-        {#if mode==="list" && count}
+        {#if ruleView}
+          {#if activeRule}
+            {#key activeRule.id}
+              <TicketRuleEditor bind:rule={rules[ruleIndex]} {rules} {scoped} {name} {candidates} enable={ensureWorkerLimits}
+                back={()=>showRules()} access={()=>openSettings(true)} recheck={()=>activeRule && checkRule(activeRule,true)}
+                limits={ruleLimits} error={ruleError}/>
+            {/key}
+          {:else}
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="grid min-w-0 flex-1 basis-56 gap-1">
+                <h2 class="font-semibold">{ruleProject ? "Rules for "+store.displayNameFor(ruleProject) : "Ticket rules"}</h2>
+                <p class="text-sm text-ink-2">Start matching To do tickets assigned to {name.trim() || "this manager"}.</p>
+              </div>
+              {#if ruleProject}<Button variant="accent" onclick={()=>ruleProject=""}>All projects</Button>{/if}
+              <Button variant="primary" disabled={rules.length>=16} onclick={()=>addRule()}><Icon name="plus" size={14}/>Add rule</Button>
+            </div>
+            {#if visibleRules.length}
+              <TicketRuleRows rules={visibleRules} edit={showRules} paused={initial?.paused} issue={r=>ruleIssue(r,rules,scoped)}/>
+            {:else}
+              <div class="grid gap-3 rounded-xl border border-edge p-4">
+                <h3 class="font-medium">Choose how far a worker can go</h3>
+                <div class="flex flex-wrap gap-4 text-ink-2">
+                  <span class="flex items-center gap-2"><Icon name="square-terminal" size={15}/>Local changes</span>
+                  <span class="flex items-center gap-2"><Icon name="git-pull-request" size={15}/>Pull request</span>
+                  <span class="flex items-center gap-2"><Icon name="git-merge" size={15}/>Merge after checks</span>
+                </div>
+                <p class="text-sm text-faint">Each rule covers one project. Publishing requires matching labels. Merging also requires specific files.</p>
+              </div>
+            {/if}
+            {#if rules.length>=16}<p class="text-sm text-faint">Remove a rule to add another one.</p>{/if}
+          {/if}
+        {:else if mode==="list" && count}
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-3">{@render limits()}</div>
             <Button variant="primary" disabled={full && autoPlan} onclick={()=>{mode="templates";scrollTop();}}><Icon name="plus" size={14}/>Add automation</Button>
@@ -541,7 +672,7 @@
               <h2 class="text-lg font-semibold">Linear planning</h2>
               <label class="flex items-center gap-2"><Checkbox bind:checked={autoPlan}/>Plan incoming Linear issues</label>
               <p class="text-ink-2">Send routed issue descriptions to the manager to draft subtasks.</p>
-              <p class="text-sm text-faint">Set work_manager in each project to route new issues here.</p>
+              <p class="text-sm text-faint">Choose this manager in Project settings → Work &amp; managers.</p>
             </div>
             {#snippet side()}
               <h3 class="flex items-center gap-2 font-semibold"><Icon name="inbox" size={16} class="text-accent-ink"/>Trigger</h3>
@@ -559,7 +690,7 @@
                     <p class="mt-1 text-sm text-orange" role="alert">{nameIssue(active,reports)}</p>
                   {/if}
                 </div>
-                <ReportOptions bind:report={reports[activeIndex]} {grants} {scoped} {manageAccess} {ensureWorkerLimits}/>
+                <ReportOptions rules={enabledRules} bind:report={reports[activeIndex]} {grants} {scoped} {manageAccess} {ensureWorkerLimits}/>
                 {#snippet side()}
                   <AutomationSchedule bind:timing={active.timing} bind:alsoOn={active.alsoOn} {dailyRuns}
                     paused={initial?.paused || active.disabled} held={!!missingAccess(grants,active)}/>
@@ -593,16 +724,18 @@
       {:else if setupAccess}
         <Button variant="primary" size="md" onclick={()=>{if (setupAccess) openReport(setupAccess); void manageAccess();}}>Review access<Icon name="arrow-right" size={14}/></Button>
       {:else}
-        <Button type="submit" variant="primary" size="md" loading={checking || work.saving === "saveManager"}
+        <Button type="submit" variant="primary" size="md" loading={checking || savingManager}
           disabled={!!work.saving || profileIncomplete || !!(active && !editingManager && (needsDestination(active,scoped) || timingIssue(active.timing)))}>{saveLabel}</Button>
       {/if}
-      <Button disabled={work.saving==="saveManager"} onclick={() => work.closeEditor()}>Cancel</Button>
+      <Button disabled={savingManager} onclick={() => work.closeEditor()}>Cancel</Button>
       {#if invalid && (editingManager || active!==invalid)}
         <Button variant="accent" class="min-w-0 max-w-full shrink!" onclick={()=>invalid && openReport(invalid)}>
           <span class="truncate">Check {invalid.name || "untitled automation"}</span>
         </Button>
       {/if}
-      {#if !editingManager && active}
+      {#if activeRule}
+        <Button class="ml-auto" variant="danger" disabled={!!work.saving} onclick={()=>activeRule && deleteRule(activeRule)}>Remove rule</Button>
+      {:else if !editingManager && active}
         <div class="ml-auto flex items-center gap-2">
           <Button variant="secondary" disabled={!!work.saving} onclick={()=>active && (active.disabled=!active.disabled)}>
             <Icon name={active.disabled ? "play" : "pause"} size={14}/>{active.disabled ? "Resume" : "Pause"}
@@ -616,6 +749,11 @@
     </div>
   </footer>
 </form>
+
+{#snippet ruleLimits()}
+  {@render limits()}
+  {@render workerLimit()}
+{/snippet}
 
 {#snippet workerLimit()}
   <div class="flex items-center justify-between gap-3">

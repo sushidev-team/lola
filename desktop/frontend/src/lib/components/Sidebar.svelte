@@ -36,12 +36,12 @@
 
   const MODES = [
     { id: "work", label: "Work" },
-    { id: "code", label: "Code" },
+    { id: "code", label: "Runs" },
     { id: "git", label: "Git" },
   ];
 
-  // Work, Code and Git share a window. The switch sits beside the logo so it
-  // is one reach away from anywhere; Git remembers where Code was (nav.returnFromGit).
+  // Work, Runs and Git share a window. The switch sits beside the logo so it
+  // is one reach away from anywhere; Git remembers the last session (nav.returnFromGit).
   //
   // The switch answers first: the pill and the column layout follow the click at once, and the
   // (heavier) workspace change runs after that frame has painted, so it never holds the click back.
@@ -124,21 +124,21 @@
     >
   </div>
 
-  <!-- 2. Workspace row: the Code/Git switch, and a search that opens the command palette. -->
+  <!-- 2. Workspace row: the workspace switch, and a search that opens the command palette. -->
   <div class="flex min-w-0 items-center gap-2 px-3 pb-1">
-    <div role="group" aria-label="Workspace" class="mode-switch shrink-0" class:tight={width < 280} data-mode={git ? "git" : work ? "work" : "code"}>
+    <div role="group" aria-label="Workspace" class="mode-switch shrink-0" class:tight={width < 312} class:compact={width < 250} data-mode={git ? "git" : work ? "work" : "code"}>
       <span class="mode-thumb" aria-hidden="true"></span>
       {#each MODES as m (m.id)}
         <button
           type="button"
           aria-pressed={m.id === (git ? "git" : work ? "work" : "code")}
           class="mode-btn" data-tooltip-placement="bottom" data-tooltip-compact
-          title={m.id === "work" ? "Managers and tickets" : m.id === "git" ? "Git workspace (⌘⇧G)" : "Sessions and code"}
+          title={m.id === "work" ? "Managers and tickets" : m.id === "git" ? "Git workspace (⌘⇧G)" : "Agent sessions and terminals"}
           onclick={() => pickMode(m.id)}>
           {#if m.id === "work" && !work}
             <WorkModeIcon />
           {:else}
-            <Icon name={m.id === "work" ? "layers" : m.id === "git" ? "git-branch" : "code"} size={13} />
+            <Icon name={m.id === "work" ? "layers" : m.id === "git" ? "git-branch" : "square-terminal"} size={13} />
           {/if}
           <span>{m.label}</span></button
         >
@@ -178,7 +178,7 @@
 </aside>
 
 <style>
-  .mode-switch { position:relative; display:grid; grid-template-columns:repeat(3,1fr); padding:2px; border-radius:9px; background:var(--color-panel); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--color-edge) 80%,transparent); }
+  .mode-switch { position:relative; display:grid; width:min(calc(100% - 36px),214px); grid-template-columns:repeat(3,minmax(0,1fr)); padding:2px; border-radius:9px; background:var(--color-panel); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--color-edge) 80%,transparent); }
   .palette-hint { display:flex; min-width:0; flex:1; align-items:center; gap:6px; height:28px; padding:0 8px; border-radius:9px; font-size:13px; color:var(--color-faint); background:var(--color-panel); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--color-edge) 80%,transparent); transition:color 120ms,box-shadow 120ms; }
   .palette-hint.compact { flex:none; width:28px; justify-content:center; margin-left:auto; padding:0; }
   .palette-hint.compact span, .palette-hint.compact kbd { display:none; }
@@ -187,8 +187,9 @@
   .mode-thumb { will-change:transform; position:absolute; top:2px; bottom:2px; left:2px; width:calc((100% - 4px) / 3); border-radius:7px; background:linear-gradient(135deg,color-mix(in srgb,var(--color-accent) 85%,white),var(--color-accent)); box-shadow:0 1px 6px color-mix(in srgb,var(--color-accent) 45%,transparent); transition:transform 340ms cubic-bezier(.45,.05,.2,1),box-shadow 340ms; }
   .mode-switch[data-mode="code"] .mode-thumb { transform:translateX(100%); }
   .mode-switch[data-mode="git"] .mode-thumb { transform:translateX(200%); }
-  .mode-switch.tight .mode-btn { padding:0 6px; }
-  .mode-btn { position:relative; z-index:1; display:flex; align-items:center; justify-content:center; gap:5px; height:22px; padding:0 9px; border-radius:7px; font-size:13px; color:var(--color-faint); }
+  .mode-switch.tight .mode-btn { gap:3px; }
+  .mode-switch.compact .mode-btn :global(svg), .mode-switch.compact .mode-btn :global([data-work-attention]) { display:none; }
+  .mode-btn { position:relative; z-index:1; display:flex; align-items:center; justify-content:center; gap:5px; height:22px; padding:0; border-radius:7px; font-size:13px; color:var(--color-faint); }
   .mode-btn :global(svg) { transition:transform 340ms cubic-bezier(.45,.05,.2,1); }
   .mode-btn:hover { color:var(--color-ink); }
   .mode-btn[aria-pressed="true"] { color:var(--color-canvas); font-weight:600; }

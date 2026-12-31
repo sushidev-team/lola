@@ -9,6 +9,8 @@
   import Checkbox from "../Checkbox.svelte";
   import Select from "../Select.svelte";
   import AssigneeAvatar from "./AssigneeAvatar.svelte";
+  import TicketLabels from "./TicketLabels.svelte";
+  import { ruleHint } from "./ticketRules";
   import WorkProjects from "./WorkProjects.svelte";
 
   const initial = untrack(() => work.ticket);
@@ -23,15 +25,18 @@
   let projects = $state(initial?.projects.slice() ?? seed.projects?.slice() ?? (parent?.projects.length === 1 ? parent.projects.slice() : []));
   let after = $state(initial?.after.slice() ?? []);
   let priority = $state(initial?.priority ?? 0);
-  let labels = $state(initial?.labels.join(", ") ?? "");
+  let labels = $state(initial?.labels.slice() ?? []);
+  let manualOnly=$state(initial?.manualOnly ?? false);
   let agent = $state(initial?.agent ?? "");
   let limit = $state(initial?.limit || 4);
   const siblings = $derived(parent ? work.data.tickets.filter(t => t.parent === parent.id && t.id !== initial?.id) : []);
   const owner = $derived(work.data.managers.find(m => m.id === manager));
+  const canAutomate=$derived(!workflow && !parent && !link.trim() && !initial?.attempts && owner?.ticketRules?.length);
+  const automationHint=$derived(canAutomate && !manualOnly ? ruleHint(owner,{projects,labels,agent}) : "");
   const allowed = $derived(parent ? parent.projects : owner ? store.projects.filter(p => managerAllows(owner, p)).map(p => p.name) : undefined);
   const duplicate = $derived(work.data.tickets.find(t => t.id !== initial?.id && ((title.trim() && title.trim().toLowerCase() === t.title.toLowerCase()) || (link.trim() && link.trim() === t.link))));
   function draftState() {
-    return JSON.stringify([workflow,title,manager,brief,criteria,link,projects,after,priority,labels,agent,limit]);
+    return JSON.stringify([workflow,title,manager,brief,criteria,link,projects,after,priority,labels,agent,limit,manualOnly]);
   }
   const baseline = untrack(draftState);
   $effect(() => work.onEdit(() => draftState() === baseline ? undefined : {
@@ -44,7 +49,7 @@
     const ids = new Set(work.data.tickets.map(t => t.id));
     const saved = await work.change({ op:workflow ? "workflow" : "ticket", text:workflow || undefined, ticket:{
       id:initial?.id, rev:initial?.rev, manager, projects, title, brief, criteria, link, agent, priority,
-      parent:parent?.id, after, labels:labels.split(",").map(l => l.trim()).filter(Boolean), limit:parent ? undefined : limit,
+      parent:parent?.id, after, labels, manualOnly:!workflow && !parent && manualOnly || undefined, limit:parent ? undefined : limit,
     }});
     if (saved && work.page === "edit") {
       const t = work.data.tickets.find(t => initial ? t.id === initial.id : !ids.has(t.id) && t.title === title.trim());
@@ -78,7 +83,7 @@
     <label>Brief<textarea rows="6" maxlength="8000" bind:value={brief} placeholder="Describe the outcome and constraints."></textarea></label>
     <label>Acceptance criteria<textarea rows="4" maxlength="4000" bind:value={criteria} placeholder="How should this be verified?"></textarea></label>
     <div class="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))]">
-      <label>Labels<input placeholder="UI, accessibility" bind:value={labels}/></label>
+      <TicketLabels label="Labels" bind:labels/>
       <div class="grid gap-1.5">
         <label>Reference<input placeholder="Issue, PR or session" bind:value={link} /></label>
         {#if link.trim().startsWith("linear:")}
@@ -110,6 +115,16 @@
         <label>Worker
           <Select bind:value={agent}><option value="">Project default</option><option value="claude">Claude</option><option value="codex">Codex</option><option value="opencode">OpenCode</option></Select>
         </label>
+        {#if canAutomate}
+          {#if !initial}
+            <label class="flex items-center gap-2">
+              <Checkbox bind:checked={manualOnly}/>Start manually only
+            </label>
+          {/if}
+          {#if automationHint}
+            <p class="text-sm text-orange">{automationHint}</p>
+          {/if}
+        {/if}
         <div class="grid grid-cols-1 gap-3" class:pair={!parent}>
           <label>Priority
             <Select bind:value={priority}><option value={0}>Normal</option><option value={1}>High</option><option value={2}>Urgent</option></Select>

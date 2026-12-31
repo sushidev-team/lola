@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ticketNote } from "./workerActivity";
   import { onMount, tick } from "svelte";
   import { store } from "$lib/store.svelte";
   import { exactTime, fluidAgo } from "$lib/time";
@@ -80,7 +81,7 @@
   {@const needsInput = ticket.sessions.some(id => waiting.has(id))}
   {@const created = !inbox && work.filters.sort==="created"}
   {@const date = created ? ticket.created : ticket.updated}
-  {@const note = ticket.reason || (ticket.after.length ? "After "+ticket.after.join(", ") : "")}
+  {@const note = ticketNote(ticket)}
   {@const canStart = !inbox && manager && ticket.state==="draft" && !work.ticketEdits[ticket.id] &&
     ticketTransitions(ticket).some(item=>item.run==="start" && !item.disabled)}
   <div class="row-grid border-b border-edge/60" class:chips class:launchable={canStart}

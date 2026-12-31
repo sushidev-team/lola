@@ -8,6 +8,7 @@
   import { DaemonService } from "@bindings/desktop";
   import { sandboxLogin } from "$lib/sandboxlogin.svelte";
   import { bestOf } from "$lib/bestof.svelte";
+  import { configuredRules } from "./ticketRules";
   import { contentError } from "./ticketContent";
   import { ticketPlan, ticketSessions, type TicketAction } from "./ticketDetail";
   import AssigneeAvatar from "./AssigneeAvatar.svelte";
@@ -25,6 +26,11 @@
   const editing = $derived(work.ticketEdits[t.id]);
   const locked = $derived(!!work.saving || !!work.readError || !!editing);
   const canLaunch = $derived(!linear && !manager.paused && !locked);
+  const ruleProject=$derived(t.projects.length===1 && store.projectByName(t.projects[0]));
+  const canAutomate=$derived(!parent && !children.length && !t.link && !t.comparison && !t.sessions.length && !t.attempts &&
+    ruleProject && ruleProject.kind!=="stack" && !ruleProject.stack);
+  const existingRules=$derived(configuredRules(manager,t));
+  const newRule=$derived(!existingRules.length && (manager.ticketRules?.length ?? 0)<16);
   const chooseAgent = $derived(canEdit && !linear && !t.sessions.length && !children.length);
   const worker = $derived(agentName(t.agent || store.projectByName(t.projects[0])?.agent || "") || "Project default");
   let dialogs: TicketActionDialogs;
@@ -153,6 +159,12 @@
         <SidebarMenu point={more} label="Ticket actions" onclose={()=>choose()}>
           {#if canEdit}
             <MenuItem iconName="sliders-horizontal" disabled={locked} onclick={()=>choose(()=>run("edit"))}>Ticket settings</MenuItem>
+            {#if canAutomate}
+              <MenuItem iconName="list-checks" disabled={locked}
+                onclick={()=>choose(()=>work.openRules(manager.id,t.projects[0],newRule ? "new" : existingRules.length===1 ? existingRules[0].id : undefined,t.labels))}>
+                {newRule ? "Automate similar tickets" : "View ticket rules"}
+              </MenuItem>
+            {/if}
             {#if !parent && !t.comparison && !t.sessions.length && t.projects.length}
               <MenuItem iconName="plus" onclick={()=>choose(()=>work.create({parent:t.id, manager:t.manager}))}>Add subtask</MenuItem>
             {/if}

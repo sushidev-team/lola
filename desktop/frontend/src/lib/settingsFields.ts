@@ -54,7 +54,7 @@ export function settingsSaveError(error: unknown): { summary: string; descriptio
   return {
     summary: `Label-based pickup needs labels for ${projects.size === 1 ? '1 project' : `${projects.size} projects`}.`,
     // Named by the captions the forms show, so the fix can be found by reading.
-    description: `In Project defaults or the affected project, choose “${REPEAT_PICKUP[1].label}” under ${PICKUP_FIELDS.dedupMode}, or set Match labels and ${PICKUP_FIELDS.onSentSetLabel}.`,
+    description: `In Linear pickup or the affected project, choose “${REPEAT_PICKUP[1].label}” under ${PICKUP_FIELDS.dedupMode}, or set Match labels and ${PICKUP_FIELDS.onSentSetLabel}.`,
     details: [`Affected projects: ${[...projects].join(', ')}.`, ...other].join('\n'),
   };
 }

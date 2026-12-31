@@ -39,6 +39,13 @@ describe("gitTargetProject", () => {
 });
 
 describe("Back from Work", () => {
+  it("uses the Runs workspace label when returning to sessions", () => {
+    nav.goCockpit("");
+    nav.goWork();
+    expect(nav.workOriginName).toBe("Runs");
+    nav.backFromWork();
+    expect(nav.view).toBe("cockpit");
+  });
   it("returns to the Git repo that opened Work, with the original session still behind Git", () => {
     nav.goCockpit("");
     nav.openSession("lola-1");
@@ -52,7 +59,7 @@ describe("Back from Work", () => {
     expect(nav.focusedTerm).toBe("lola-1");
   });
 
-  it("keeps an explicit switch to Code distinct from Back", () => {
+  it("keeps an explicit switch to Runs distinct from Back", () => {
     nav.goCockpit("");
     nav.openSession("lola-1");
     nav.goGit("nori");
@@ -75,7 +82,7 @@ describe("openProject", () => {
     expect(nav.focusedTerm).toBe("nori-1");
   });
 
-  it("opens sessions in Code for a project without a checkout", () => {
+  it("opens Sessions for a project without a checkout", () => {
     store.projects = [repo("nori"), { ...repo("other"), path: "" }] as typeof store.projects;
     openProject("nori");
     nav.pendingMode = "git";

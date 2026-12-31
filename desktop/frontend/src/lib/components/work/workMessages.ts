@@ -1,7 +1,9 @@
+import { workerActivities, type WorkerActivity } from "./workerActivity";
 import type { WorkEvent, WorkTicket } from "$lib/work";
 
 type Message = {
   event: WorkEvent;
+  worker?: WorkerActivity;
   tasks?: { id: number; title: string; at: string }[];
 };
 
@@ -22,7 +24,14 @@ export function threadMessages(events: WorkEvent[], tickets: ReadonlyMap<string,
   const messages: Message[] = [];
   const targets = new Map<number, number>();
   const suggestions = new Map<number, WorkEvent>();
+  const workers = phone ? undefined : workerActivities(events,tickets,targets);
   for (const event of events) {
+    if (targets.has(event.id)) continue;
+    const worker=workers?.entries.get(event.id);
+    if (worker) {
+      messages.push({event,worker});
+      continue;
+    }
     if (!phone && event.kind === "proposal") {
       suggestions.set(event.id, event);
       const prev = messages.at(-1);
@@ -53,5 +62,5 @@ export function threadMessages(events: WorkEvent[], tickets: ReadonlyMap<string,
     }
     messages.push({event});
   }
-  return {messages, targets};
+  return {messages, targets, workers};
 }

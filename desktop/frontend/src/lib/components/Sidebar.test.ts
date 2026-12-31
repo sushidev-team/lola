@@ -75,10 +75,10 @@ describe("Sidebar workspace switch", () => {
     expect(screen.getByRole("heading", { name: "Sessions" })).toBeVisible();
   });
 
-  it("switches between Code and Git beside the logo and returns to the same scope", async () => {
+  it("switches between Runs and Git beside the logo and returns to the same scope", async () => {
     nav.goCockpit("lola");
     render(Sidebar);
-    const code = screen.getByRole("button", { name: "Code" });
+    const code = screen.getByRole("button", { name: "Runs" });
     const git = screen.getByRole("button", { name: "Git" });
     expect(code).toHaveAttribute("aria-pressed", "true");
     await fireEvent.click(git);
@@ -118,7 +118,7 @@ describe("Sidebar in Git mode", () => {
     expect(col()).not.toHaveClass("hidden");
     await fireEvent.click(screen.getByRole("button", { name: "Git" }));
     expect(col()).toHaveClass("hidden");
-    await fireEvent.click(screen.getByRole("button", { name: "Code" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Runs" }));
     expect(col()).not.toHaveClass("hidden");
   });
 });

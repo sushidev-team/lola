@@ -3,13 +3,14 @@
   import { agentName } from "$lib/ssh";
   import Icon from "../Icon.svelte";
 
-  let { runs, dailyRuns, workerCap, paused, held, manager }: {
+  let { runs, dailyRuns, workerCap, paused, held, manager, withRules=false }: {
     runs: RunSummary[];
     dailyRuns: number;
     workerCap: number;
     paused: boolean;
     held: string[];
     manager: string;
+    withRules?: boolean;
   } = $props();
 
   const single = $derived(runs.length === 1 ? runs[0] : undefined);
@@ -42,6 +43,11 @@
     {run.result}
   </div>
   {#if run.target}<p class="target">{run.target}</p>{/if}
+  {#if run.ticketLabels?.length}
+    <div class="mt-1 flex flex-wrap gap-1">
+      {#each run.ticketLabels as label}<span class="max-w-full rounded-full bg-sel px-2 py-0.5 text-sm text-ink-2 [overflow-wrap:anywhere]">{label}</span>{/each}
+    </div>
+  {/if}
   {#if run.worker}
     {@const worker=run.worker}
     <div class="worker">
@@ -82,18 +88,18 @@
         {/if}
         {#if linear || lola}<p>Automatic creation allows up to four tasks per run without review.</p>{/if}
         {#if linear}<p>Linear issues may share sensitive information and start workers.</p>{/if}
-        {#if lola}<p>Tickets in To do wait for you to start work.</p>{/if}
+        {#if lola}<p>Matching ticket rules can start work automatically.</p>{/if}
       </div>
     </div>
   {/if}
 
   {#if single}
     <dl class="facts">
-      {#if workers || ((linear || lola) && manager !== single.title)}
+      {#if withRules || workers || ((linear || lola) && manager !== single.title)}
         <div class="fact"><dt><Icon name="layers" size={15}/>Automation</dt><dd>{single.title}</dd></div>
       {/if}
       <div class="fact"><dt><Icon name="clock" size={15}/>Trigger</dt><dd class="num">{single.trigger}</dd></div>
-      {@render limit()}
+      {#if !withRules}{@render limit()}{/if}
       <div class="fact">
         <dt><Icon name={single.output==="review" ? "inbox" : single.output ? "list-checks" : "file-text"} size={15}/>Results</dt>
         <dd>{@render outcome(single)}</dd>
@@ -117,7 +123,7 @@
         </li>
       {/each}
     </ul>
-    <dl class="facts">{@render limit()}</dl>
+    {#if !withRules}<dl class="facts">{@render limit()}</dl>{/if}
   {/if}
 
   {#if web || dependencies}

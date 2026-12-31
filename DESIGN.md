@@ -122,7 +122,7 @@ For this installation, the user explicitly selected Midnight in place of the sav
 
 Colour identifies; it never decorates. States: orange waits on a person, red is broken, green is finished or healthy, cyan is working or the primary action, purple is merged, blue is ready for review or a link. Kinds of work: orange edits and modified files, green added files and tests, blue reads, cyan commands, purple agent text. The activity strip, the activity counts, tool headings and the Git views use the same hues. Staging is green, unstaging and discarding are red.
 
-The Code/Git switch is a filled accent thumb. Segmented controls, selected toggles and active filters use the accent fill with accent ink. A project is a circle and a stack is the layers mark, coloured by its poll: green on, hollow off, red failing. Session rows carry a coloured state glyph; their second line stays neutral unless the session waits on a person or is broken.
+The Work/Runs/Git switch is a filled accent thumb. Segmented controls, selected toggles and active filters use the accent fill with accent ink. A project is a circle and a stack is the layers mark, coloured by its poll: green on, hollow off, red failing. Session rows carry a coloured state glyph; their second line stays neutral unless the session waits on a person or is broken.
 
 ## Typography
 
@@ -282,8 +282,12 @@ BeforeMerge presentation leaves the ordinary session overview unchanged.
 
 ### Settings hierarchy
 
-The settings dialog keeps Workspace, Connections and Automation as its navigation
-families. Page titles use 18px semibold text; named setting groups use the 15px
+Workspace and project settings share a grouped left rail. Below 650px the rail
+becomes a compact section picker. Workspace, Connections and Automation group
+the global destinations. Both forms put Work & managers after General. The
+workspace shows all managers, while a project shows its managers, rules and
+Linear route. Open the manager editor to change a rule, preserving the project
+filter. Page titles use 18px semibold text and named groups use the 15px
 section role. `SettingsGroup.svelte` separates related field sets with 24px spacing
 and a quiet divider, while fields within a group use 16px gaps. Labels use normal
 ink and supporting text uses the smaller faint role directly below its control.
@@ -296,7 +300,8 @@ captions. Both footers say whether anything is unsaved; Settings enables Save on
 when something changed. Large numbers are grouped (20,000,000).
 
 General leads with agent sessions, followed by shells and polling. Project defaults
-follow worktree setup, issue pickup and PR follow-up. Automation separates enablement,
+cover worktree setup and PR follow-up. Linear pickup groups the match filters
+and dispatch preferences. Automation separates enablement,
 model selection, triggers, limits and evidence. Phones run in the order a person
 meets them: Access, Paired phones, Away from home, On your network; security
 explanations stay beside their controls.

@@ -85,7 +85,7 @@
                   <span class="text-sm text-ink-2">{item.description}</span>
                 </span>
               {:else}
-                <span class="min-w-0 truncate">{item.label}</span>
+                <span class={req.choices.required ? "min-w-0 py-0.5 [overflow-wrap:anywhere]" : "min-w-0 truncate"}>{item.label}</span>
               {/if}
             </label>
           </li>

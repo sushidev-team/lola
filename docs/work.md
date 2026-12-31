@@ -1,14 +1,14 @@
 # Work in Lola
 
-Use **Work** to decide what to do, **Code** to inspect a worker and **Git** to review the resulting changes. Managers, conversations and tickets belong to the daemon on the machine that owns your repositories. Start the daemon and add at least one project. You can leave Linear disconnected.
+Use **Work** to decide what to do, **Runs** to inspect a worker and **Git** to review the resulting changes. Managers, conversations and tickets belong to the daemon on the machine that owns your repositories. Start the daemon and add at least one project. You can leave Linear disconnected.
 
 ## First run
 
 1. Open **Work** and add a manager. Choose one project, a selection, or all projects. All includes future projects. Exclusions take precedence, including an excluded stack's apps. Give the manager a short brief and choose Claude or Codex for its conversations. If your workspace defaults to OpenCode, choose one of those two explicitly. OpenCode can still run coding tasks.
 2. **Send** asks a question. **Propose** offers tasks for review in **Needs you**. **Plan** creates one to four local tasks in **To do** or asks for clarification. You can also create a ticket yourself. A manager can see scoped ticket summaries and session status. It can use explicitly attached committed files, approved lessons, reported progress, review tallies and linked Goal states. Terminal output stays private.
-3. Open a **To do** ticket and edit the brief, project and acceptance criteria. Requesting a revision on a single draft updates it in place. If you edit it before the reply arrives, your changes win. If a manager or ticket changes while you type, check the latest revision before sending your draft. None of these chat actions starts a worker.
+3. Open a **To do** ticket and edit the brief, project and acceptance criteria. Requesting a revision on a single draft updates it in place. If you edit it before the reply arrives, your changes win. If a manager or ticket changes while you type, check the latest revision before sending your draft. Tickets wait for you to start them unless you enable a matching [ticket rule](#ticket-rules).
 4. Review the children, prerequisites, providers and launch limit. **Start** authorizes the listed work, including delayed launches. Each executable task needs exactly one repository. A parent can span repositories. A stack can define scope, but select an app for execution.
-5. Check **Needs you** for questions. Open the linked session for its conversation, changes, review, provider switch or existing best-of comparison. Switching a provider uses Code's normal permissions and context rules. It does not start a new ticket attempt.
+5. Check **Needs you** for questions. Open the linked session for its conversation, changes, review, provider switch or existing best-of comparison. Switching a provider uses the session’s normal permissions and context rules. It does not start a new ticket attempt.
 6. Review each result and record evidence. Accepting a child releases eligible dependents. Record the final verification separately on the parent. Completing a ticket does not publish or merge a branch. Duplicate a plan to reuse the briefs and dependencies with fresh IDs, without carrying forward links, sessions or approvals.
 
 ## Workspace manager
@@ -58,7 +58,9 @@ Open the ID or title for the brief, criteria, history and linked sessions. **Vie
 
 For a **To do** ticket, click the title, description or acceptance criteria to type directly. Select text for formatting, including headings, lists, quotes and code. Use **⌘B** for bold and **⌘I** for italics. Click outside the document or press **⌘Enter** to save. **Enter** also saves the title. **Esc** discards your unsaved edits. If the ticket changed elsewhere, compare the saved text before choosing which version to keep. Use **More ticket actions → Ticket settings** for references, dependencies and launch limits.
 
-For a single unstarted ticket, use the arrow beside **Start 1 session** to choose a coding agent. **Start** shows the agent, base branch, environment and launch budget before you confirm. **Properties** shows the ticket’s assignee and, for automated work, the delivery rule.
+For a single unstarted ticket, use the arrow beside **Start 1 session** to choose a coding agent. **Start** shows the agent, base branch, environment and launch budget before you confirm. The info button explains permissions and possible charges. **Properties** shows the ticket’s assignee and, for automated work, the delivery rule.
+
+In **Activity**, each launch has one row with the agent, status and branch. Use **Open session** to continue with the agent. Expand the row for the launch history, review tools and agent switching. Each retry has its own row, and failures stay visible when the history is closed.
 
 Click a property in the list, on a card or in the **Ticket properties** panel to change it. The checkmark on the right shows the current selection. Hover over a row or focus its controls to find the agent and add labels. Hover over a shortened title to read it in full. Manage Goal-owned tickets from their Goal.
 
@@ -68,13 +70,36 @@ Click a property in the list, on a card or in the **Ticket properties** panel to
 - **Priority** and **Labels** stay editable during and after work. A ticket can have up to 20 labels.
 - **Status** offers the actions available for that ticket. Starting work still requires confirmation and completing work still requires evidence. If someone changes a ticket while you edit it, review the new version before trying again.
 
+## Ticket rules
+
+Keep the manager that owns the tickets. A **ticket rule** lets that manager start its own **To do** tickets in one project. You can apply it to existing work, future work or tasks produced by a recurring check.
+
+1. Open a **To do** ticket and choose **… → Automate similar tickets**. Lola fills in the manager, project and labels. You can also open a manager’s **Ticket rules** from **Work & managers** in workspace or project settings.
+2. Select a standalone repository. Match **All of these labels** or **Any of these labels**. Lola uses exact, case-sensitive local labels. **All eligible tickets** includes unlabelled work and is available only for local workers.
+3. Choose how far the worker can go. The permission comes from the saved rule. A label, a prompt or an agent’s confidence alone grants no permission.
+4. Review the matching tickets, set **Runs per day** and **Max workers**, then select **Enable rule**. New rules start off. Saving checks the worker’s repository, branch, agent and environment. Confirm the current tickets and permission. If the selection changed, review it again.
+
+| Action | What happens |
+| --- | --- |
+| **Start a worker** | Queue a coding session with instructions to keep the changes local. |
+| **Open a pull request** | The worker can push its assigned branch and open a PR for review in the configured GitHub repository. |
+| **Merge after checks** | Also let Lola merge a verified PR that edits only files you list, one exact repository-relative path per line. |
+
+For a dependency update, for example, require both `Dependencies` and `Approved` in the relevant project. Start with **Open a pull request** and **Max workers** set to 1. To allow automatic merging later, list the existing files the patch may edit, such as `package.json` and `package-lock.json`. Added, renamed or deleted files and changes outside that list need review. A merge still requires a successful CI job, required checks and reviews, an up-to-date branch, a clean matching checkout and team permission. If a check cannot be verified, Lola waits. These conditions apply to Lola’s merge action. The worker’s actual access depends on its credentials and runtime.
+
+For unattended CVE fixes based on verified repository alerts, use [unattended dependency fixes](#unattended-dependency-fixes). For other recurring work, choose **Create Lola tickets · To do** in the automation’s results and select ticket labels. Only the labels you configure are applied. A model cannot assign itself permission by suggesting labels. Keep untrusted sources on **Propose tasks for review**.
+
+Rules pick up unstarted standalone tickets with a brief, acceptance criteria and one project. Linked issues, plans, comparisons, previous attempts and tickets set to **Manual only** stay out. If two rules match, the ticket waits. Lola queues one match per manager per pass, highest priority first. Each queued ticket uses one run in addition to the report that created it. **Max workers** and project and workspace limits control concurrent sessions.
+
+Select **Start manually only** on a new ticket or use **Ticket rules** in an unstarted ticket’s properties to opt out. Editing or pausing a manager withdraws outstanding permissions. Queued automatic tickets return to **To do** for manual start. Running sessions continue and already submitted merge requests may complete.
+
 ## Review proposed tasks
 
 Use **Propose** in a manager conversation or turn on **Propose tasks for review** for a report. A manager can offer up to four independent tasks in one response. It can also report that nothing needs action. For a report you kept in chat, **Propose follow-ups** asks for suggestions from that particular reply in one more model call. It does not fetch the sources again. This shortcut is available for new reports since the last settings change.
 
 Review suggestions in the conversation, **Automations → Results** or **Work → Needs you**. Expand report sections and sources for more detail. Use the arrow beside a task to preview its **Brief**, **Criteria** or **Evidence**. Choose **Show full** to read the rest or click the title to edit the repository, title, brief and acceptance criteria. Each suggestion stays in the inbox until you decide.
 
-- **Add to Lola** saves one local ticket in **To do** with the complete brief and criteria. No worker starts.
+- **Add to Lola** saves one local ticket in **To do** with the complete brief and criteria. A rule for **All eligible tickets** can start local work on it.
 - **Add all to Lola** saves two to four eligible tickets from one reply together. The count excludes suggestions that need individual review, such as a matching ticket or an unconfirmed Linear submission. If any selected task is no longer valid, Lola saves none of the batch. The conversation links to each new ticket.
 - The **Linear** icon opens **Preview Linear issue**. It shows the team, optional project and exact issue text from the selected repository and your edits. Check for sensitive content and matching issues, then choose **Create Linear issue**. Only the title, brief and criteria go into the issue. The submission creates no local draft and adds no labels or assignments. Your existing Linear polling rules can still pick up the issue. If the result is uncertain, refresh Work and retry the same proposal so Lola can check its reserved issue ID.
 - **Dismiss** records your decision. Repeated titles for the same manager and repository are suppressed while pending. A recurring report also skips an identical title and evidence after a decision. A differently worded suggestion may still be a duplicate.
@@ -139,7 +164,7 @@ Set **Results → Follow-up tasks** separately for each automation. The three mo
 | --- | --- |
 | **Report only** | Save the summary without creating tasks. |
 | **Propose tasks for review** | Offer up to four suggestions in **Needs you** for you to edit, create or dismiss. |
-| **Create Lola tickets · To do** | Create up to four local tickets. You decide when to start work. |
+| **Create Lola tickets · To do** | Create up to four local tickets. Optionally add labels for [ticket rules](#ticket-rules). |
 | **Create Linear issues automatically** | Publish up to four issues in the checked team and optional project. Existing Linear polls may start workers. |
 | **Queue Lola workers** | Create and queue up to four tickets for one project. Each worker gets one attempt and instructions to keep changes local for review. |
 | **Open a dependency fix PR** | Queue up to one worker to fix eligible Dependabot alerts and open a pull request. You decide when to merge. |
@@ -201,7 +226,7 @@ While permission remains active, Lola closes the ticket when GitHub confirms the
 - **Custom interval** accepts minutes, hours or days from 15 minutes to seven days. A 1440-minute interval follows the last check. Choose **Daily** for a fixed clock time across daylight saving changes.
 - **Plan incoming Linear issues** allows one planning request on a new routed draft. The issue description goes to the configured provider. A busy manager or exhausted budget leaves the draft for manual review. Planning never grants a worker permission to run.
 
-**Runs per day** counts queued automatic checks and incoming plans across the manager, including failed attempts. Choose 1–96 for event triggers, automatic planning, task creation or worker launches. Simple scheduled reports and proposals allow 0 for unlimited runs. The count resets at midnight UTC. Editing settings does not refill it. Manual requests and coding sessions do not use this limit.
+**Runs per day** counts automatic checks, incoming plans and tickets queued by ticket rules across the manager, including failed attempts. Choose 1–96 for event triggers, automatic planning, task creation or worker launches. Simple scheduled reports and proposals allow 0 for unlimited runs. The count resets at midnight UTC. Editing settings does not refill it. Manual requests and the time workers spend coding do not use this limit.
 
 **Max workers** limits concurrent Work launches and active coding sessions across this manager's tickets and plans. Choose 1–16 for automatic workers. Otherwise **Default** (`--worker-cap 0`) leaves capacity to workspace and project limits. Those limits always apply. For example, a run can queue four tickets with **Max workers** set to one. Each waits for a slot. Ordinary Linear dispatch and manual Best-of keep their own capacity rules.
 
@@ -213,7 +238,9 @@ When starting an individual standalone ticket with two launches available, you c
 
 ### Linear routing
 
-For a standalone polling repository, copy the manager ID from Overview into the project's config and reload. The manager must include this project.
+For a standalone polling repository, open project settings → **Work & managers** → **Manager for new Linear matches**. Choose an active manager with access to the project. Its linked tickets stay out of local ticket rules. Use **Direct start label** only for Linear issues you trust to bypass Work and start a coding session directly.
+
+To configure this in TOML, copy the manager ID from Overview into the project’s config and reload.
 
 ```toml
 # Within the existing [[project]] table
@@ -264,12 +291,12 @@ The create command offers reports or proposals for review (`--propose`). Use the
 ## Boundaries and recovery
 
 - **Costs.** Chat, planning and enabled routines invoke the configured provider. Each distinct custom avatar preview can send the draft name, standing instructions and optional appearance preferences to the manager provider before saving. These calls are outside the routine limit. Cancel discards the edit but cannot undo a provider call. Built-in templates keep their original art unless customized.
-- **Approvals.** Schedules need a running daemon. Only explicit automatic worker modes authorize Work launches from reports. Pausing the manager stops new launches and clears pending manager turns. Existing workers continue. Cancel a ticket to withdraw its queued approval.
-- **Workers.** Each attempt gets a separate `lola-work/` branch and tmux session. Lola pins the locally available origin branch tip at approval, falling back to the local branch. Fetch before approving if necessary. Up to two children per plan can work at once. The default limit of four launches includes retries. Workers receive instructions to keep changes local unless authorized to open a dependency PR. Actual access depends on the runtime, sandbox and repository hooks. Only [explicitly authorized dependency fixes](#unattended-dependency-fixes) can merge automatically through Work.
+- **Approvals.** Schedules need a running daemon. A report can queue workers directly or create tickets for an enabled ticket rule. Pausing the manager stops new launches and clears pending manager turns. Existing workers continue. Cancel a ticket to withdraw its queued approval.
+- **Workers.** Each attempt gets a separate `lola-work/` branch and tmux session. Lola pins the locally available origin branch tip at approval, falling back to the local branch. Fetch before approving if necessary. Up to two children per plan can work at once. The default limit of four launches includes retries. Workers receive instructions to keep changes local unless authorized to open a PR. Actual access depends on the runtime, sandbox and repository hooks. Automatic merging requires an explicit grant from [ticket rules](#ticket-rules) or [dependency fixes](#unattended-dependency-fixes).
 - **Integrations.** Follow a live session to observe existing work. A Linear issue promoted from the picker follows its matching worker. Remove that reference explicitly to start separate local work. PR, preview, checklist and review references provide context. They do not authorize external changes. An eligible standalone draft can be handed to [Goals](workspace-goals.md), which retains its own authorization, Docker and acceptance gates. Choose **Move to To do** on the ticket to cancel an unstarted Goal and retain its history. For a running Goal, cancel it in Goals first and wait for its workers to stop.
 - **Phone.** Paired devices with read access receive ticket titles, structure, status and recent session activity. The phone does not receive pending proposals, private instructions, ticket briefs, evidence or manager chat. Open the worker to reply with the existing session permissions. Plan approval and changes to Work are local.
-- **Read-only mode.** Restart the daemon with `LOLA_WORK_READ_ONLY=1` to stop manager turns, launches and ticket edits while retaining history and access to Code. Review existing queues before resuming.
+- **Read-only mode.** Restart the daemon with `LOLA_WORK_READ_ONLY=1` to stop manager turns, launches and ticket edits while retaining history and access to Runs. Review existing queues before resuming.
 - **Storage.** The daemon atomically replaces a versioned snapshot at `$LOLA_HOME/state/work.json` (normally `~/.lola/state/work.json`). It contains private conversation history, report settings, pending proposals, decisions, request IDs, launch intents and receipts. Keep backups private. Use `lola work list --json` for the listing and `lola work show ID --json` for details. Stop the daemon before restoring a backup. Never replay an approval based only on an older snapshot.
-- **Interruption.** If the daemon stops during a launch, it looks for the recorded worker on restart. An uncertain launch blocks for inspection. Check Code, the branch and the retained worktree before retrying. A surviving terminal that Lola can only identify as a shell or orphan still blocks a retry until you stop it. An interrupted paid turn requires an explicit new request. An unreadable snapshot disables Work and preserves the file for recovery.
+- **Interruption.** If the daemon stops during a launch, it looks for the recorded worker on restart. An uncertain launch blocks for inspection. Check Runs, the branch and the retained worktree before retrying. A surviving terminal that Lola can only identify as a shell or orphan still blocks a retry until you stop it. An interrupted paid turn requires an explicit new request. An unreadable snapshot disables Work and preserves the file for recovery.
 
 See [Drawing and animating a Lola manager](lola-characters.md) for the visual style, joint conventions and checklist for adding a role.

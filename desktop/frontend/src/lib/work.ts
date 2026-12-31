@@ -31,6 +31,7 @@ export type Automation = {
   web?:boolean;
   pages?:string; // Legacy page watches require an explicit choice.
   output?:ReportOutput;
+  ticketLabels?:string[];
   destination?:Destination;
   name:string;
   trigger:"daily"|"weekdays"|"weekly"|"monthly"|"interval"|"ci"|"attention"|"manual";
@@ -64,13 +65,26 @@ export type AvatarScene = {
   frames: number[][];
 };
 
+// A human-authored rule can bind a single verified repository. Only the
+// daemon grants a particular ticket permission to publish or merge.
+export type TicketRule = {
+  id:string;
+  enabled:boolean;
+  destination:Destination;
+  mode:"worker" | "pr" | "merge";
+  labels:string[];
+  match?:"all"|"any"|"project";
+  files?:string[];
+};
 export type WorkManager = {
+  ticketRules?:TicketRule[];
   capabilities?: ManagerCapabilities;
   routineName?: string;
   routineDisabled?: boolean;
   web?:boolean;
   pages?:string;
   output?:ReportOutput;
+  ticketLabels?:string[];
   destination?:Destination;
   avatarBrief?: string;
   avatarVariant?: string;
@@ -110,6 +124,7 @@ export type WorkManager = {
 };
 
 export type WorkTicket = {
+  manualOnly?:boolean;
   delivery?: "worker" | "pr" | "merge";
   retryOnce?: boolean;
   comparison?: boolean;
@@ -164,7 +179,7 @@ export type WorkSnapshot = {
 };
 
 export type WorkChange = {
-  property?:"assignee"|"agent"|"status"|"priority"|"project"|"labels";
+  property?:"automation"|"assignee"|"agent"|"status"|"priority"|"project"|"labels";
   tickets?:Pick<WorkTicket,"id"|"rev">[];
   replyId?:number;
   proposalIds?: number[];
@@ -178,7 +193,7 @@ export type WorkChange = {
   recipient?: string;
   recipientRev?: number;
   retryOnce?: boolean;
-  op: "setContent" | "setProperty" | "startTickets" | "acceptProposals" | "propose" | "dismissProposal" | "acceptProposal" | "publishProposal" | "revokeRetry" | "handoff" | "split" | "workflow" | "saveManager" | "pause" | "resume" | "removeManager" | "chat" | "plan" | "run" | "ticket" | "duplicate" |
+  op: "setContent" | "setProperty" | "startTickets" | "acceptProposals" | "propose" | "dismissProposal" | "acceptProposal" | "publishProposal" | "revokeRetry" | "handoff" | "split" | "workflow" | "saveManagerRules" | "saveManager" | "pause" | "resume" | "removeManager" | "chat" | "plan" | "run" | "ticket" | "duplicate" |
     "start" | "retry" | "fail" | "cancel" | "review" | "done" | "reopen" | "link" | "releaseGoal";
   request: string;
   manager?: Partial<WorkManager>;

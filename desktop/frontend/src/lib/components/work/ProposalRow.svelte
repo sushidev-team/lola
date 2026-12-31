@@ -89,7 +89,7 @@
     <div class="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
       {#if quick}
         <Button variant="accent" size="sm" disabled={locked} loading={saving==="acceptProposal"}
-          aria-label={"Add to Lola · "+proposal.title} title="Add to To do. No worker starts."
+          aria-label={"Add to Lola · "+proposal.title} title="Add to To do"
           onclick={()=>manager && work.decideProposal(proposal,manager.rev,{op:"acceptProposal",task})}>
           <Icon name="check" size={14}/>Add to Lola
         </Button>

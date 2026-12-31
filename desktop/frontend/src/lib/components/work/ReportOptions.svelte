@@ -8,9 +8,11 @@
   import { store, type ProjectInfo } from "$lib/store.svelte";
   import { reportOutput, type Destination, type ManagerCapabilities, type ReportOutput } from "$lib/work";
   import { agentName } from "$lib/ssh";
+  import TicketLabels from "./TicketLabels.svelte";
+  import { matchesRule, ruleAction, type RuleDraft } from "./ticketRules";
   import { checkedWorker, needsDestination, placeholderIn, publishes, severities, usesWorker, type ReportDraft } from "./automations";
-  let { report=$bindable(), grants, manageAccess, scoped, ensureWorkerLimits }:{
-    report:ReportDraft; grants:ManagerCapabilities; manageAccess:(source:keyof ManagerCapabilities)=>void; scoped:ProjectInfo[];
+  let { rules=[], report=$bindable(), grants, manageAccess, scoped, ensureWorkerLimits }:{
+    rules?:RuleDraft[]; report:ReportDraft; grants:ManagerCapabilities; manageAccess:(source:keyof ManagerCapabilities)=>void; scoped:ProjectInfo[];
     ensureWorkerLimits:()=>void;
   } = $props();
 
@@ -27,6 +29,7 @@
     { key:"web", name:"Web search", icon:"globe" },
     { key:"dependabot", name:"Dependency alerts", icon:"shield-check" },
   ] as const;
+  const triggered=$derived(scoped.map(p=>({project:p.name, matches:rules.filter(r=>matchesRule(r,{labels:report.ticketLabels,projects:[p.name]}))})).filter(item=>item.matches.length));
   const direct = $derived(report.output==="lola" || report.output==="linear" || worker);
   function resetCheck() {
     error="";
@@ -232,7 +235,19 @@
     {:else if !busy}
       <p class="text-sm text-faint">{report.destination ? "Project settings changed. " : ""}Check the project, branch and agent before saving.</p>
     {/if}
+  {:else if report.output==="lola" && !manual}
+    <div class="mt-1 grid min-w-0 gap-2">
+      <TicketLabels bind:labels={report.ticketLabels} label="Ticket labels (optional)"/>
+      <p class="text-sm text-ink-2">Add these labels to every ticket from this automation. Up to four tickets per run.</p>
+      {#each triggered as item}
+        {@const action = ruleAction(item.matches[0].mode)}
+        <p class="flex items-center gap-1.5 text-sm text-orange">
+          <Icon name={item.matches.length>1 ? "circle-alert" : action.icon} size={14}/>
+          {store.displayNameFor(item.project)} · {item.matches.length>1 ? "Multiple rules match. Tickets wait for review." : action.title+" automatically"}
+        </p>
+      {/each}
+    </div>
   {:else if !manual || !direct}
-    <p class="text-sm text-faint">{report.output==="lola" ? "Add up to four tickets per run. You decide when to start work." : report.output==="review" ? "Review in Needs you before creating tasks in Lola or Linear." : "Save reports in Results and manager chat."}</p>
+    <p class="text-sm text-faint">{report.output==="review" ? "Review in Needs you before creating tasks in Lola or Linear." : "Save reports in Results and manager chat."}</p>
   {/if}
 </fieldset>

@@ -13,7 +13,7 @@ export function sidebarWidth(preference: number, windowWidth: number): number {
 /**
  * The projects column. Beside the sessions it may shrink to PROJECTS_MIN (labels truncate). In Git
  * mode it is the whole sidebar, so there it never goes narrower than the header row
- * (PROJECTS_GIT_MIN): traffic-light inset, logo, the Code/Git switch and its search.
+ * (PROJECTS_GIT_MIN): traffic-light inset, logo, the workspace switch and its search.
  */
 export const PROJECTS_DEFAULT = 184;
 export const PROJECTS_MIN = 180;

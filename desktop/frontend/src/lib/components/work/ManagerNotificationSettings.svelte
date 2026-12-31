@@ -22,7 +22,7 @@
   }
 </script>
 
-<SettingsGroup title="Managers" description="Show updates inside Lola while you work.">
+<SettingsGroup title="Manager notifications">
   <div class="grid min-w-0 gap-1.5">
     <label for={id}>In-app notifications</label>
     <Select {id} class="w-full"

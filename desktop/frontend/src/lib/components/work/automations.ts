@@ -15,6 +15,7 @@ export type ReportDraft = {
   web: boolean;
   dependabot: boolean;
   output: ReportOutput;
+  ticketLabels: string[];
   destination?: Destination;
   // The token is saved with the destination. The resolved environment and
   // GitHub repository are for the human's review only.
@@ -37,7 +38,7 @@ export function reportsFor(m?:WorkManager):ReportDraft[] {
   const reports:ReportDraft[] = (m?.automations ?? []).map(a=>({
     primary:false, name:a.name, prompt:a.prompt, timing:timingFor(a), alsoOn:a.alsoOn,
     disabled:!!a.disabled, pending:a.pending, pages:a.pages, web:!!a.web, dependabot:!!a.dependabot,
-    output:a.output ?? "", destination:a.destination, repository:a.destination?.repository ?? "",
+    output:a.output ?? "", ticketLabels:[...(a.ticketLabels ?? [])], destination:a.destination, repository:a.destination?.repository ?? "",
     severity:a.destination?.severity || "high",
   }));
   if (m?.routine || m?.pages) {
@@ -47,7 +48,7 @@ export function reportsFor(m?:WorkManager):ReportDraft[] {
       primary:true, name:m.routineName || uniqueName("Manager report",reports), prompt:m.routine || "",
       timing:timingFor(timed ? m : {trigger:event || "manual"}), alsoOn:timed ? event : undefined,
       disabled:!!m.routineDisabled, pending:m.attentionPending, pages:m.pages, web:!!m.web, dependabot:!!m.dependabot,
-      output:m.output ?? "", destination:m.destination, repository:m.destination?.repository ?? "",
+      output:m.output ?? "", ticketLabels:[...(m.ticketLabels ?? [])], destination:m.destination, repository:m.destination?.repository ?? "",
       severity:m.destination?.severity || "high",
     });
   }
@@ -67,7 +68,7 @@ export function newReport(kind:Exclude<AutomationTemplate,"linear">, reports:Rep
   return {
     primary, added:true, name:kind==="custom" ? "" : uniqueName(title,reports), prompt:kind==="custom" ? "" : profile.routine,
     timing:timingFor({trigger:kind==="ci" ? "ci" : dependabot ? "weekdays" : "daily"}),
-    web, dependabot, output:web || dependabot ? "review" : "", repository:"", disabled:false,
+    web, dependabot, output:web || dependabot ? "review" : "", ticketLabels:[], repository:"", disabled:false,
   };
 }
 
@@ -106,6 +107,7 @@ export type RunSummary = {
   title: string;
   trigger: string;
   output: ReportOutput | "plan";
+  ticketLabels?: string[];
   result: string;
   target?: string;
   worker?: {project:string; repo:string; agent:string; branch:string; sandboxed:boolean; severity?:string};
@@ -120,6 +122,7 @@ export function automationSummary(scheduled:ReportDraft[], autoPlan:boolean, dis
     return {
       title:a.name.trim(), trigger:triggerLabel(a.timing,a.alsoOn),
       output:a.output, result:reportResult(a),
+      ticketLabels:a.output==="lola" ? a.ticketLabels : undefined,
       target:target && target.team+" · "+(target.project || "No project"),
       worker:worker && {
         project:displayName(a.repository), repo:worker.repo, sandboxed:worker.sandboxed,
@@ -144,6 +147,7 @@ function reportFields(a:ReportDraft) {
   return {
     web:a.web, dependabot:a.dependabot, pages:a.pages,
     output:a.output, destination,
+    ticketLabels:a.output==="lola" && a.ticketLabels.length ? [...a.ticketLabels] : undefined,
   };
 }
 

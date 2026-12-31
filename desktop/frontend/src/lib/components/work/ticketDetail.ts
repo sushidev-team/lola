@@ -94,3 +94,21 @@ export function ticketActivity(events:WorkEvent[], ticket:WorkTicket) {
     return !(e.kind === "decision" && e.proposalId && e.text.startsWith("Created Lola draft · "));
   });
 }
+
+// Older receipts include the command and ticket title followed by the user's
+// note. Strip only an exact prefix. Unrecognized or renamed tickets keep the
+// original event, and nothing in a generated reply is interpreted as an action.
+const decisions = new Map([
+  ["review","Sent to review"], ["done","Marked done"], ["fail","Marked failed"],
+  ["reopen","Moved back to To do"], ["cancel","Ticket canceled"],
+  ["link","Linked session"], ["revokeRetry","Retry revoked"],
+]);
+
+export function ticketDecision(e:WorkEvent, ticket:WorkTicket | undefined) {
+  if (e.kind!=="decision" || !ticket || ticket.id!==e.ticket || ticket.manager!==e.manager || e.proposalId || e.peer) return;
+  const command=e.text.split(" · ",1)[0];
+  const label=decisions.get(command);
+  const prefix=command+" · "+ticket.title;
+  if (!label || (e.text!==prefix && !e.text.startsWith(prefix+" "))) return;
+  return {label, note:e.text.slice(prefix.length).trim()};
+}

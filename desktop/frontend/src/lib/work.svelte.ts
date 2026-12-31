@@ -87,6 +87,7 @@ export class WorkStore {
   automation = $state<AutomationTemplate|"edit">();
   // A named automation, the empty string for the primary routine, or the full list.
   report = $state<string>();
+  ruleTarget = $state<{project?:string; rule?:string; labels?:string[]}>();
   setupForTicket = $state(false);
   seed = $state<Seed>({});
   draft = $state<Record<string, {
@@ -196,6 +197,7 @@ export class WorkStore {
       // A promotion opened from another workspace must not reopen an
       // abandoned editor when Work is visited again.
       if (this.page === "edit" || this.setupForTicket) this.go("tickets");
+      else if (this.page === "settings") this.go("chat",this.managerID,"",false);
       return nav.backFromWork();
     }
     this.go(previous.page, previous.manager, previous.ticket, false);
@@ -221,6 +223,7 @@ export class WorkStore {
     this.localBack = undefined;
     this.automation = undefined;
     this.report = undefined;
+    this.ruleTarget = undefined;
     this.proposalID = 0;
     this.focusEvent = 0;
     this.receipt = undefined;
@@ -240,6 +243,21 @@ export class WorkStore {
     this.go("proposal", p.manager);
     this.proposalID = p.id;
   }
+  // Settings overlays can open from any workspace, including over a live
+  // ticket or manager draft. Keep the same edit guard as the sidebar.
+  openRules(manager: string, project?: string, rule?: string, labels?:string[]) {
+    this.leave(() => {
+      const inWork = nav.view === "work";
+      nav.goWork();
+      this.go("settings",manager || "lola","",inWork);
+      const p=project && store.projects.find(p=>p.name===project);
+      if (!manager) {
+        if (project) this.seed={projects:[project]};
+        return;
+      }
+      if (!p || (p.kind!=="stack" && !p.stack && this.manager && managerAllows(this.manager,p))) this.ruleTarget = {project,rule,labels};
+    });
+  }
   editAutomation(manager: string, report?: string) {
     this.go("settings", manager);
     this.automation = "edit";
@@ -252,7 +270,7 @@ export class WorkStore {
     const similar=this.data.tickets.find(t=>t.projects.includes(proposal.project) && t.title.trim().toLowerCase()===proposal.title.trim().toLowerCase());
     return {manager,allowed,similar,quick:allowed && !similar && !proposal.issueId && !proposal.publishing};
   }
-  startTickets(tickets: WorkTicket[]) {
+  startTickets(tickets: WorkTicket[], reviewFor?:(shared:string)=>ConfirmRequest["review"]) {
     const m=this.data.managers.find(m=>m.id===tickets[0]?.manager);
     if (!m || m.paused || tickets.length>4 || this.saving || this.readError || confirm.request) return;
     if (tickets.some(t=>t.manager!==m.id || this.byID.get(t.id)?.rev!==t.rev || t.state!=="draft" || this.ticketEdits[t.id])) return;
@@ -262,9 +280,13 @@ export class WorkStore {
       const description=[projectNames(t.projects),project?.defaultBranch,name,project?.sandboxed ? "Docker" : "Host"].filter(Boolean).join(" · ");
       return {id:t.id,label:t.id+" · "+t.title,description,checked:true};
     });
+    const shared=items.every((item,i)=>tickets[i].projects[0]===tickets[0].projects[0] && item.description===items[0].description)
+      ? items[0].description : "";
+    const review=reviewFor?.(shared);
+    if (shared && review) for (const item of items) item.description="";
     confirm.ask({
       title:tickets.length===1 ? "Start work?" : "Start selected tickets?",
-      body:"Each selected ticket gets a coding session with the project’s permissions. Workers are asked to keep changes local. Agent usage may incur charges.",
+      review, body:review ? "" : "One session per ticket. Project permissions apply and usage may incur charges.",
       choices:{label:"Tickets",required:true,items},
       confirmLabel:"Start work",confirmVariant:"primary",
       onConfirm: checked=>{
@@ -514,7 +536,8 @@ export class WorkStore {
       if (token === this.serial) {
         this.error = String(e);
         if (/unknown Work action/i.test(this.error)) {
-          if (action.op==="saveManager") this.error="Update and restart the Lola daemon to save manager capabilities and triggers.";
+          if (action.op==="saveManagerRules") this.error="Update and restart the Lola daemon to save ticket rules.";
+          else if (action.op==="saveManager") this.error="Update and restart the Lola daemon to save manager capabilities and triggers.";
           if (action.op==="setContent" || action.op==="setProperty" || action.op==="startTickets") this.error="Update and restart the Lola daemon to make this change.";
           if (action.op==="acceptProposals") this.error="Update and restart the Lola daemon to add several tickets at once. You can still add each one individually.";
         }

@@ -77,7 +77,10 @@ The Makefile sets a repo-local `GOCACHE` so builds work in sandboxed shells.
    for on-demand help across projects, or create a manager for a specific job.
    Use [**Automations**](docs/work.md#recurring-checks) to follow dependency alerts,
    software releases or newly discovered competitors. Review suggestions in
-   **Needs you** or opt into automatic Lola drafts or Linear issues per automation.
+   **Needs you** or let an automation create Lola tickets or Linear issues.
+   Set up [**Ticket rules**](docs/work.md#ticket-rules) for a manager to pick up
+   matching **To do** tickets by project and label. Choose a local worker, a PR
+   for review or automatic merging within a file list after checks.
    From the terminal, use `lola work --help` and press **W** in the TUI to inspect
    managers, conversations, tickets and worker sessions.
 

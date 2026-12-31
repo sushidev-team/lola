@@ -11,7 +11,7 @@
   import { agoPhrase } from "$lib/time";
 
   let { manager, openSession }: { manager: WorkManager; openSession: (id:string) => void } = $props();
-  const automated = $derived(manager.autoPlan || reportsFor(manager).some(a=>a.timing.trigger!=="manual" && !a.disabled && !a.pages && !missingAccess(manager.capabilities,a)));
+  const automated = $derived(manager.autoPlan || manager.ticketRules?.some(r=>r.enabled) || reportsFor(manager).some(a=>a.timing.trigger!=="manual" && !a.disabled && !a.pages && !missingAccess(manager.capabilities,a)));
   const tickets = $derived(work.data.tickets.filter(t => t.manager === manager.id));
   const pending = $derived(work.questions.filter(q => q.manager === manager.id));
   const sessions = $derived(store.rosterSessions.filter(s => {

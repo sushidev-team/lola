@@ -1,10 +1,13 @@
 <script lang="ts">
   import { work, projectNames } from "$lib/work.svelte";
-  import type { WorkTicket } from "$lib/work";
+  import type { WorkManager, WorkTicket } from "$lib/work";
   import { confirm } from "$lib/confirm.svelte";
   import { store } from "$lib/store.svelte";
   import { agentName } from "$lib/homerows";
   import { ticketPlan, ticketSessions, type TicketAction } from "./ticketDetail";
+  import Checkbox from "../Checkbox.svelte";
+  import Icon from "../Icon.svelte";
+  import TicketLaunchHeader from "./TicketLaunchHeader.svelte";
   import Button from "../Button.svelte";
   import Select from "../Select.svelte";
   import Modal from "../Modal.svelte";
@@ -62,13 +65,27 @@
 
   // Capture the exact scope alongside the revision. A background refresh
   // while the confirmation is open must not swap in a different worker.
-  let scope = $state.raw<{id:string; title:string; project:string; branch:string; agent:string; environment:string; after:string}[]>([]);
+  let launch = $state.raw<{
+    title:string; manager?:WorkManager; retry:boolean; used:number; limit:number;
+    scope:{id:string; title:string; project:string; branch:string; agent:string; environment:string; after:string}[];
+  }>();
+  let retry = $state(false);
   function ask(current:WorkTicket, op: "start" | "retry" | "cancel" | "reopen") {
+    const verb = op === "retry" ? "Retry worker" : op === "cancel" ? "Cancel ticket" : op === "reopen" ? "Reopen ticket" : "Start work";
+    const title = verb + "?";
+    const subject = current.id + " · " + current.title;
+    if (op === "cancel" || op === "reopen") {
+      confirm.ask({
+        title, subject, confirmLabel:verb, confirmVariant: op === "cancel" ? "danger-solid" : "primary",
+        body: op === "cancel" ? "Withdraw queued launches for this ticket and its subtasks. Already running sessions will continue." : "Move this ticket back to To do and withdraw queued launches in the plan. Previous sessions remain available.",
+        onConfirm: () => void work.change({ op, ticketId:current.id, rev:current.rev }),
+      });
+      return;
+    }
     const { parent, root, children, batch, used } = ticketPlan(current);
-    const start = op === "start" || op === "retry";
     const offerRetry = op === "start" && !parent && !children.length && current.limit-used >= 2;
     const targets = op === "retry" ? [current] : batch;
-    if (start) scope = targets.map(v => {
+    const scope = targets.map(v => {
       const p = store.projectByName(v.projects[0]);
       return {
         id:v.id, title:v.title, project:projectNames(v.projects),
@@ -76,16 +93,12 @@
         environment:p?.sandboxed ? "Docker" : "Host", after:v.after.join(", "),
       };
     });
-    const verb = op === "retry" ? "Retry worker" : op === "cancel" ? "Cancel ticket" : op === "reopen" ? "Reopen ticket" : "Start work";
+    retry=false;
+    launch={title, manager:work.data.managers.find(m=>m.id===current.manager), scope, retry:offerRetry, used, limit:root.limit};
     confirm.ask({
-      title: verb + "?", subject: start && targets[0]===current ? undefined : current.id + " · " + current.title, confirmLabel:verb,
-      confirmVariant: op === "cancel" ? "danger-solid" : "primary",
-      body: start ? "Workers use each project’s tools and permissions. A worktree alone does not restrict publishing." + (scope.some(s=>s.after) ? " Dependent workers start after their dependencies finish." : "")
-        : op === "cancel" ? "Withdraw queued launches for this ticket and its subtasks. Already running sessions will continue." : "Move this ticket back to To do and withdraw queued launches in the plan. Previous sessions remain available.",
-      detail: start ? used + " of " + root.limit + " launches used, including retries. Agent usage may incur charges." : undefined,
-      review: start ? {content:launchScope,width:"540px"} : undefined,
-      choices: offerRetry ? {label:"Optional retry",items:[{id:"retry",label:"Retry once if I mark a stopped worker as failed",checked:false}]} : undefined,
-      onConfirm: checked => void work.change({ op, ticketId:current.id, rev:current.rev, retryOnce:(offerRetry && checked.includes("retry")) || undefined }),
+      title, subject: targets[0]===current ? undefined : subject, body:"",
+      confirmLabel:verb, confirmVariant:"primary", review:{header:launchHeader,content:launchScope,width:"500px"},
+      onConfirm: () => void work.change({ op, ticketId:current.id, rev:current.rev, retryOnce:(offerRetry && retry) || undefined }),
     });
   }
 
@@ -98,19 +111,36 @@
   }
 </script>
 
+{#snippet launchHeader()}
+  {#if launch}<TicketLaunchHeader title={launch.title} manager={launch.manager}/>{/if}
+{/snippet}
+
 {#snippet launchScope()}
-  <ul aria-label="Approved scope" class="selectable min-w-0 divide-y divide-edge border-y border-edge">
-    {#each scope as worker (worker.id)}
-      <li class="grid min-w-0 gap-1 py-3">
-        <p class="font-medium">{worker.id} · {worker.title}</p>
-        <div class="flex flex-wrap gap-x-3 gap-y-1 text-ink-2">
-          <span class="min-w-0 flex-1 basis-44">{worker.project} · {worker.branch}</span>
-          <span>{worker.agent} · {worker.environment}</span>
-        </div>
-        {#if worker.after}<p class="text-sm text-ink-2">After {worker.after}</p>{/if}
-      </li>
-    {/each}
-  </ul>
+  {#if launch}
+    <div class="grid min-w-0 gap-4 [overflow-wrap:anywhere]">
+      <ul aria-label="Approved scope" class="selectable grid min-w-0 divide-y divide-edge">
+        {#each launch.scope as worker (worker.id)}
+          <li class="grid min-w-0 gap-2 py-3 first:pt-0 last:pb-0">
+            <p class="text-[14px] leading-5 font-medium text-pretty"><span class="text-ink-2">{worker.id}</span> · {worker.title}</p>
+            <div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-ink-2">
+              <span class="flex min-w-0 items-center gap-1.5"><Icon name="folder" size={14} class="text-faint"/>{worker.project}</span>
+              <span class="flex min-w-0 items-center gap-1.5"><Icon name="git-branch" size={14} class="text-faint"/><span class="font-mono">{worker.branch}</span></span>
+              <span class="flex items-center gap-1.5"><Icon name="cpu" size={14} class="text-faint"/>{worker.agent} · {worker.environment}</span>
+            </div>
+            {#if worker.after}<p class="text-sm text-faint">Starts after {worker.after}</p>{/if}
+          </li>
+        {/each}
+      </ul>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-edge pt-3">
+        {#if launch.retry}
+          <label class="flex cursor-pointer items-center gap-2">
+            <Checkbox bind:checked={retry}/>Retry once if I mark it failed
+          </label>
+        {/if}
+        <span class="num ml-auto text-sm text-faint">{launch.scope.length===1 ? "Launch "+(launch.used+1)+" of "+launch.limit : launch.scope.length+" launches · "+(launch.limit-launch.used)+" available"}</span>
+      </div>
+    </div>
+  {/if}
 {/snippet}
 
 {#if prompt}

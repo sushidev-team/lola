@@ -47,6 +47,7 @@ it("keeps unfamiliar roles neutral and loops a custom gesture through its restin
     expect(generateCharacter(customKey(name,"",0)).row).toBe(6);
   }
   const scene={layers:[],frames:[[60,-20,0,0,0,0],[70,-40,30,18,4,10],[66,-35,-5,2,1,-2]]};
+  expect(sceneFrame(scene,-.004)).toEqual(scene.frames[0]);
   expect(sceneFrame(scene,0)).toEqual(scene.frames[0]);
   expect(sceneFrame(scene,2.8)).toEqual(scene.frames[0]);
   expect(sceneFrame(scene,2.8/6)[0]).toBeCloseTo(65);

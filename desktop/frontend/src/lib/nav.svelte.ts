@@ -87,7 +87,7 @@ class Nav {
   private workOrigin = $state<{view: View; project: string}>({view: "cockpit", project: ""});
   get workOriginName() {
     const labels: Record<View,string> = {
-      cockpit: "Code", detail: "Git", home: "Projects", team: "Team",
+      cockpit: "Runs", detail: "Git", home: "Projects", team: "Team",
       prpicker: "Pull requests", ticketpicker: "Start a ticket", work: "Work",
     };
     return labels[this.workOrigin.view];
@@ -102,8 +102,8 @@ class Nav {
     this.view = "work";
     this.dropFocus();
   }
-  // Back restores the workspace that opened Work. The explicit Code switch
-  // always returns to Code, regardless of where Work was opened.
+  // Back restores the workspace that opened Work. The explicit Runs switch
+  // always returns to Runs, regardless of where Work was opened.
   backFromWork() {
     if (this.view !== "work") return;
     const {view, project} = this.workOrigin;
@@ -173,7 +173,7 @@ class Nav {
   /** Bumped by the menu's ⌘L while the palette is open to toggle the selected result's actions. */
   commandOptions = $state(0);
   sidebarWidth = $state(readSidebarWidth());
-  /** The projects column's width: beside the sessions in Code, the whole sidebar in Git. */
+  /** The projects column's width: beside the sessions in Runs, the whole sidebar in Git. */
   projectsWidth = $state(readProjectsWidth());
   setProjectsWidth(width: number) {
     this.projectsWidth = clampProjectsWidth(width);
@@ -201,7 +201,7 @@ class Nav {
    */
   sidebarOpen = $state(readSidebar());
   /**
-   * The workspace the Code/Git switch has just been told to show, before the (heavier) navigation
+   * The workspace the main switch has just been told to show, before the (heavier) navigation
    * behind it has run. The interface reads `gitMode` so the sidebar, the switch and a loading shell
    * all change in the same frame as the click.
    */
