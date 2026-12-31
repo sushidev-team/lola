@@ -93,6 +93,20 @@ func (x *Image) recordOffers(q Turn, c Context, reply reportSuggestions) error {
 			return err
 		}
 	}
+	// Only the saved automation may label generated tickets. A proposal,
+	// manual preview or model response never supplies these labels.
+	var ticketLabels []string
+	if q.Output == "lola" {
+		m := x.Manager(q.Manager)
+		if m == nil || q.Op != "run" || q.CheckReport(m) != nil {
+			return stale
+		}
+		report, ok := m.reportByName(q.Report)
+		if !ok || q.Text != report.Routine || q.Ticket != "" || q.ReplyID != 0 {
+			return stale
+		}
+		ticketLabels = report.TicketLabels
+	}
 	var preview []string
 	if q.Preview == "" {
 		x.reply(q, c, reply.Summary)
@@ -165,8 +179,12 @@ func (x *Image) recordOffers(q Turn, c Context, reply reportSuggestions) error {
 		if err := x.decideProposal(Change{Op: "acceptProposal", ManagerID: q.Manager, Rev: q.Rev, ProposalID: p.ID, Task: p.Task}, c); err != nil {
 			return err
 		}
+		ticket := x.Tickets[len(x.Tickets)-1]
+		if len(ticketLabels) > 0 {
+			ticket.Labels = slices.Clone(ticketLabels)
+		}
 		if WorkerOutput(q.Output) {
-			if err := x.queueWorker(q, c, x.Tickets[len(x.Tickets)-1]); err != nil {
+			if err := x.queueWorker(q, c, ticket); err != nil {
 				return err
 			}
 		}

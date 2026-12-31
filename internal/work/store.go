@@ -24,6 +24,8 @@ type Capabilities struct {
 }
 
 type Manager struct {
+	TicketLabels    []string      `json:"ticketLabels,omitempty"`
+	TicketRules     []TicketRule  `json:"ticketRules,omitempty"`
 	Capabilities    *Capabilities `json:"capabilities,omitempty"`
 	RoutineName     string        `json:"routineName,omitempty"`
 	RoutineDisabled bool          `json:"routineDisabled,omitempty"`
@@ -70,7 +72,8 @@ type Manager struct {
 }
 
 type Ticket struct {
-	Delivery   string   `json:"delivery,omitempty"` // daemon-written display only, never a grant
+	ManualOnly bool     `json:"manualOnly,omitempty"` // daemon-owned, prevents rearming after revocation
+	Delivery   string   `json:"delivery,omitempty"`   // daemon-written display only, never a grant
 	RetryOnce  bool     `json:"retryOnce,omitempty"`
 	Comparison bool     `json:"comparison,omitempty"`
 	Winner     string   `json:"winner,omitempty"`
@@ -304,6 +307,9 @@ func (x *Image) Root(t *Ticket) *Ticket {
 func (x *Image) Touch(t *Ticket, now time.Time) {
 	t.Rev++
 	t.Updated = stamp(now)
+	if t.Parent == "" {
+		return
+	}
 	if p := x.Ticket(t.Parent); p != nil {
 		p.Rev++
 		p.Updated = t.Updated

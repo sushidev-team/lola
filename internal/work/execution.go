@@ -100,6 +100,9 @@ func (x *Image) BeginLaunch(id string, rev int, a Attempt, c Context) error {
 	if why := x.Eligibility(t, c); why != "" {
 		return errors.New(why)
 	}
+	if t.Delivery != "" && (a.Agent != x.Grants[id].Agent || a.Base == "" || a.Base != x.Deliveries[id].Project.Commit) {
+		return stale
+	}
 	if commit := x.Grants[id].Commit; commit != "" && a.Base != commit {
 		return stale
 	}

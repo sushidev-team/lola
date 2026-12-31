@@ -24,13 +24,9 @@ func (x *Image) workerProject(q Turn, c Context) (Project, error) {
 	if m == nil || q.CheckReport(m) != nil || !WorkerOutput(q.Output) || p.Commit == "" {
 		return Project{}, errors.New("worker permission or base revision is missing")
 	}
-	r := *m
-	if q.Report != "" {
-		index := slices.IndexFunc(m.Automations, func(a Automation) bool { return a.Name == q.Report })
-		if index < 0 {
-			return Project{}, stale
-		}
-		r = m.report(m.Automations[index])
+	r, ok := m.reportByName(q.Report)
+	if !ok {
+		return Project{}, stale
 	}
 	if err := r.validateDelivery(c, q.Output, q.Destination, true); err != nil {
 		return Project{}, err
@@ -66,7 +62,7 @@ func (x *Image) PatchSeen(alert string) bool { return x.Observed["fix:"+alert] !
 
 func (x *Image) PatchInProgress(project string) bool {
 	for _, d := range x.Deliveries {
-		if d.Project.ID == project && Publishes(d.Mode) {
+		if d.Rule == "" && d.Project.ID == project && Publishes(d.Mode) {
 			if t := x.Ticket(d.Ticket); t != nil && t.State != "done" && t.State != "cancelled" && t.State != "failed" {
 				return true
 			}

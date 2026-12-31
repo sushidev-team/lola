@@ -51,6 +51,18 @@ func (x *Image) setProperty(a Change, c Context) error {
 			}
 		}
 		t.Labels = labels
+		if d, ok := x.Deliveries[t.ID]; ok && d.Rule != "" && t.Delivery != "" && !x.DeliveryFinished(t) {
+			if _, ok := x.delivery(t, c.Projects[d.Project.ID]); !ok {
+				x.revokeDelivery(t, d, c.Now)
+				return nil
+			}
+		}
+	case "automation":
+		if t.State != "draft" || t.Parent != "" || len(t.Sessions) > 0 || t.Link != "" || len(x.Children(t.ID)) > 0 || t.Attempts != 0 {
+			return errors.New("choose an unstarted standalone ticket")
+		}
+		t.ManualOnly = a.Ticket.ManualOnly
+		t.Reason = ""
 	case "assignee", "project", "agent":
 		if t.State != "draft" || x.Root(t).State != "draft" || len(t.Sessions) > 0 || len(x.Children(t.ID)) > 0 {
 			return errors.New("edit the unstarted ticket or plan first")

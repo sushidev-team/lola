@@ -48,7 +48,7 @@ func (d *Daemon) workGrant(s session.Session, receipt bool) (work.Delivery, bool
 		lookup = x.DeliveryReceiptFor
 	}
 	grant, ok := lookup(s.ID, project)
-	if !ok || !work.Publishes(grant.Mode) || len(grant.Alerts) == 0 || len(grant.Manifests) == 0 || !workSHA.MatchString(grant.Project.Commit) {
+	if !ok || !validWorkDeliveryScope(grant) || !workSHA.MatchString(grant.Project.Commit) {
 		return none, false
 	}
 	for _, a := range slices.Backward(x.Attempts) {
@@ -62,6 +62,21 @@ func (d *Daemon) workGrant(s session.Session, receipt bool) (work.Delivery, bool
 		break
 	}
 	return none, false
+}
+
+// A ticket rule authorizes exact paths. An advisory authorizes its own
+// manifests and their companion files. Never mix the two permissions.
+func validWorkDeliveryScope(grant work.Delivery) bool {
+	if !work.Publishes(grant.Mode) {
+		return false
+	}
+	if grant.Rule == "" {
+		return len(grant.Files) == 0 && len(grant.Alerts) > 0 && len(grant.Manifests) > 0
+	}
+	if strings.TrimSpace(grant.Rule) == "" || grant.Report != "" || len(grant.Alerts) != 0 || len(grant.Manifests) != 0 {
+		return false
+	}
+	return grant.Mode == "pr" && len(grant.Files) == 0 || grant.Mode == "merge" && work.ValidRuleFiles(grant.Files)
 }
 
 func workPRMatches(s session.Session, grant work.Delivery) bool {
@@ -254,7 +269,14 @@ func (d *Daemon) advanceWorkHead(ctx context.Context, e queueEntry, method strin
 		return hold("The worker checkout must be clean and match the pull request.")
 	}
 	files, err := d.prModifiedFiles(read, e.repo, pr.Number, pr.BaseSHA, pr.HeadSHA)
-	if err != nil || !dependencyFilesOnly(files, grant.Manifests) {
+	if err != nil {
+		return hold("Cannot verify the GitHub diff. Only edits to existing files can merge automatically.")
+	}
+	if grant.Rule != "" {
+		if !work.ValidRuleFiles(files) || slices.ContainsFunc(files, func(file string) bool { return !slices.Contains(grant.Files, file) }) {
+			return hold("Review the GitHub diff. Every changed file must be listed in the ticket rule.")
+		}
+	} else if !dependencyFilesOnly(files, grant.Manifests) {
 		return hold("Review the GitHub diff. Only changes to the affected manifests and their lockfiles can merge automatically.")
 	}
 	if behind, err := d.behindBy(read, e.repo, e.base, pr.HeadSHA); err != nil || behind != 0 {

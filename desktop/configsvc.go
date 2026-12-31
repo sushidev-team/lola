@@ -845,6 +845,10 @@ type ProjectExecutionDTO struct {
 // values are the RESOLVED ones (see config.ResolveInheritance); Inherits says
 // which of them came from [defaults] rather than the project itself.
 type ProjectFormDTO struct {
+	// Omitted fields from older clients leave Linear routing unchanged.
+	WorkManager   *string `json:"workManager,omitempty"`
+	WorkAutoLabel *string `json:"workAutoLabel,omitempty"`
+
 	// Read-only, from disk so the editor works even when the daemon is down.
 	LinearDisabled bool `json:"linearDisabled,omitempty"`
 
@@ -974,6 +978,8 @@ func labelsDTO(in []string) []string {
 func projectDTO(p *config.Project) ProjectFormDTO {
 	hubChores := p.HubChores
 	return ProjectFormDTO{
+		WorkManager:        &p.WorkManager,
+		WorkAutoLabel:      &p.WorkAutoLabel,
 		Execution:          &ProjectExecutionDTO{GoalMode: p.GoalMode, Sandbox: p.Sandbox, Image: p.SandboxImage, Toolchains: nonNil(p.SandboxToolchains), Packages: nonNil(p.SandboxPackages)},
 		CommitInstructions: &p.CommitInstructions,
 
@@ -1039,16 +1045,19 @@ func projectDTO(p *config.Project) ProjectFormDTO {
 }
 
 func (s *ConfigService) SaveProject(dto ProjectFormDTO) error {
-	// The id is canonicalized here as well as in the form: this is the last gate
-	// before it becomes a directory name, and a client that skipped the frontend
-	// slug must not be able to write a name with a "/" in it.
-	name := config.Slug(dto.Name)
-	if name == "" {
-		return errors.New("project id is required — a label like \"Nori App\" becomes the id \"nori-app\"")
-	}
 	cfg, path, err := loadConfig()
 	if err != nil {
 		return err
+	}
+	// A persisted ID may predate slugs. Re-slugging it could edit another
+	// repository and redirect its worker or issue intake. Only new IDs are
+	// canonicalized here. RenameProject has already handled explicit renames.
+	name := dto.Name
+	if dto.IsNew {
+		name = config.Slug(name)
+	}
+	if name == "" {
+		return errors.New("project id is required — a label like \"Nori App\" becomes the id \"nori-app\"")
 	}
 	env, err := linesToEnv(dto.Env)
 	if err != nil {
@@ -1088,6 +1097,12 @@ func (s *ConfigService) SaveProject(dto ProjectFormDTO) error {
 	p.DefaultBranch = dto.DefaultBranch
 	p.BranchPrefix = dto.BranchPrefix
 	p.Agent = dto.Agent
+	if dto.WorkManager != nil {
+		p.WorkManager = strings.TrimSpace(*dto.WorkManager)
+	}
+	if dto.WorkAutoLabel != nil {
+		p.WorkAutoLabel = strings.TrimSpace(*dto.WorkAutoLabel)
+	}
 	if dto.CommitInstructions != nil {
 		p.CommitInstructions = strings.TrimSpace(*dto.CommitInstructions)
 	}

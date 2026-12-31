@@ -87,6 +87,15 @@ func (d *Daemon) handleWork(ctx context.Context, req protocol.Request) protocol.
 			return d.releaseWorkGoal(a)
 		}
 		c := d.workContext(ctx, a.Op == "done" || a.Op == "review")
+		if a.Op == "saveManagerRules" && !d.workStore.View().Replayed(a) {
+			for _, r := range a.Manager.TicketRules {
+				if r.Enabled {
+					if err := d.ruleProject(r, c.Projects[r.Destination.Repository], false); err != nil {
+						return protocol.Response{Error: err.Error()}
+					}
+				}
+			}
+		}
 		if err := d.pinManagerContext(ctx, a, &c); err != nil {
 			return protocol.Response{Error: err.Error()}
 		}
@@ -360,6 +369,7 @@ func (d *Daemon) workPass(ctx context.Context) {
 			active++
 		}
 	}
+	d.queueWorkRules(ctx, c)
 	ready := slices.Clone(d.workStore.View().Tickets)
 	slices.SortStableFunc(ready, func(a, b *work.Ticket) int { return b.Priority - a.Priority })
 	for _, t := range ready {
@@ -620,7 +630,7 @@ func (d *Daemon) tryWorkLaunch(ctx context.Context, t *work.Ticket, c work.Conte
 	branch := fmt.Sprintf("lola-work/%s-%d", strings.ToLower(t.ID), t.Attempts+1)
 	id := runtime.ManualSessionID(name, branch)
 	if d.sessionRecorded(id) {
-		return "Worker already exists. Inspect it in Code."
+		return "Worker already exists. Inspect it in Runs."
 	}
 	release, ok := d.reserveSlots(name, 1, cap, global)
 	if !ok {
@@ -632,7 +642,9 @@ func (d *Daemon) tryWorkLaunch(ctx context.Context, t *work.Ticket, c work.Conte
 	a := work.Attempt{Ticket: t.ID, Project: name, Branch: branch, Session: id, Agent: kind, Base: base}
 	d.workActive.Store(id, true)
 	var index int
+	var grant work.Delivery
 	err := d.workStore.Update(func(x *work.Image) error {
+		grant = x.Deliveries[t.ID]
 		index = len(x.Attempts)
 		return x.BeginLaunch(t.ID, t.Rev, a, c)
 	})
@@ -642,7 +654,9 @@ func (d *Daemon) tryWorkLaunch(ctx context.Context, t *work.Ticket, c work.Conte
 		return err.Error()
 	}
 	prompt := fmt.Sprintf("Work on local Lola ticket %s. Keep the patch local for review. Do not publish, push, merge, or modify any tracker. Report tests and unresolved questions. Use lola report blocked for blockers. If an independent follow-up needs a decision, propose it with lola report note and wait for approval. Do not start another worker.\n\n%s\n\n%s\n\nAcceptance criteria\n%s", t.ID, t.Title, t.Brief, t.Criteria) + d.workStore.View().Prerequisites(t)
-	if work.Publishes(t.Delivery) {
+	if work.Publishes(t.Delivery) && grant.Rule != "" {
+		prompt = ticketPRPrompt(t, grant, project.Repo, branch, project.DefaultBranch)
+	} else if work.Publishes(t.Delivery) {
 		prompt = dependencyPrompt(t, project.Repo, branch, project.DefaultBranch)
 	}
 	d.wg.Add(1)

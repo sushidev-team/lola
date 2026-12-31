@@ -413,6 +413,154 @@ func TestWorkDeliveryUsesNamedPermission(t *testing.T) {
 	}
 }
 
+func ruleDeliveryFixture(t *testing.T, mode string) (*Daemon, *fakeGitHub, session.Session) {
+	t.Helper()
+	d, gh, s := deliveryFixture(t, mode)
+	if err := d.workStore.Update(func(x *work.Image) error {
+		m, ticket := x.Managers[0], x.Tickets[0]
+		grant := x.Deliveries[ticket.ID]
+		grant.Rule, grant.Alerts, grant.Manifests = "rule-1", nil, nil
+		if mode == "merge" {
+			grant.Files = []string{"docs/intro.md", "docs/guide.md"}
+		}
+		x.Deliveries[ticket.ID] = grant
+		ticket.Labels = []string{"maintenance", "docs"}
+		m.Dependabot, m.Capabilities, m.Routine, m.ReportTimes = false, &work.Capabilities{}, "", nil
+		m.Output, m.Destination = "", work.Destination{}
+		m.TicketRules = []work.TicketRule{{
+			ID: grant.Rule, Enabled: true, Destination: work.WorkerDestination(grant.Project),
+			Mode: mode, Labels: slices.Clone(ticket.Labels), Files: slices.Clone(grant.Files),
+		}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return d, gh, s
+}
+
+func TestWorkDeliveryTicketRule(t *testing.T) {
+	for _, tt := range []struct {
+		name, mode string
+		files      []string
+	}{
+		{"human review", "pr", nil},
+		{"one allowed file", "merge", []string{"docs/intro.md"}},
+		{"all allowed files", "merge", []string{"docs/guide.md", "docs/intro.md"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			d, gh, s := ruleDeliveryFixture(t, tt.mode)
+			d.cfg.MergeQueue.Enabled = tt.mode == "pr"
+			if tt.mode == "pr" {
+				s.PR.ReviewDecision, gh.prs[s.Branch].ReviewDecision = "APPROVED", "APPROVED"
+				d.sessions.Upsert(s)
+			}
+			d.prModifiedFiles = func(context.Context, string, int, string, string) ([]string, error) {
+				if tt.mode == "pr" {
+					t.Fatal("PR-only rule reached automatic merge validation")
+				}
+				return tt.files, nil
+			}
+			d.runMergeQueue(t.Context())
+			x := d.workStore.View()
+			if tt.mode == "pr" {
+				if len(gh.merged()) != 0 || x.PendingMerge(s.ID) != "" || !strings.Contains(x.Tickets[0].Reason, "human review") {
+					t.Fatal("PR-only rule did not wait for review", gh.merged(), x.Tickets[0])
+				}
+			} else if !slices.Equal(gh.merged(), []int{s.PR.Number}) || x.PendingMerge(s.ID) == "" {
+				t.Fatal("missing merge for authorized file set", gh.merged(), x.Tickets[0])
+			}
+			gh.prs[s.Branch].State, gh.prs[s.Branch].MergedAt = "MERGED", time.Now()
+			d.observeNative(t.Context())
+			x = d.workStore.View()
+			if !x.DeliveryFinished(x.Tickets[0]) || x.PendingMerge(s.ID) != "" {
+				t.Fatal("missing ticket rule receipt", x.Tickets[0])
+			}
+		})
+	}
+}
+
+func TestWorkDeliveryTicketRuleFailsClosed(t *testing.T) {
+	for _, name := range []string{"empty diff", "another directory", "additional file", "case mismatch", "traversal", "duplicate", "unverified diff", "unknown review", "no CI", "rule disabled", "missing label", "permission changed during lookup"} {
+		t.Run(name, func(t *testing.T) {
+			d, gh, s := ruleDeliveryFixture(t, "merge")
+			d.cfg.MergeQueue.Enabled, d.cfg.MergeQueue.AllowNoChecks = true, true
+			files := []string{"docs/intro.md"}
+			var readErr error
+			switch name {
+			case "empty diff":
+				files = nil
+			case "another directory":
+				files = []string{"other/intro.md"}
+			case "additional file":
+				files = append(files, "docs/intro.md.bak")
+			case "case mismatch":
+				files = []string{"docs/Intro.md"}
+			case "traversal":
+				files = []string{"docs/../docs/intro.md"}
+			case "duplicate":
+				files = append(files, files[0])
+			case "unverified diff":
+				readErr = errors.New("incomplete or non-modification diff")
+			case "unknown review":
+				gh.prs[s.Branch].ReviewKnown = false
+			case "no CI":
+				gh.prs[s.Branch].SuccessfulCI = nil
+			case "rule disabled", "missing label":
+				if err := d.workStore.Update(func(x *work.Image) error {
+					if name == "rule disabled" {
+						x.Managers[0].TicketRules[0].Enabled = false
+					} else {
+						x.Tickets[0].Labels = []string{"docs"}
+					}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			case "permission changed during lookup":
+				read := d.prReadiness
+				d.prReadiness = func(ctx context.Context, repo string, number int) (scm.PRReadiness, error) {
+					if err := d.workStore.Update(func(x *work.Image) error {
+						id := x.Tickets[0].ID
+						g := x.Deliveries[id]
+						g.Files = []string{"docs/guide.md"}
+						x.Managers[0].TicketRules[0].Files = slices.Clone(g.Files)
+						x.Deliveries[id] = g
+						return nil
+					}); err != nil {
+						t.Fatal(err)
+					}
+					return read(ctx, repo, number)
+				}
+			}
+			d.prModifiedFiles = func(context.Context, string, int, string, string) ([]string, error) { return files, readErr }
+			d.runMergeQueue(t.Context())
+			if len(gh.merged()) != 0 || d.workStore.View().PendingMerge(s.ID) != "" {
+				t.Fatal("unsafe ticket rule merge")
+			}
+		})
+	}
+}
+
+func TestWorkDeliveryRejectsMixedScopes(t *testing.T) {
+	files := []string{"web/package.json"}
+	alerts := []string{"alert-1"}
+	for _, g := range []work.Delivery{
+		{Mode: "merge", Rule: "rule-1"},
+		{Mode: "merge", Rule: "rule-1", Files: []string{"docs/*"}},
+		{Mode: "pr", Rule: "rule-1", Files: files},
+		{Mode: "merge", Rule: "rule-1", Files: files, Report: "weekly"},
+		{Mode: "merge", Rule: "rule-1", Files: files, Alerts: alerts},
+		{Mode: "merge", Rule: "rule-1", Files: files, Manifests: files},
+		{Mode: "merge", Files: files, Alerts: alerts, Manifests: files},
+		{Mode: "merge", Files: files},
+		{Mode: "pr", Rule: "rule-1", Alerts: alerts, Manifests: files},
+	} {
+		if validWorkDeliveryScope(g) {
+			t.Fatalf("accepted conflicting grant %+v", g)
+		}
+	}
+}
+
 func TestDependencyFilesOnly(t *testing.T) {
 	if !dependencyFilesOnly([]string{"go.mod", "go.sum", "server/composer.lock", "client/pnpm-lock.yaml", "client/package.json"}, []string{"go.mod", "server/composer.lock", "client/pnpm-lock.yaml"}) {
 		t.Fatal("rejected recognized manifests and lockfiles")

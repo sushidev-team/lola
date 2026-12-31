@@ -120,7 +120,20 @@ func (x *Image) Apply(a Change, c Context) error {
 		return err
 	}
 	a.Text = strings.TrimSpace(a.Text)
+	// A separate verb prevents a pre-rules daemon from silently discarding
+	// a rule, and an older editor from changing a manager's standing grants.
+	if a.Op == "saveManager" || a.Op == "manager" {
+		old := x.Manager(a.Manager.ID)
+		if a.Manager.hasTicketPolicy() || old.hasTicketPolicy() {
+			return errors.New("review the manager’s ticket rules in an updated desktop app")
+		}
+	}
 	switch a.Op {
+	case "saveManagerRules":
+		if err := x.validateRuleSave(&a.Manager, a.Tickets, c); err != nil {
+			return err
+		}
+		fallthrough
 	case "saveManager":
 		// New clients use a separate verb so older daemons cannot silently
 		// discard capability denials, individual pauses or added triggers.
@@ -455,6 +468,7 @@ func (x *Image) changeTicket(a Change, c Context) error {
 			}
 		}
 		root.Winner = ""
+		t.ManualOnly = true
 		t.State = "draft"
 		t.Reason = ""
 		t.Evidence = ""
@@ -588,7 +602,17 @@ func (x *Image) saveManager(v Manager, c Context, generate bool) error {
 	if (v.OnAttention || v.OnCI) && (v.Routine == "" || (v.DailyRuns == 0 && v.routineHold() == nil)) {
 		return errors.New("attention routines need a prompt and a daily run limit")
 	}
+	v.TicketRules = slices.Clone(v.TicketRules)
+	for i := range v.TicketRules {
+		rule := &v.TicketRules[i]
+		rule.Labels = slices.Clone(rule.Labels)
+		rule.Files = slices.Clone(rule.Files)
+	}
+	v.TicketLabels = slices.Clone(v.TicketLabels)
 	v.Automations = slices.Clone(v.Automations)
+	for i := range v.Automations {
+		v.Automations[i].TicketLabels = slices.Clone(v.Automations[i].TicketLabels)
+	}
 	if err := v.validateReports(c); err != nil {
 		return err
 	}
@@ -641,10 +665,17 @@ func (x *Image) saveManager(v Manager, c Context, generate bool) error {
 		}
 		x.revokeRetries(m.ID, c.Now)
 		x.revokeDeliveries(m.ID, c.Now)
+		for _, t := range x.Tickets {
+			if t.Manager == m.ID && t.State == "draft" && strings.HasPrefix(t.Reason, RuleHoldPrefix) {
+				t.Reason = ""
+				x.Touch(t, c.Now)
+			}
+		}
 		if m.All != v.All || !slices.Equal(m.Projects, v.Projects) || !slices.Equal(m.Exclude, v.Exclude) {
 			for _, t := range x.Tickets {
 				if t.Manager == m.ID && t.State == "ready" {
 					t.State = "draft"
+					t.ManualOnly = true
 					delete(x.Grants, t.ID)
 					x.Root(t).State = "draft"
 					x.Touch(t, c.Now)
@@ -722,6 +753,7 @@ func (x *Image) saveTicket(a Ticket, c Context) error {
 		if t.Manager != a.Manager && len(t.Sessions) > 0 {
 			return errors.New("cannot move a ticket with existing sessions")
 		}
+		a.ManualOnly = t.ManualOnly
 		a.Comparison = t.Comparison
 		a.Created = t.Created
 		a.Sessions = t.Sessions
@@ -798,6 +830,7 @@ func (x *Image) duplicate(t *Ticket, c Context) error {
 				continue
 			}
 			v := *orig
+			v.ManualOnly = true
 			v.ID, v.Link, v.Parent = "", "", mapping[orig.Parent]
 			v.After = nil
 			for _, id := range orig.After {

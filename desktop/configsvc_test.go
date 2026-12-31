@@ -1569,3 +1569,38 @@ func TestSaveProjectRequirePlanInheritance(t *testing.T) {
 		t.Fatalf("override not saved: %v / %v", p.RequirePlan, p.Inherits.RequirePlan)
 	}
 }
+
+func TestSaveProjectWorkRoutingKeepsExistingIdentity(t *testing.T) {
+	writeTestConfig(t, minimalConfig+`[[project]]
+name="Okane"
+path="/repo/okane"
+work_manager="lola"
+work_auto_label_id="quick"
+`)
+	s := &ConfigService{}
+	dto, err := s.GetProject("Okane")
+	if err != nil || dto.WorkManager == nil || *dto.WorkManager != "lola" || dto.WorkAutoLabel == nil || *dto.WorkAutoLabel != "quick" {
+		t.Fatal("routing not exposed", dto, err)
+	}
+	for _, tc := range []struct {
+		manager, label         *string
+		wantManager, wantLabel string
+	}{
+		{nil, nil, "lola", "quick"},
+		{new("manager-3"), new("docs"), "manager-3", "docs"},
+		{new(""), new(""), "", ""},
+	} {
+		dto.WorkManager, dto.WorkAutoLabel = tc.manager, tc.label
+		if err := s.SaveProject(dto); err != nil {
+			t.Fatal(err)
+		}
+		cfg, _, err := loadConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := cfg.ProjectByName("Okane")
+		if p == nil || len(cfg.Projects) != 1 || p.WorkManager != tc.wantManager || p.WorkAutoLabel != tc.wantLabel {
+			t.Fatalf("unexpected routing: %+v", p)
+		}
+	}
+}

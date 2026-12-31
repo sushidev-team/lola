@@ -452,6 +452,12 @@ export interface ProjectExecutionDTO {
  */
 export interface ProjectFormDTO {
     /**
+     * Omitted fields from older clients leave Linear routing unchanged.
+     */
+    "workManager"?: string | null;
+    "workAutoLabel"?: string | null;
+
+    /**
      * Read-only, from disk so the editor works even when the daemon is down.
      */
     "linearDisabled"?: boolean;

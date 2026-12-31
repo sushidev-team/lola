@@ -81,6 +81,7 @@ func (x *Image) ReleaseGoal(a Change, now time.Time) (string, error) {
 		return "", errors.New("ticket is not owned by a Goal")
 	}
 	t.Link, t.Reason, t.State = "", "", "draft"
+	t.ManualOnly = true
 	x.Touch(t, now)
 	x.Add(now, t.Manager, t.ID, "decision", "Returned "+t.ID+" to draft from canceled Goal "+id, "")
 	return id, nil

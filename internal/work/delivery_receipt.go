@@ -9,6 +9,7 @@ import (
 
 func (d Delivery) SameGrant(other Delivery) bool {
 	return d.Ticket == other.Ticket && d.Manager == other.Manager && d.Report == other.Report &&
+		d.Rule == other.Rule && slices.Equal(d.Files, other.Files) &&
 		d.Mode == other.Mode && d.Rev == other.Rev && d.Project == other.Project &&
 		slices.Equal(d.Alerts, other.Alerts) && slices.Equal(d.Manifests, other.Manifests)
 }

@@ -14,6 +14,8 @@ type Delivery struct {
 	Rev                           int
 	Project                       Project
 	Alerts, Manifests             []string
+	Rule                          string   `json:",omitempty"` // mutually exclusive with report or dependency evidence
+	Files                         []string `json:",omitempty"`
 }
 
 func WorkerOutput(mode string) bool { return mode == "worker" || Publishes(mode) }
@@ -63,15 +65,20 @@ func (x *Image) delivery(t *Ticket, p Project) (Delivery, bool) {
 	if d.Project != p {
 		return Delivery{}, false
 	}
-	r := *m
-	if d.Report != "" {
-		index := slices.IndexFunc(m.Automations, func(a Automation) bool { return a.Name == d.Report })
-		if index < 0 {
+	if d.Rule != "" {
+		rule, _ := m.ticketRule(t)
+		if rule == nil || rule.ID != d.Rule || rule.Mode != d.Mode || d.Report != "" || len(d.Alerts)+len(d.Manifests) > 0 ||
+			t.ManualOnly || t.Agent != "" && t.Agent != p.Agent || !slices.Equal(d.Files, rule.Files) ||
+			rule.validate(m, Context{Projects: map[string]Project{p.ID: p}}) != nil {
 			return Delivery{}, false
 		}
-		r = m.report(m.Automations[index])
+		return d, true
 	}
-	if r.Output != d.Mode || r.Paused || !r.automatic() || r.routineHold() != nil ||
+	if len(d.Files) != 0 {
+		return Delivery{}, false
+	}
+	r, ok := m.reportByName(d.Report)
+	if !ok || r.Output != d.Mode || r.Paused || !r.automatic() || r.routineHold() != nil ||
 		r.validateDelivery(Context{Projects: map[string]Project{p.ID: p}}, r.Output, r.Destination, true) != nil {
 		return Delivery{}, false
 	}
@@ -130,25 +137,30 @@ func (x *Image) revokeDeliveries(manager string, now time.Time) {
 		if t == nil || t.State == "done" {
 			continue
 		}
-		// Revocation ends unattended actions immediately. A merge already
-		// submitted to GitHub can still return a receipt for that exact head.
-		if len(t.Sessions) == 1 && d.Mode == "merge" && x.PendingMerge(t.Sessions[0]) != "" {
-			t.Delivery = ""
-			t.Reason = "Automation stopped after requesting a merge. Check GitHub for confirmation."
-			x.Observed["delivery:"+t.Sessions[0]] = t.Reason
-		} else {
-			x.clearDelivery(t)
-			if Publishes(d.Mode) && len(t.Sessions) == 1 {
-				t.Reason = "Automatic delivery stopped. Review the worker and any open pull request."
-				x.Observed["delivery:"+t.Sessions[0]] = t.Reason
-			}
-		}
-		if t.State == "ready" {
-			delete(x.Grants, id)
-			t.State = "draft"
-			t.Reason = "Automation changed. Start manually or cancel this ticket."
-		}
-		x.Touch(t, now)
-		x.Add(now, manager, t.ID, "status", "Automatic work permission withdrawn. Existing workers continue.", "")
+		x.revokeDelivery(t, d, now)
 	}
+}
+
+func (x *Image) revokeDelivery(t *Ticket, d Delivery, now time.Time) {
+	// Revocation ends unattended actions immediately. A merge already
+	// submitted to GitHub can still return a receipt for that exact head.
+	if len(t.Sessions) == 1 && d.Mode == "merge" && x.PendingMerge(t.Sessions[0]) != "" {
+		t.Delivery = ""
+		t.Reason = "Automation stopped after requesting a merge. Check GitHub for confirmation."
+		x.Observed["delivery:"+t.Sessions[0]] = t.Reason
+	} else {
+		x.clearDelivery(t)
+		if Publishes(d.Mode) && len(t.Sessions) == 1 {
+			t.Reason = "Automatic delivery stopped. Review the worker and any open pull request."
+			x.Observed["delivery:"+t.Sessions[0]] = t.Reason
+		}
+	}
+	if t.State == "ready" {
+		delete(x.Grants, t.ID)
+		t.ManualOnly = true
+		t.State = "draft"
+		t.Reason = "Automation changed. Start manually or cancel this ticket."
+	}
+	x.Touch(t, now)
+	x.Add(now, t.Manager, t.ID, "status", "Automatic work permission withdrawn. Existing workers continue.", "")
 }

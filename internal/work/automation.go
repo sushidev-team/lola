@@ -10,23 +10,24 @@ import (
 // Additional reports share their manager's authorization, queue and daily cap.
 // Only the daemon advances their clocks and pending flags.
 type Automation struct {
-	AlsoOn      string      `json:"alsoOn,omitempty"`
-	ReportDays  []int       `json:"reportDays,omitempty"`
-	MonthDay    int         `json:"monthDay,omitempty"`
-	ReportTimes []string    `json:"reportTimes,omitempty"`
-	Interval    int         `json:"interval,omitempty"`
-	Web         bool        `json:"web,omitempty"`
-	LegacyPages string      `json:"pages,omitempty"` // Previous fixed watches require explicit reconfiguration.
-	Output      string      `json:"output,omitempty"`
-	Destination Destination `json:"destination,omitzero"`
-	Name        string      `json:"name"`
-	Prompt      string      `json:"prompt"`
-	Trigger     string      `json:"trigger"`
-	At          string      `json:"at,omitempty"`
-	Dependabot  bool        `json:"dependabot,omitempty"`
-	Disabled    bool        `json:"disabled,omitempty"`
-	LastRun     string      `json:"lastRun,omitempty"`
-	Pending     bool        `json:"pending,omitempty"`
+	TicketLabels []string    `json:"ticketLabels,omitempty"`
+	AlsoOn       string      `json:"alsoOn,omitempty"`
+	ReportDays   []int       `json:"reportDays,omitempty"`
+	MonthDay     int         `json:"monthDay,omitempty"`
+	ReportTimes  []string    `json:"reportTimes,omitempty"`
+	Interval     int         `json:"interval,omitempty"`
+	Web          bool        `json:"web,omitempty"`
+	LegacyPages  string      `json:"pages,omitempty"` // Previous fixed watches require explicit reconfiguration.
+	Output       string      `json:"output,omitempty"`
+	Destination  Destination `json:"destination,omitzero"`
+	Name         string      `json:"name"`
+	Prompt       string      `json:"prompt"`
+	Trigger      string      `json:"trigger"`
+	At           string      `json:"at,omitempty"`
+	Dependabot   bool        `json:"dependabot,omitempty"`
+	Disabled     bool        `json:"disabled,omitempty"`
+	LastRun      string      `json:"lastRun,omitempty"`
+	Pending      bool        `json:"pending,omitempty"`
 }
 
 func (m *Manager) resetReports(now time.Time) {
@@ -35,6 +36,14 @@ func (m *Manager) resetReports(now time.Time) {
 		a.LastRun = stamp(now)
 		a.Pending = false
 	}
+}
+
+// Both the selector and the source of labels are permissions. Older clients
+// that do not know about them must not silently remove or replace either.
+func (m *Manager) hasTicketPolicy() bool {
+	return m != nil && (len(m.TicketRules) > 0 || len(m.TicketLabels) > 0 || slices.ContainsFunc(m.Automations, func(a Automation) bool {
+		return len(a.TicketLabels) > 0
+	}))
 }
 
 // Destination pins the repository and the displayed Linear placement. The
@@ -50,6 +59,9 @@ type Destination struct {
 }
 
 func (m *Manager) validateOutput(c Context, mode string, target Destination, enabled bool) error {
+	if len(m.TicketLabels) > 0 && (mode != "lola" || !validRuleLabels(m.TicketLabels)) {
+		return errors.New("choose up to 20 distinct labels for automatic Lola tickets only")
+	}
 	switch mode {
 	case "", "review":
 	case "worker", "pr", "merge":
@@ -188,11 +200,26 @@ func (m *Manager) validateReports(c Context) error {
 	return nil
 }
 
+// An empty name identifies the original manager routine. A renamed or
+// removed automation must never fall back to that routine's permissions.
+func (m *Manager) reportByName(name string) (Manager, bool) {
+	if name == "" {
+		return *m, true
+	}
+	for _, a := range m.Automations {
+		if a.Name == name {
+			return m.report(a), true
+		}
+	}
+	return Manager{}, false
+}
+
 func (m *Manager) report(a Automation) Manager {
 	r := *m
 	r.Automations = nil
 	r.RoutineName, r.RoutineDisabled = a.Name, a.Disabled
 	r.Web, r.Output, r.Destination = a.Web, a.Output, a.Destination
+	r.TicketLabels = a.TicketLabels
 	r.LegacyPages = a.LegacyPages
 	r.Routine, r.LastRun, r.Dependabot = a.Prompt, a.LastRun, a.Dependabot
 	r.Interval, r.ReportTimes, r.ReportDays, r.MonthDay = a.Interval, a.ReportTimes, a.ReportDays, a.MonthDay
@@ -238,13 +265,9 @@ func (q Turn) CheckReport(m *Manager) error {
 	if m == nil || m.ID != q.Manager || m.Paused || m.Rev != q.Rev {
 		return stale
 	}
-	r := *m
-	if q.Report != "" {
-		i := slices.IndexFunc(m.Automations, func(a Automation) bool { return a.Name == q.Report })
-		if i < 0 {
-			return stale
-		}
-		r = m.report(m.Automations[i])
+	r, ok := m.reportByName(q.Report)
+	if !ok {
+		return stale
 	}
 	if err := r.routineHold(); err != nil {
 		return err
