@@ -62,6 +62,19 @@ jobs:
       # more than it used to: internal/panebus runs a vtterm.Term per pane
       # INSIDE the daemon and closes one on every pane teardown, so that
       # lifecycle is now on the daemon's own path.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/frontend/package-lock.json
+
+      - name: Build embedded desktop and browser UI
+        run: make web
+
+      - name: Check browser sign-in and host controls
+        working-directory: desktop/frontend
+        run: npm test -- --maxWorkers=2 src/web src/lib/components/WebAccess.test.ts
+
       - name: packages
         id: pkgs
         run: |
@@ -93,7 +106,7 @@ jobs:
           go test -race -count=1 ./...
 
   darwin:
-    # macOS, not Linux: the desktop package imports wails/v3, whose webview
+    # macOS, not Linux: desktop/app imports wails/v3, whose webview
     # backend needs GTK4/WebKitGTK dev libs (via pkg-config) on Linux but only
     # the built-in Cocoa/WebKit frameworks on macOS. lola-desktop ships macOS
     # only (see release.yml, also macos-latest), so `go vet/build/test` here

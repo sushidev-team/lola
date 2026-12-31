@@ -27,11 +27,11 @@ import * as $models from "./models.js";
  * Only an explicit ask from the desktop supplies input. No review or agent pane is involved.
  */
 export function AskQuestion(sessionID: string, question: string, evidence: string): $CancellablePromise<string> {
-    return $Call.ByID(2311937606, sessionID, question, evidence);
+    return $Call.ByID(3341359425, sessionID, question, evidence);
 }
 
 export function AutoTestLogin(session: string, url: string, project: string, name: string, frameOrigin: string): $CancellablePromise<devlogin$0.Credentials | null> {
-    return $Call.ByID(1858931279, session, url, project, name, frameOrigin);
+    return $Call.ByID(4182925592, session, url, project, name, frameOrigin);
 }
 
 /**
@@ -41,39 +41,39 @@ export function AutoTestLogin(session: string, url: string, project: string, nam
  * when the app generates them from its upstream Host.
  */
 export function Open(session: string, url: string): $CancellablePromise<string> {
-    return $Call.ByID(2710759037, session, url);
+    return $Call.ByID(3408311488, session, url);
 }
 
 /**
  * OpenNative opens an isolated session page on its original browser origin.
  */
 export function OpenNative(session: string, url: string): $CancellablePromise<preview$0.NativeRoute> {
-    return $Call.ByID(371622466, session, url);
+    return $Call.ByID(3588264955, session, url);
 }
 
 export function RemoveTestLogin(session: string, url: string, project: string, name: string): $CancellablePromise<void> {
-    return $Call.ByID(3556264030, session, url, project, name);
+    return $Call.ByID(2050820473, session, url, project, name);
 }
 
 /**
  * SaveAnnotationImage stores the cropped WebKit snapshot with the session's other attachments.
  */
 export function SaveAnnotationImage(worktree: string, encoded: string): $CancellablePromise<string> {
-    return $Call.ByID(2962026070, worktree, encoded);
+    return $Call.ByID(297755525, worktree, encoded);
 }
 
 export function SaveTestLogin(session: string, url: string, project: string, profile: devlogin$0.Profile, password: string, editing: boolean): $CancellablePromise<void> {
-    return $Call.ByID(725504077, session, url, project, profile, password, editing);
+    return $Call.ByID(3504943810, session, url, project, profile, password, editing);
 }
 
 export function SetAutoLogin(session: string, url: string, project: string, name: string, enabled: boolean): $CancellablePromise<void> {
-    return $Call.ByID(3102129737, session, url, project, name, enabled);
+    return $Call.ByID(468114756, session, url, project, name, enabled);
 }
 
 export function TestLogins(session: string, url: string): $CancellablePromise<$models.TestLoginList> {
-    return $Call.ByID(664090791, session, url);
+    return $Call.ByID(785335830, session, url);
 }
 
 export function UseTestLogin(session: string, url: string, project: string, name: string, frameOrigin: string): $CancellablePromise<devlogin$0.Credentials> {
-    return $Call.ByID(1568324993, session, url, project, name, frameOrigin);
+    return $Call.ByID(1491963828, session, url, project, name, frameOrigin);
 }

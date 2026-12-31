@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ConfigService } from "@bindings/desktop";
+  import { pickHostPath } from "$lib/pickHostPath";
   import Button from "./Button.svelte";
   import Icon from "./Icon.svelte";
 
@@ -31,7 +31,7 @@
     const before = value;
     try {
       const start = (before ?? "").trim();
-      const chosen = await (kind === "folder" ? ConfigService.PickFolder(start) : ConfigService.PickFile(start));
+      const chosen = await pickHostPath(start, kind);
       // A late dialog result must not replace a newer value supplied by a parent.
       if (chosen && value === before) {
         change(chosen);

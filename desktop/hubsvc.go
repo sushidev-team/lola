@@ -1,4 +1,4 @@
-package main
+package desktop
 
 import (
 	"encoding/json"
@@ -20,7 +20,14 @@ import (
 // form to the daemon and no further. The daemon never logs, echoes or returns
 // it, and Wails logs a bound call's arguments only at debug level, which
 // desktop/main.go does not enable.
-type HubService struct{}
+type HubService struct {
+	// A trust change detaches streams owned by this app instance.
+	detachShareOwner func(string)
+}
+
+func NewHubService(term *TermService) *HubService {
+	return &HubService{detachShareOwner: term.remote.DetachOwner}
+}
 
 // Timeouts per command class. Join is bounded by the daemon at 60s
 // (hubJoinTimeout); the margin covers the socket round-trip. Board and org
@@ -312,8 +319,8 @@ func (s *HubService) ShareUntrust(a protocol.ShareUntrustArgs) (protocol.ShareMe
 	err := hubCall(protocol.CmdShareUntrust, a, &d, hubViewTimeout)
 	// Whatever the daemon answered: removing someone I attach to ends what is attached
 	// now, even when the removal could not be saved (the pin file would still say so).
-	if (a.Trust || !a.Allow) && detachShareOwner != nil {
-		detachShareOwner(a.DeviceID)
+	if (a.Trust || !a.Allow) && s.detachShareOwner != nil {
+		s.detachShareOwner(a.DeviceID)
 	}
 	if d.Members == nil {
 		d.Members = []protocol.ShareMemberInfo{}

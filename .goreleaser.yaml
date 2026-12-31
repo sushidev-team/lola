@@ -7,6 +7,7 @@ project_name: lola
 before:
   hooks:
     - go mod download
+    - make web
 
 builds:
   - id: lola

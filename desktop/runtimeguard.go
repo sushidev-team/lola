@@ -1,4 +1,4 @@
-package main
+package desktop
 
 import (
 	"net/http"
@@ -9,7 +9,7 @@ import (
 // runtimeCallPath is where every bound service call arrives.
 const runtimeCallPath = "/wails/runtime"
 
-// runtimeCallGuard keeps a widget from calling lola's services.
+// RuntimeCallGuard keeps a widget from calling lola's services.
 //
 // A widget is agent-written code in a sandboxed frame, and the sandbox does not stop a frame
 // navigating itself. Wails' transport reads the object, method and args from the query string
@@ -26,7 +26,7 @@ const runtimeCallPath = "/wails/runtime"
 // Middleware runs ahead of the transport's handler in application.New. Wails' code decides
 // all of this, so TestRuntimeGuardWasReviewedForThisWails fails on an upgrade until someone
 // has read the new transport again.
-func runtimeCallGuard(next http.Handler) http.Handler {
+func RuntimeCallGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == runtimeCallPath && !isRuntimeCall(r) {
 			http.Error(w, "Forbidden", http.StatusForbidden)

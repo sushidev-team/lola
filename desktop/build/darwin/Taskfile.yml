@@ -41,7 +41,7 @@ tasks:
       - sh: '{{if eq .OBFUSCATED "true"}}command -v garble >/dev/null 2>&1{{else}}true{{end}}'
         msg: "garble is required for obfuscated builds. Install it with: go install mvdan.cc/garble@v0.16.0 (requires Go 1.24+). See https://github.com/burrowers/garble/releases for version/toolchain compatibility."
     cmds:
-      - '{{if eq .OBFUSCATED "true"}}garble {{.GARBLE_ARGS}} build{{else}}go build{{end}} {{.BUILD_FLAGS}} -o "{{.OUTPUT}}"'
+      - '{{if eq .OBFUSCATED "true"}}garble {{.GARBLE_ARGS}} build{{else}}go build{{end}} {{.BUILD_FLAGS}} -o "{{.OUTPUT}}" ./app'
     vars:
       # VERSION is injected into main.version for the in-app update checker
       # (defaults to "dev" for local builds; the release workflow passes the git
@@ -154,16 +154,18 @@ tasks:
     summary: Packages the application into a `.app` bundle
     deps:
       - task: build
-      - task: build:cli
     cmds:
+      # Both binaries embed the same freshly built frontend.
+      - task: build:cli
       - task: create:app:bundle
 
   package:universal:
     summary: Packages darwin universal binary (arm64 + amd64)
     deps:
       - task: build:universal
-      - task: build:cli
     cmds:
+      # Both binaries embed the same freshly built frontend.
+      - task: build:cli
       - task: create:app:bundle
 
 

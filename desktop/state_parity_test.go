@@ -1,4 +1,4 @@
-package main
+package desktop
 
 // Anti-drift pin for the status vocabularies: theme.ts mirrors Go's
 // internal/state tables with no compiler in common, so a text read of the real

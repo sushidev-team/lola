@@ -1291,6 +1291,10 @@ func (d *Daemon) handleReload(ctx context.Context) error {
 	// Display names, dev commands and the project list feed the watched topics.
 	d.watch.PokeGlobal(pokeSessionsAll | pokeProjects | pokeStatus)
 	d.logf("", "config reloaded")
+	// Always re-read the credential file, even when only the password changed.
+	if err := d.syncWeb(); err != nil {
+		return fmt.Errorf("config reloaded but web access is unavailable: %w", err)
+	}
 	return nil
 }
 

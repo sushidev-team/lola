@@ -5,10 +5,23 @@ export GOCACHE := $(CURDIR)/.gocache
 # which sandboxed shells cannot write to.
 export GOFLAGS := -mod=mod -buildvcs=false
 
-.PHONY: build build-linux sandbox-image test vet fmt fmtcheck tidy check clean daemon daemon-dev mobile-sim mobile-device mobile-wireless desktop-dev
+.PHONY: build web build-linux sandbox-image test vet fmt fmtcheck tidy check clean daemon daemon-dev mobile-sim mobile-device mobile-wireless desktop-dev
 
-build:
+build: web
 	go build -o lola .
+
+# The daemon embeds both entry points. A plain go build on a fresh checkout
+# still works for headless installs and the sandbox image.
+FRONTEND := desktop/frontend
+web: $(FRONTEND)/dist/web.html
+
+$(FRONTEND)/node_modules/.package-lock.json: $(FRONTEND)/package-lock.json $(FRONTEND)/package.json
+	cd $(FRONTEND) && npm ci
+
+$(FRONTEND)/dist/web.html: $(FRONTEND)/node_modules/.package-lock.json \
+    $(wildcard $(FRONTEND)/*.html $(FRONTEND)/*.ts $(FRONTEND)/*.js) \
+    $(shell find $(FRONTEND)/src $(FRONTEND)/bindings $(FRONTEND)/public -type f)
+	cd $(FRONTEND) && npm run build
 
 # build-linux cross-compiles the lola that a SANDBOXED agent's hooks run inside
 # its container ([sandbox].lola_bin). The container's architecture follows the
@@ -68,7 +81,7 @@ clean:
 # `lola run` all resolve `lola` from PATH, not ./lola, so `make build` alone
 # never reaches them. A running daemon keeps the inode it started with: the new
 # build is not live until it restarts.
-daemon:
+daemon: web
 	GOCACHE=$(GOCACHE) GOFLAGS='$(GOFLAGS)' go install .
 
 # The same, then run it in the foreground (^C stops it).

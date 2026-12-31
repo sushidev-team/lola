@@ -4,6 +4,7 @@
 // call `store.kill(id)` — they never touch the bindings directly.
 
 import { Events } from "@wailsio/runtime";
+import { browserUI, followLink } from "./browser";
 import { SvelteMap } from "svelte/reactivity";
 import { removeListedProjects } from "./projectlists.svelte";
 import { needsDiscard, type GitWorktree } from "./projectgit";
@@ -861,6 +862,7 @@ class Store {
   // unhandled rejection and the click would look like it did nothing.
   async openURL(url: string) {
     try {
+      if (browserUI) return followLink(url);
       await DaemonService.OpenURL(url);
     } catch (err) {
       this.setFlash(String(err), "bad");
@@ -868,6 +870,11 @@ class Store {
   }
   async openFolder(path: string) {
     try {
+      if (browserUI) {
+        await navigator.clipboard.writeText(path);
+        this.setFlash("Copied host folder path", "good");
+        return;
+      }
       await DaemonService.OpenFolder(path);
     } catch (err) {
       this.setFlash(String(err), "bad");

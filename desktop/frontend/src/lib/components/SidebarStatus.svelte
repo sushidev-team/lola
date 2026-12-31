@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browserUI, signOut } from "$lib/browser";
   import GlyphIcon from "$lib/components/GlyphIcon.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import { store } from "$lib/store.svelte";
@@ -61,7 +62,11 @@
     <span class="truncate">{daemonText}</span>
   </Button>
 
-  {#if store.alive}
+  {#if browserUI}
+    <Button icon title="Sign out" aria-label="Sign out" onclick={() => void signOut().catch(err => store.setFlash(String(err), "bad"))}>
+      <Icon name="log-out" size={14} />
+    </Button>
+  {:else if store.alive}
     <!-- Revealed on row hover: two low-frequency, one-way controls that should
          not sit permanently under the cursor's path. -->
     <!-- COLLAPSED to zero width at rest, not merely transparent: an invisible

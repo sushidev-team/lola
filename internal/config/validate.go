@@ -235,6 +235,9 @@ func (c *Config) Validate() error {
 	errs = append(errs, c.validateGoalMode()...)
 	errs = append(errs, c.validateStacks()...)
 	errs = append(errs, c.validateRemote()...)
+	if _, err := c.Web.Address(); err != nil {
+		errs = append(errs, err)
+	}
 	errs = append(errs, c.validateLinearAgent()...)
 	errs = append(errs, c.validateSSHHosts()...)
 	errs = append(errs, c.validateHub()...)

@@ -1,4 +1,4 @@
-package main
+package desktop
 
 import (
 	"errors"
@@ -35,7 +35,7 @@ func (s *PreviewService) snapshot() (protocol.SessionsData, error) {
 	if err == nil {
 		retired := s.srv.Retain(func(id, origin string) bool { return ownsPreviewOrigin(d, id, origin) })
 		for _, token := range retired {
-			setNativeLease(token, "", "")
+			native.Lease(token, "", "")
 		}
 	}
 	return d, err
@@ -88,7 +88,7 @@ func (s *PreviewService) OpenNative(session, url string) (preview.NativeRoute, e
 	}
 	route, err := s.srv.OpenNative(session, url)
 	if err == nil {
-		setNativeLease(route.Token, route.URL, route.Port)
+		native.Lease(route.Token, route.URL, route.Port)
 	}
 	return route, err
 }

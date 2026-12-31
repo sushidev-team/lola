@@ -16,5 +16,5 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 export function Publish(current: $models.DesktopContext): $CancellablePromise<void> {
-    return $Call.ByID(2975428165, current);
+    return $Call.ByID(1480816574, current);
 }

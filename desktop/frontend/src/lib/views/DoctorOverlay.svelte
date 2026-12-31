@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browserUI } from "$lib/browser";
   import Icon from "$lib/components/Icon.svelte";
   import { onMount } from "svelte";
   import { nav } from "$lib/nav.svelte";
@@ -68,7 +69,7 @@
 
   onMount(() => {
     void run();
-    void loadCLI();
+    if (!browserUI) void loadCLI();
   });
 
   // An action that opens a form replaces this overlay; one that does not

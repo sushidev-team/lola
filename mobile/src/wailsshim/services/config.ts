@@ -25,6 +25,19 @@ export function UseHomebrewPHP(_project: string, _minor: string, _previous: stri
   return unsupported("ConfigService.UseHomebrewPHP", CONFIG);
 }
 
+// Recovery and login changes are restricted to the desktop host.
+export function WebAccess(): Promise<M.WebAccessDTO> {
+  return unsupported("ConfigService.WebAccess", CONFIG);
+}
+
+export function ConfigureWebAccess(_bind: string, _port: number, _username: string, _password: string): Promise<void> {
+  return unsupported("ConfigService.ConfigureWebAccess", CONFIG);
+}
+
+export function DisableWebAccess(): Promise<void> {
+  return unsupported("ConfigService.DisableWebAccess", CONFIG);
+}
+
 /** LOCAL: a connected daemon has a config, and `false` would start a wizard that configures a Mac. */
 export function ConfigExists(): Promise<boolean> {
   return Promise.resolve(true);
@@ -326,6 +339,9 @@ export const ROUTES: Routes<typeof Gen.ConfigService> = {
   ClearSandboxToken: { kind: "platform", reason: CONFIG },
   UseHomebrewPHP: { kind: "platform", reason: CONFIG },
   ConfigExists: { kind: "local" },
+  WebAccess: { kind: "platform", reason: CONFIG },
+  ConfigureWebAccess: { kind: "platform", reason: CONFIG },
+  DisableWebAccess: { kind: "platform", reason: CONFIG },
   AddStackMembersFromFolder: { kind: "platform", reason: CONFIG },
   CreateStack: { kind: "platform", reason: CONFIG },
   CreateStackFromFolder: { kind: "platform", reason: CONFIG },

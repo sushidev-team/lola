@@ -1,4 +1,4 @@
-package main
+package desktop
 
 import (
 	"github.com/sushidev-team/lola/internal/config"

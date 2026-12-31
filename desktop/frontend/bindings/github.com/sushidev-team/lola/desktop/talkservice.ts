@@ -34,49 +34,49 @@ import * as $models from "./models.js";
  * path: image data first, then a copied file. Nothing else on the clipboard is read or kept.
  */
 export function AttachClipboardImage(worktree: string): $CancellablePromise<$models.ImageAttachment> {
-    return $Call.ByID(2591469685, worktree);
+    return $Call.ByID(3524268046, worktree);
 }
 
 /**
  * AttachImageFile copies an image file into a session's folder and answers the copy's path.
  */
 export function AttachImageFile(worktree: string, src: string): $CancellablePromise<$models.ImageAttachment> {
-    return $Call.ByID(1780713357, worktree, src);
+    return $Call.ByID(2477436740, worktree, src);
 }
 
 /**
  * Choose presses one key on a prompt, pinned to the hash of what the human read.
  */
 export function Choose(a: protocol$0.AgentChooseArgs): $CancellablePromise<protocol$0.AgentChooseData> {
-    return $Call.ByID(2716112630, a);
+    return $Call.ByID(3857869441, a);
 }
 
 /**
  * Ended lists the sessions whose story is still readable after they left the list.
  */
 export function Ended(): $CancellablePromise<protocol$0.EndedSessionsData> {
-    return $Call.ByID(2276241249);
+    return $Call.ByID(13079716);
 }
 
 /**
  * Feed reads part of the agent's log. Every field of it is a claim.
  */
 export function Feed(a: protocol$0.AgentFeedArgs): $CancellablePromise<protocol$0.AgentFeedData> {
-    return $Call.ByID(379654911, a);
+    return $Call.ByID(57518484, a);
 }
 
 /**
  * FeedOutput reads one tool call's output, sanitized and capped, on a human's request.
  */
 export function FeedOutput(a: protocol$0.AgentFeedOutputArgs): $CancellablePromise<protocol$0.AgentFeedOutputData> {
-    return $Call.ByID(2605766258, a);
+    return $Call.ByID(2762783321, a);
 }
 
 /**
  * QueueRelease is "Send them": it ends the hold after a Stop and tries the next batch.
  */
 export function QueueRelease(a: protocol$0.AgentQueueReleaseArgs): $CancellablePromise<protocol$0.AgentSayData> {
-    return $Call.ByID(1323536275, a);
+    return $Call.ByID(3795225612, a);
 }
 
 /**
@@ -84,33 +84,33 @@ export function QueueRelease(a: protocol$0.AgentQueueReleaseArgs): $CancellableP
  * inside this session's image folder, even if a worker has replaced a file with a symlink.
  */
 export function ReadAttachmentImage(worktree: string, path: string): $CancellablePromise<string> {
-    return $Call.ByID(1169090519, worktree, path);
+    return $Call.ByID(1986357934, worktree, path);
 }
 
 /**
  * Say speaks to the agent: delivered now if it is provably resting, queued otherwise.
  */
 export function Say(a: protocol$0.AgentSayArgs): $CancellablePromise<protocol$0.AgentSayData> {
-    return $Call.ByID(3491283102, a);
+    return $Call.ByID(525245323, a);
 }
 
 /**
  * Setting sends a model setting only at a freshly verified empty, idle prompt.
  */
 export function Setting(a: protocol$0.AgentSettingArgs): $CancellablePromise<protocol$0.AgentSettingData> {
-    return $Call.ByID(3597224793, a);
+    return $Call.ByID(178070708, a);
 }
 
 /**
  * State is the viewed session's live state, from a fresh look at its pane.
  */
 export function State(a: protocol$0.TalkStateArgs): $CancellablePromise<protocol$0.TalkStateData> {
-    return $Call.ByID(1733693924, a);
+    return $Call.ByID(1366956797, a);
 }
 
 /**
  * Stop ends this turn. It stops nothing running on a host and holds what is queued.
  */
 export function Stop(a: protocol$0.AgentStopArgs): $CancellablePromise<protocol$0.AgentStopData> {
-    return $Call.ByID(2427809051, a);
+    return $Call.ByID(2132988736, a);
 }

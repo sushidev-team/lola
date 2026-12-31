@@ -31,14 +31,14 @@ import * as $models from "./models.js";
  * Board lists the org's chores. State "" = every state; fresh skips the cache.
  */
 export function Board(a: protocol$0.HubBoardArgs): $CancellablePromise<protocol$0.HubBoardData> {
-    return $Call.ByID(1986482386, a);
+    return $Call.ByID(933551797, a);
 }
 
 /**
  * Claim takes one item now and starts its session.
  */
 export function Claim(a: protocol$0.HubClaimArgs): $CancellablePromise<protocol$0.HubClaimData> {
-    return $Call.ByID(1029525406, a);
+    return $Call.ByID(2832104777, a);
 }
 
 /**
@@ -47,7 +47,7 @@ export function Claim(a: protocol$0.HubClaimArgs): $CancellablePromise<protocol$
  * carried from the form to the daemon and no further.
  */
 export function CreateTeam(a: protocol$0.HubCreateTeamArgs): $CancellablePromise<protocol$0.HubCreateTeamData> {
-    return $Call.ByID(3677264175, a);
+    return $Call.ByID(3145848798, a);
 }
 
 /**
@@ -55,7 +55,7 @@ export function CreateTeam(a: protocol$0.HubCreateTeamArgs): $CancellablePromise
  * hostname reduced to what enrollment accepts. Local, no daemon needed.
  */
 export function DefaultDeviceName(): $CancellablePromise<string> {
-    return $Call.ByID(4096362550);
+    return $Call.ByID(3224038705);
 }
 
 /**
@@ -63,35 +63,35 @@ export function DefaultDeviceName(): $CancellablePromise<string> {
  * a one-time token: the frontend shows it once and keeps it nowhere.
  */
 export function Invite(a: protocol$0.HubInviteArgs): $CancellablePromise<protocol$0.HubInviteData> {
-    return $Call.ByID(2619375971, a);
+    return $Call.ByID(1502979074, a);
 }
 
 /**
  * Join enrolls this machine with a hub. The token is trimmed and sent once.
  */
 export function Join(a: protocol$0.HubJoinArgs): $CancellablePromise<protocol$0.HubJoinData> {
-    return $Call.ByID(2541644734, a);
+    return $Call.ByID(213215671, a);
 }
 
 /**
  * Kinds lists every chore kind this build knows, in hubproto's order.
  */
 export function Kinds(): $CancellablePromise<$models.HubKindDTO[] | null> {
-    return $Call.ByID(3774390101);
+    return $Call.ByID(3792438346);
 }
 
 /**
  * Leave drops the hub identity; forgetKey also deletes the device key.
  */
 export function Leave(forgetKey: boolean): $CancellablePromise<protocol$0.HubLeaveData> {
-    return $Call.ByID(1388866921, forgetKey);
+    return $Call.ByID(3047948226, forgetKey);
 }
 
 /**
  * Org lists the org's devices and the current policy version.
  */
 export function Org(): $CancellablePromise<protocol$0.HubOrgData> {
-    return $Call.ByID(1933003256);
+    return $Call.ByID(4252608267);
 }
 
 /**
@@ -99,14 +99,14 @@ export function Org(): $CancellablePromise<protocol$0.HubOrgData> {
  * created there without a create code.
  */
 export function ProbeHub(url: string): $CancellablePromise<protocol$0.HubProbeData> {
-    return $Call.ByID(518055595, url);
+    return $Call.ByID(3057869114, url);
 }
 
 /**
  * Release gives a claimed item back. The session keeps running.
  */
 export function Release(itemID: string): $CancellablePromise<protocol$0.HubReleaseData> {
-    return $Call.ByID(2299022323, itemID);
+    return $Call.ByID(3896879660, itemID);
 }
 
 /**
@@ -114,14 +114,14 @@ export function Release(itemID: string): $CancellablePromise<protocol$0.HubRelea
  * only).
  */
 export function RevokeDevice(name: string): $CancellablePromise<protocol$0.HubRevokeData> {
-    return $Call.ByID(1457295818, name);
+    return $Call.ByID(486944315, name);
 }
 
 /**
  * SetShared turns sharing of one session on or off.
  */
 export function SetShared(a: protocol$0.ShareSessionArgs): $CancellablePromise<protocol$0.ShareSessionData> {
-    return $Call.ByID(1571677415, a);
+    return $Call.ByID(27778636, a);
 }
 
 /**
@@ -129,21 +129,21 @@ export function SetShared(a: protocol$0.ShareSessionArgs): $CancellablePromise<p
  * compare, and says which directions are pinned.
  */
 export function ShareMembers(): $CancellablePromise<protocol$0.ShareMembersData> {
-    return $Call.ByID(3958063708);
+    return $Call.ByID(1656580113);
 }
 
 /**
  * ShareOffered lists the sessions teammates offer this machine.
  */
 export function ShareOffered(): $CancellablePromise<protocol$0.ShareOfferedData> {
-    return $Call.ByID(3700413968);
+    return $Call.ByID(1511372841);
 }
 
 /**
  * ShareTrust pins a teammate after the person compared the fingerprint.
  */
 export function ShareTrust(a: protocol$0.ShareTrustArgs): $CancellablePromise<protocol$0.ShareMembersData> {
-    return $Call.ByID(2967251369, a);
+    return $Call.ByID(4150010652, a);
 }
 
 /**
@@ -151,28 +151,28 @@ export function ShareTrust(a: protocol$0.ShareTrustArgs): $CancellablePromise<pr
  * named: both) and ends their live attachments.
  */
 export function ShareUntrust(a: protocol$0.ShareUntrustArgs): $CancellablePromise<protocol$0.ShareMembersData> {
-    return $Call.ByID(2225906972, a);
+    return $Call.ByID(2561109821, a);
 }
 
 /**
  * Stats reads the org's daily counters and sums the last seven days.
  */
 export function Stats(): $CancellablePromise<$models.HubStatsDTO> {
-    return $Call.ByID(440613761);
+    return $Call.ByID(1439974298);
 }
 
 /**
  * Status is the daemon's hub view: identity, connection, policy, sessions.
  */
 export function Status(): $CancellablePromise<protocol$0.HubStatusData> {
-    return $Call.ByID(1373366204);
+    return $Call.ByID(102227265);
 }
 
 /**
  * Sync drops the daemon's hub caches and runs one loop pass soon.
  */
 export function Sync(): $CancellablePromise<protocol$0.HubSyncData> {
-    return $Call.ByID(4279534985);
+    return $Call.ByID(507274704);
 }
 
 /**
@@ -180,5 +180,5 @@ export function Sync(): $CancellablePromise<protocol$0.HubSyncData> {
  * field is set (team admins only). Secrets go in and never come back.
  */
 export function TeamSettings(a: protocol$0.HubTeamSettingsArgs): $CancellablePromise<protocol$0.HubTeamSettingsData> {
-    return $Call.ByID(1775377134, a);
+    return $Call.ByID(579165683, a);
 }

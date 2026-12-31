@@ -35,14 +35,14 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
  * Cancel ends the run and its process group. Idempotent.
  */
 export function Cancel(run: number): $CancellablePromise<void> {
-    return $Call.ByID(901805859, run);
+    return $Call.ByID(2339089268, run);
 }
 
 /**
  * Resize follows the frontend terminal's height; the width stays fixed.
  */
 export function Resize(run: number, cols: number, rows: number): $CancellablePromise<void> {
-    return $Call.ByID(1840966729, run, cols, rows);
+    return $Call.ByID(690277970, run, cols, rows);
 }
 
 /**
@@ -52,7 +52,7 @@ export function Resize(run: number, cols: number, rows: number): $CancellablePro
  * PTY is always loginPTYCols wide.
  */
 export function Start(cols: number, rows: number): $CancellablePromise<number> {
-    return $Call.ByID(2342229175, cols, rows);
+    return $Call.ByID(2802299790, cols, rows);
 }
 
 /**
@@ -60,5 +60,5 @@ export function Start(cols: number, rows: number): $CancellablePromise<number> {
  * A write to an ended or replaced run is a silent no-op.
  */
 export function Write(run: number, data: string): $CancellablePromise<void> {
-    return $Call.ByID(3700757636, run, data);
+    return $Call.ByID(2510765817, run, data);
 }

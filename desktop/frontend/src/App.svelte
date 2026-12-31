@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browserUI } from "$lib/browser";
   import NewSession from "$lib/components/NewSession.svelte";
   import QuickAgent from "$lib/components/QuickAgent.svelte";
   import NewSSHSession from "$lib/components/ssh/NewSSHSession.svelte";
@@ -78,7 +79,7 @@
   const sel = $derived(nav.view === "work" ? undefined : store.sessionById(nav.focusedTerm || nav.selectedId));
 
   function onTitleBarDoubleClick(event: MouseEvent) {
-    if (event.button !== 0 || !(event.target instanceof Element)) return;
+    if (browserUI || event.button !== 0 || !(event.target instanceof Element)) return;
     // Use the same inherited property as Wails so controls and their icons opt out.
     if (getComputedStyle(event.target).getPropertyValue("--wails-draggable").trim() !== "drag") return;
     void Window.ToggleMaximise().catch((err) => store.setFlash(String(err), "warn"));
@@ -92,7 +93,7 @@
     void openNotificationSession().then(opened => { if (!opened) pendingPreview = resume; });
     // Load the version + start launch and periodic update checks so the
     // sidebar's utility row can surface a badge when a release is out.
-    void updates.init();
+    if (!browserUI) void updates.init();
     // The macOS status-bar menu cannot open an overlay itself — it is nav state
     // that lives here — so it asks. See newStatusBarMenu in main.go.
     Events.On("app:open-settings", () => {
@@ -382,6 +383,20 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    // A browser has no AppKit menu. Keep Ctrl sequences inside terminal and
+    // input fields intact, and leave the browser’s own window shortcuts alone.
+    if (browserUI && !e.defaultPrevented && !e.altKey && (e.metaKey || (e.ctrlKey && !typing(e.target)))) {
+      const chords: Record<string, string> = {
+        k: "commands", b: "toggle-sidebar", "/": "shortcuts",
+        "shift+g": "toggle-git", "shift+e": "focus-sessions",
+      };
+      const action = chords[(e.shiftKey ? "shift+" : "") + e.key.toLowerCase()];
+      if (action) {
+        e.preventDefault();
+        if (!e.repeat) sessionAction(action);
+        return;
+      }
+    }
     // A modifier chord is the platform's, never ours: every shortcut below is a
     // BARE key, so without this bail Cmd-C ran "coderabbit review" instead of
     // Copy and Cmd-X opened the kill confirmation instead of Cut (also Cmd-S,
@@ -544,7 +559,7 @@
 </script>
 
 <svelte:window on:keydown={onKey} on:dblclick={onTitleBarDoubleClick} bind:innerWidth={windowWidth} />
-<DesktopContext />
+{#if !browserUI}<DesktopContext />{/if}
 
 {#if store.configChecked && !store.hasConfig}
   <div class="h-full bg-canvas text-ink">

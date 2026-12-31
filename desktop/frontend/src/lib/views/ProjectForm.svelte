@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pickHostPath } from "$lib/pickHostPath";
   import { renameListedProject, removeListedProjects } from "$lib/projectlists.svelte";
   import Chevron from "$lib/components/Chevron.svelte";
   import type { IconName } from "$lib/icons";
@@ -155,7 +156,7 @@
     memberScanErr = "";
     memberAddNote = "";
     try {
-      const path = pick ? await ConfigService.PickFolder(memberScanPath) : "";
+      const path = pick ? await pickHostPath(memberScanPath) : "";
       if (request !== memberScanRequest || (pick && !path)) return;
       const scan = await ConfigService.ScanStackMembers(stack, path);
       if (request !== memberScanRequest || stack !== origName) return;
@@ -293,7 +294,7 @@
     if (!f || picking) return;
     picking = true;
     try {
-      const chosen = await ConfigService.PickFolder(f.path.trim());
+      const chosen = await pickHostPath(f.path.trim());
       if (chosen && f) {
         f.path = chosen;
         await inspect(chosen, { fill: true, snap: true });

@@ -29,7 +29,7 @@ import * as protocol$0 from "../internal/protocol/models.js";
  * Answer answers a question element, pinned to the revision the human read.
  */
 export function Answer(a: protocol$0.SSHAnswerArgs): $CancellablePromise<protocol$0.SSHSayData> {
-    return $Call.ByID(958282921, a);
+    return $Call.ByID(1346363152, a);
 }
 
 /**
@@ -37,25 +37,25 @@ export function Answer(a: protocol$0.SSHAnswerArgs): $CancellablePromise<protoco
  * may also open a time-limited grant where the host allows one.
  */
 export function Approve(a: protocol$0.SSHApproveArgs): $CancellablePromise<protocol$0.SSHBlock> {
-    return $Call.ByID(2564028932, a);
+    return $Call.ByID(2459266687, a);
 }
 
 export function Close(conn: string): $CancellablePromise<protocol$0.SSHCloseData> {
-    return $Call.ByID(2448407013, conn);
+    return $Call.ByID(1430421170, conn);
 }
 
 /**
  * Connect connects an existing session to a host. The call is the go.
  */
 export function Connect(a: protocol$0.SSHConnectArgs): $CancellablePromise<protocol$0.SSHConnectData> {
-    return $Call.ByID(1296524995, a);
+    return $Call.ByID(2293428292, a);
 }
 
 /**
  * Deny says no to a requested connection. The reason goes back to the agent.
  */
 export function Deny(conn: string, reason: string): $CancellablePromise<protocol$0.SSHConnInfo> {
-    return $Call.ByID(2632501645, conn, reason);
+    return $Call.ByID(2119573332, conn, reason);
 }
 
 /**
@@ -63,7 +63,7 @@ export function Deny(conn: string, reason: string): $CancellablePromise<protocol
  * failed one.
  */
 export function Go(conn: string): $CancellablePromise<protocol$0.SSHConnInfo> {
-    return $Call.ByID(2915173477, conn);
+    return $Call.ByID(4007251204, conn);
 }
 
 /**
@@ -71,7 +71,7 @@ export function Go(conn: string): $CancellablePromise<protocol$0.SSHConnInfo> {
  * panel's text field, and it is sent only when non-empty.
  */
 export function Handback(a: protocol$0.SSHHandbackArgs): $CancellablePromise<protocol$0.SSHHandbackData> {
-    return $Call.ByID(2175758885, a);
+    return $Call.ByID(1415390100, a);
 }
 
 /**
@@ -79,14 +79,14 @@ export function Handback(a: protocol$0.SSHHandbackArgs): $CancellablePromise<pro
  * human opens the handback panel, and nothing is sent by this call.
  */
 export function HandbackPreview(conn: string): $CancellablePromise<protocol$0.SSHHandbackPreviewData> {
-    return $Call.ByID(1007129239, conn);
+    return $Call.ByID(3027168368, conn);
 }
 
 /**
  * Hosts lists the [[ssh_host]] catalog, resolved for display.
  */
 export function Hosts(): $CancellablePromise<protocol$0.SSHHostsData> {
-    return $Call.ByID(1671701358);
+    return $Call.ByID(66896073);
 }
 
 /**
@@ -94,14 +94,14 @@ export function Hosts(): $CancellablePromise<protocol$0.SSHHostsData> {
  * connecting; command approval still applies.
  */
 export function Open(a: protocol$0.SSHOpenArgs): $CancellablePromise<protocol$0.SSHOpenData> {
-    return $Call.ByID(1509522307, a);
+    return $Call.ByID(419714518, a);
 }
 
 /**
  * Output fetches stored output lazily.
  */
 export function Output(a: protocol$0.SSHOutputArgs): $CancellablePromise<protocol$0.SSHOutputData> {
-    return $Call.ByID(2381251986, a);
+    return $Call.ByID(3373877375, a);
 }
 
 /**
@@ -110,7 +110,7 @@ export function Output(a: protocol$0.SSHOutputArgs): $CancellablePromise<protoco
  * never includes it.
  */
 export function PromptAnswer(a: protocol$0.SSHPromptAnswerArgs): $CancellablePromise<protocol$0.SSHPromptAnswerData> {
-    return $Call.ByID(3405248943, a);
+    return $Call.ByID(467279646, a);
 }
 
 /**
@@ -118,7 +118,7 @@ export function PromptAnswer(a: protocol$0.SSHPromptAnswerArgs): $CancellablePro
  * read. A mismatch runs nothing.
  */
 export function Proposal(a: protocol$0.SSHProposalArgs): $CancellablePromise<protocol$0.SSHProposalData> {
-    return $Call.ByID(3083846257, a);
+    return $Call.ByID(1132268164, a);
 }
 
 /**
@@ -126,7 +126,7 @@ export function Proposal(a: protocol$0.SSHProposalArgs): $CancellablePromise<pro
  * delivery won the race.
  */
 export function Recall(session: string, item: string): $CancellablePromise<protocol$0.SSHRecallData> {
-    return $Call.ByID(3891856730, session, item);
+    return $Call.ByID(2422465275, session, item);
 }
 
 /**
@@ -134,21 +134,21 @@ export function Recall(session: string, item: string): $CancellablePromise<proto
  * which never connects.
  */
 export function Resolve(alias: string, user: string): $CancellablePromise<protocol$0.SSHResolveData> {
-    return $Call.ByID(4200411929, alias, user);
+    return $Call.ByID(248637830, alias, user);
 }
 
 /**
  * RevokeGrant ends a connection's live grant.
  */
 export function RevokeGrant(conn: string): $CancellablePromise<protocol$0.SSHConnInfo> {
-    return $Call.ByID(335866733, conn);
+    return $Call.ByID(2001702474, conn);
 }
 
 /**
  * RunCommand runs a command a human typed in the timeline. Private until shared.
  */
 export function RunCommand(a: protocol$0.SSHHumanRunArgs): $CancellablePromise<protocol$0.SSHBlock> {
-    return $Call.ByID(4066068049, a);
+    return $Call.ByID(1095129868, a);
 }
 
 /**
@@ -156,49 +156,49 @@ export function RunCommand(a: protocol$0.SSHHumanRunArgs): $CancellablePromise<p
  * into a pane that is mid-turn.
  */
 export function Say(session: string, conn: string, text: string): $CancellablePromise<protocol$0.SSHSayData> {
-    return $Call.ByID(2365752402, session, conn, text);
+    return $Call.ByID(1593063193, session, conn, text);
 }
 
 /**
  * ShareBlock lets the agent read a command the human ran.
  */
 export function ShareBlock(a: protocol$0.SSHShareBlockArgs): $CancellablePromise<protocol$0.SSHBlock> {
-    return $Call.ByID(381095411, a);
+    return $Call.ByID(4082613594, a);
 }
 
 /**
  * Stop kills the local ssh of a running or queued command.
  */
 export function Stop(conn: string, block: string): $CancellablePromise<protocol$0.SSHStopData> {
-    return $Call.ByID(3789712455, conn, block);
+    return $Call.ByID(3490587518, conn, block);
 }
 
 /**
  * TakeWheel makes the connection the human's, at once.
  */
 export function TakeWheel(a: protocol$0.SSHTakeWheelArgs): $CancellablePromise<protocol$0.SSHTakeWheelData> {
-    return $Call.ByID(2921369635, a);
+    return $Call.ByID(1316060964, a);
 }
 
 /**
  * Terminal opens a new shell on a connection whose master is still up.
  */
 export function Terminal(conn: string): $CancellablePromise<protocol$0.SSHConnInfo> {
-    return $Call.ByID(1244210643, conn);
+    return $Call.ByID(2128835798, conn);
 }
 
 /**
  * TerminalCd moves the human's shell to the connection's shared folder.
  */
 export function TerminalCd(conn: string): $CancellablePromise<protocol$0.SSHConnInfo> {
-    return $Call.ByID(3588702396, conn);
+    return $Call.ByID(3557057521, conn);
 }
 
 /**
  * Timeline fetches what changed in a session's timeline since a sequence number.
  */
 export function Timeline(a: protocol$0.SSHTimelineArgs): $CancellablePromise<protocol$0.SSHTimelineData> {
-    return $Call.ByID(992786916, a);
+    return $Call.ByID(3904917261, a);
 }
 
 /**
@@ -206,12 +206,12 @@ export function Timeline(a: protocol$0.SSHTimelineArgs): $CancellablePromise<pro
  * Trash closes a connection and deletes its tab's record for good.
  */
 export function Trash(conn: string): $CancellablePromise<protocol$0.SSHCloseData> {
-    return $Call.ByID(2714266315, conn);
+    return $Call.ByID(678737852, conn);
 }
 
 /**
  * WidgetStatus reports that a running widget failed, so its agent can fix it.
  */
 export function WidgetStatus(a: protocol$0.SSHWidgetStatusArgs): $CancellablePromise<protocol$0.SSHWidgetStatusData> {
-    return $Call.ByID(828844545, a);
+    return $Call.ByID(3377149300, a);
 }

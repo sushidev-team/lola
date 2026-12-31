@@ -23,9 +23,6 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as protocol$0 from "../internal/protocol/models.js";
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
-import * as application$0 from "../../../wailsapp/wails/v3/pkg/application/models.js";
 
 /**
  * Attach starts an interactive `tmux attach` to the named session in a PTY sized
@@ -37,7 +34,7 @@ import * as application$0 from "../../../wailsapp/wails/v3/pkg/application/model
  * Detach and the event subscription.
  */
 export function Attach(name: string, cols: number, rows: number): $CancellablePromise<string> {
-    return $Call.ByID(762999658, name, cols, rows);
+    return $Call.ByID(2389022237, name, cols, rows);
 }
 
 /**
@@ -47,7 +44,7 @@ export function Attach(name: string, cols: number, rows: number): $CancellablePr
  * attaches a client, so it cannot resize or disturb the agent.
  */
 export function Capture(name: string, lines: number): $CancellablePromise<string> {
-    return $Call.ByID(2391851095, name, lines);
+    return $Call.ByID(225519306, name, lines);
 }
 
 /**
@@ -58,7 +55,7 @@ export function Capture(name: string, lines: number): $CancellablePromise<string
  * whole batch.
  */
 export function CaptureMany(names: string[] | null, lines: number): $CancellablePromise<{ [_ in string]?: string } | null> {
-    return $Call.ByID(261382224, names, lines);
+    return $Call.ByID(1607006989, names, lines);
 }
 
 /**
@@ -67,7 +64,7 @@ export function CaptureMany(names: string[] | null, lines: number): $Cancellable
  * don't linger as orphan tabs in either surface. Best-effort.
  */
 export function CloseSessionShells(sessionID: string): $CancellablePromise<void> {
-    return $Call.ByID(3843539944, sessionID);
+    return $Call.ByID(4033169963, sessionID);
 }
 
 /**
@@ -77,7 +74,7 @@ export function CloseSessionShells(sessionID: string): $CancellablePromise<void>
  * guard keeps this from ever killing an agent session.
  */
 export function CloseShell(shell: string): $CancellablePromise<void> {
-    return $Call.ByID(4064217889, shell);
+    return $Call.ByID(1325717342, shell);
 }
 
 /**
@@ -88,7 +85,7 @@ export function CloseShell(shell: string): $CancellablePromise<void> {
  * look like the shell exiting, or switching tabs would kill the shell.
  */
 export function Detach(name: string): $CancellablePromise<void> {
-    return $Call.ByID(2614283856, name);
+    return $Call.ByID(4183555519, name);
 }
 
 /**
@@ -100,7 +97,7 @@ export function Detach(name: string): $CancellablePromise<void> {
  * automatic prompt to a session with a client attached.
  */
 export function DetachAll(): $CancellablePromise<void> {
-    return $Call.ByID(3924559811);
+    return $Call.ByID(711423658);
 }
 
 /**
@@ -109,7 +106,7 @@ export function DetachAll(): $CancellablePromise<void> {
  * can fire once more as the terminal tears down) rather than an error.
  */
 export function Resize(name: string, cols: number, rows: number): $CancellablePromise<void> {
-    return $Call.ByID(2185863351, name, cols, rows);
+    return $Call.ByID(784164560, name, cols, rows);
 }
 
 /**
@@ -127,14 +124,7 @@ export function Resize(name: string, cols: number, rows: number): $CancellablePr
  * copy mode leaves a mode behind for the next keystroke to cancel.
  */
 export function Scroll(name: string, lines: number): $CancellablePromise<void> {
-    return $Call.ByID(1163232830, name, lines);
-}
-
-/**
- * SetApp injects the Wails emitter. Called once from main before Run.
- */
-export function SetApp(app: application$0.App | null): $CancellablePromise<void> {
-    return $Call.ByID(2962051340, app);
+    return $Call.ByID(528002681, name, lines);
 }
 
 /**
@@ -143,7 +133,7 @@ export function SetApp(app: application$0.App | null): $CancellablePromise<void>
  * lives; this is the value to render before the first push arrives.
  */
 export function ShareInfo(name: string): $CancellablePromise<protocol$0.SharedSession> {
-    return $Call.ByID(1959845478, name);
+    return $Call.ByID(614317975, name);
 }
 
 /**
@@ -154,7 +144,7 @@ export function ShareInfo(name: string): $CancellablePromise<protocol$0.SharedSe
  * already-running session of that name is reused, so a re-open re-attaches.
  */
 export function Shell(shell: string, worktree: string): $CancellablePromise<string> {
-    return $Call.ByID(1084872819, shell, worktree);
+    return $Call.ByID(1676812042, shell, worktree);
 }
 
 /**
@@ -165,7 +155,7 @@ export function Shell(shell: string, worktree: string): $CancellablePromise<stri
  * its stack lanes. An empty result (or a tmux error) means no auxiliary sessions.
  */
 export function Shells(sessionID: string): $CancellablePromise<string[] | null> {
-    return $Call.ByID(3412002816, sessionID);
+    return $Call.ByID(3475475323, sessionID);
 }
 
 /**
@@ -175,5 +165,5 @@ export function Shells(sessionID: string): $CancellablePromise<string[] | null> 
  * keystroke has nowhere to go and surfacing it would spam the log on every exit.
  */
 export function Write(name: string, data: string): $CancellablePromise<void> {
-    return $Call.ByID(3287491394, name, data);
+    return $Call.ByID(3916311239, name, data);
 }

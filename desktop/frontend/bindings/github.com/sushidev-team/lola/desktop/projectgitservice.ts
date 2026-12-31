@@ -24,37 +24,37 @@ import * as projectgit$0 from "../internal/projectgit/models.js";
 import * as $models from "./models.js";
 
 export function AICommitStatus(id: string): $CancellablePromise<$models.AICommitProgress> {
-    return $Call.ByID(2622744063, id);
+    return $Call.ByID(2799071992, id);
 }
 
 export function AcceptAICommitExclusions(id: string): $CancellablePromise<void> {
-    return $Call.ByID(1381571448, id);
+    return $Call.ByID(4125851819, id);
 }
 
 export function Amend(project: string, worktree: string, message: string, expectedHead: string): $CancellablePromise<void> {
-    return $Call.ByID(4236251129, project, worktree, message, expectedHead);
+    return $Call.ByID(3577618016, project, worktree, message, expectedHead);
 }
 
 export function AmendNeedsConfirmation(project: string, worktree: string, expectedHead: string): $CancellablePromise<boolean> {
-    return $Call.ByID(1138262519, project, worktree, expectedHead);
+    return $Call.ByID(817773476, project, worktree, expectedHead);
 }
 
 export function ApplyPortSetup(project: string, token: string, changes: $models.PortSetupChange[] | null): $CancellablePromise<void> {
-    return $Call.ByID(1368705950, project, token, changes);
+    return $Call.ByID(1153168465, project, token, changes);
 }
 
 /**
  * BranchAction resolves and authorizes the owner before writing in a linked checkout.
  */
 export function BranchAction(project: string, worktree: string, request: projectgit$0.BranchRequest): $CancellablePromise<projectgit$0.BranchResult> {
-    return $Call.ByID(547594608, project, worktree, request);
+    return $Call.ByID(1093092063, project, worktree, request);
 }
 
 /**
  * BranchPullRequests runs independently of local snapshots and mutation locks.
  */
 export function BranchPullRequests(project: string, worktree: string): $CancellablePromise<projectgit$0.BranchPR[] | null> {
-    return $Call.ByID(798578839, project, worktree);
+    return $Call.ByID(3394383552, project, worktree);
 }
 
 /**
@@ -62,15 +62,15 @@ export function BranchPullRequests(project: string, worktree: string): $Cancella
  * The frontend keeps these images visible while Identities refreshes them.
  */
 export function CachedIdentities(project: string, shas: string[] | null): $CancellablePromise<projectgit$0.Identities> {
-    return $Call.ByID(3592592630, project, shas);
+    return $Call.ByID(1839615921, project, shas);
 }
 
 export function CanFastForward(project: string, worktree: string, request: projectgit$0.BranchRequest): $CancellablePromise<boolean> {
-    return $Call.ByID(1969361683, project, worktree, request);
+    return $Call.ByID(3354029500, project, worktree, request);
 }
 
 export function CancelAICommit(id: string): $CancellablePromise<void> {
-    return $Call.ByID(3035722579, id);
+    return $Call.ByID(664263420, id);
 }
 
 /**
@@ -78,26 +78,26 @@ export function CancelAICommit(id: string): $CancellablePromise<void> {
  * patch is the one the human saw and is refused if the file has moved on.
  */
 export function ChangeLines(project: string, worktree: string, area: string, path: string, patch: string, lines: number[] | null, stage: boolean): $CancellablePromise<projectgit$0.File[] | null> {
-    return $Call.ByID(2829500693, project, worktree, area, path, patch, lines, stage);
+    return $Call.ByID(1855857780, project, worktree, area, path, patch, lines, stage);
 }
 
 export function Commit(project: string, worktree: string, message: string): $CancellablePromise<void> {
-    return $Call.ByID(2416522199, project, worktree, message);
+    return $Call.ByID(3301591100, project, worktree, message);
 }
 
 export function ConflictDocument(project: string, worktree: string, path: string): $CancellablePromise<projectgit$0.ConflictDocument> {
-    return $Call.ByID(1487689857, project, worktree, path);
+    return $Call.ByID(3754240506, project, worktree, path);
 }
 
 /**
  * CreateBranch creates at a pinned commit in the explicitly selected checkout.
  */
 export function CreateBranch(project: string, worktree: string, name: string, startSHA: string, checkout: boolean): $CancellablePromise<projectgit$0.BranchResult> {
-    return $Call.ByID(4125785182, project, worktree, name, startSHA, checkout);
+    return $Call.ByID(3803975197, project, worktree, name, startSHA, checkout);
 }
 
 export function CreatePullRequest(project: string, worktree: string, request: projectgit$0.PRCreateRequest): $CancellablePromise<projectgit$0.PRResult> {
-    return $Call.ByID(4260371290, project, worktree, request);
+    return $Call.ByID(683477019, project, worktree, request);
 }
 
 /**
@@ -105,19 +105,19 @@ export function CreatePullRequest(project: string, worktree: string, request: pr
  * checkouts. The existing parent is resolved before checking isolation boundaries.
  */
 export function CreateWorktree(project: string, worktree: string, source: string, sha: string, path: string, newBranch: string): $CancellablePromise<projectgit$0.BranchResult> {
-    return $Call.ByID(2147785455, project, worktree, source, sha, path, newBranch);
+    return $Call.ByID(2146746048, project, worktree, source, sha, path, newBranch);
 }
 
 export function Diff(project: string, worktree: string, $from: string, to: string, area: string, path: string): $CancellablePromise<gitdiff$0.Result> {
-    return $Call.ByID(2191256993, project, worktree, $from, to, area, path);
+    return $Call.ByID(327580058, project, worktree, $from, to, area, path);
 }
 
 export function DiscardPaths(project: string, worktree: string, token: string, paths: string[] | null): $CancellablePromise<void> {
-    return $Call.ByID(2962392216, project, worktree, token, paths);
+    return $Call.ByID(982249835, project, worktree, token, paths);
 }
 
 export function DiscardUnstaged(project: string, worktree: string, token: string): $CancellablePromise<void> {
-    return $Call.ByID(1358071133, project, worktree, token);
+    return $Call.ByID(629711836, project, worktree, token);
 }
 
 /**
@@ -125,66 +125,66 @@ export function DiscardUnstaged(project: string, worktree: string, token: string
  * it never stages files, creates commits or holds the mutation lock during AI work.
  */
 export function DraftCommitMessage(project: string, worktree: string, draft: string): $CancellablePromise<string> {
-    return $Call.ByID(3096709063, project, worktree, draft);
+    return $Call.ByID(3387162896, project, worktree, draft);
 }
 
 export function DraftPullRequest(project: string, worktree: string, selection: projectgit$0.PRSelection, title: string, body: string): $CancellablePromise<string> {
-    return $Call.ByID(960403159, project, worktree, selection, title, body);
+    return $Call.ByID(1819327372, project, worktree, selection, title, body);
 }
 
 export function Fetch(project: string, worktree: string): $CancellablePromise<void> {
-    return $Call.ByID(4144797822, project, worktree);
+    return $Call.ByID(461197091, project, worktree);
 }
 
 /**
  * Identities refreshes each requested identity/avatar once per app lifetime.
  */
 export function Identities(project: string, shas: string[] | null): $CancellablePromise<projectgit$0.Identities> {
-    return $Call.ByID(2796835780, project, shas);
+    return $Call.ByID(3494020027, project, shas);
 }
 
 export function LastCommitMessage(project: string, worktree: string, expectedHead: string): $CancellablePromise<string> {
-    return $Call.ByID(1052261042, project, worktree, expectedHead);
+    return $Call.ByID(326503671, project, worktree, expectedHead);
 }
 
 export function PrepareAICommit(project: string, worktree: string): $CancellablePromise<projectgit$0.AICommitPreparation> {
-    return $Call.ByID(3295481682, project, worktree);
+    return $Call.ByID(395803655, project, worktree);
 }
 
 export function PrepareDiscard(project: string, worktree: string): $CancellablePromise<projectgit$0.DiscardPlan> {
-    return $Call.ByID(2827308293, project, worktree);
+    return $Call.ByID(4028366398, project, worktree);
 }
 
 export function PrepareDiscardPaths(project: string, worktree: string, paths: string[] | null): $CancellablePromise<projectgit$0.DiscardPlan> {
-    return $Call.ByID(3816428927, project, worktree, paths);
+    return $Call.ByID(1342875058, project, worktree, paths);
 }
 
 export function PreviewPullRequest(project: string, worktree: string, selection: projectgit$0.PRSelection): $CancellablePromise<projectgit$0.PRPreview> {
-    return $Call.ByID(506916882, project, worktree, selection);
+    return $Call.ByID(1118862169, project, worktree, selection);
 }
 
 export function Pull(project: string, worktree: string): $CancellablePromise<void> {
-    return $Call.ByID(3070499569, project, worktree);
+    return $Call.ByID(747040190, project, worktree);
 }
 
 export function PullRequestOptions(project: string, worktree: string, remote: string, baseRepo: string): $CancellablePromise<projectgit$0.PROptions> {
-    return $Call.ByID(1339557640, project, worktree, remote, baseRepo);
+    return $Call.ByID(549538119, project, worktree, remote, baseRepo);
 }
 
 export function Push(project: string, worktree: string): $CancellablePromise<void> {
-    return $Call.ByID(3099670570, project, worktree);
+    return $Call.ByID(852090141, project, worktree);
 }
 
 export function SaveConflict(project: string, worktree: string, path: string, token: string, result: string): $CancellablePromise<void> {
-    return $Call.ByID(173567461, project, worktree, path, token, result);
+    return $Call.ByID(3154346634, project, worktree, path, token, result);
 }
 
 export function Snapshot(project: string, worktree: string, ref: string, limit: number): $CancellablePromise<projectgit$0.Snapshot> {
-    return $Call.ByID(2633163990, project, worktree, ref, limit);
+    return $Call.ByID(2747533517, project, worktree, ref, limit);
 }
 
 export function Stage(project: string, worktree: string, paths: string[] | null): $CancellablePromise<projectgit$0.File[] | null> {
-    return $Call.ByID(1854711220, project, worktree, paths);
+    return $Call.ByID(3667107437, project, worktree, paths);
 }
 
 /**
@@ -192,23 +192,23 @@ export function Stage(project: string, worktree: string, paths: string[] | null)
  * mutations fail immediately instead of queuing surprising actions after it.
  */
 export function StartAICommit(project: string, worktree: string, token: string, includeStaged: boolean): $CancellablePromise<$models.AICommitProgress> {
-    return $Call.ByID(1932630029, project, worktree, token, includeStaged);
+    return $Call.ByID(4025823888, project, worktree, token, includeStaged);
 }
 
 export function StashApply(project: string, worktree: string, sha: string, expectedHead: string, pop: boolean): $CancellablePromise<void> {
-    return $Call.ByID(1132038281, project, worktree, sha, expectedHead, pop);
+    return $Call.ByID(117537450, project, worktree, sha, expectedHead, pop);
 }
 
 export function StashDrop(project: string, worktree: string, sha: string): $CancellablePromise<void> {
-    return $Call.ByID(3868180766, project, worktree, sha);
+    return $Call.ByID(2471026999, project, worktree, sha);
 }
 
 export function StashPush(project: string, worktree: string, message: string, expectedHead: string): $CancellablePromise<void> {
-    return $Call.ByID(1552383475, project, worktree, message, expectedHead);
+    return $Call.ByID(601310466, project, worktree, message, expectedHead);
 }
 
 export function Stashes(project: string, worktree: string): $CancellablePromise<projectgit$0.Stash[] | null> {
-    return $Call.ByID(3500878383, project, worktree);
+    return $Call.ByID(2759229218, project, worktree);
 }
 
 /**
@@ -216,20 +216,20 @@ export function Stashes(project: string, worktree: string): $CancellablePromise<
  * Only SaveConflict, after a separate human action, writes the working file.
  */
 export function SuggestConflictChoices(project: string, input: string): $CancellablePromise<string> {
-    return $Call.ByID(2927015638, project, input);
+    return $Call.ByID(1058985437, project, input);
 }
 
 export function SuggestPortSetup(project: string): $CancellablePromise<$models.PortSetupPlan> {
-    return $Call.ByID(1537062204, project);
+    return $Call.ByID(3685886547, project);
 }
 
 /**
  * Uncommit removes the checkout's newest commit and keeps its changes staged.
  */
 export function Uncommit(project: string, worktree: string, expectedHead: string): $CancellablePromise<void> {
-    return $Call.ByID(2202216816, project, worktree, expectedHead);
+    return $Call.ByID(477554359, project, worktree, expectedHead);
 }
 
 export function Unstage(project: string, worktree: string, paths: string[] | null): $CancellablePromise<projectgit$0.File[] | null> {
-    return $Call.ByID(576724177, project, worktree, paths);
+    return $Call.ByID(200134420, project, worktree, paths);
 }

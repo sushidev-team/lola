@@ -662,6 +662,17 @@ endpoint = "https://api.linear.app/graphql"
 # # hub_claim = "auto"
 
 # ---------------------------------------------------------------------------
+# Browser access to the full desktop UI, including shells. Off by default.
+# Use Settings → Web access or lola web enable to create the owner login
+# and certificate first. For LAN access choose a specific private host IP.
+# Keep the password out of this file. See README for certificate verification.
+# [web]
+# enabled = true
+# bind = "127.0.0.1"
+# port = 7718
+# cert = "/path/to/chain.pem"  # optional, provide both or neither
+# key = "/path/to/key.pem"
+
 # [remote] — the phone listener. OPTIONAL and DEFAULT OFF, and the default is
 # chosen for what enabling it GRANTS rather than for what it costs.
 #

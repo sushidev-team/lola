@@ -40,7 +40,7 @@ import * as $models from "./models.js";
  * are dragged into it after.
  */
 export function AddGroup(label: string): $CancellablePromise<string> {
-    return $Call.ByID(403758441, label);
+    return $Call.ByID(1282528522, label);
 }
 
 /**
@@ -48,7 +48,7 @@ export function AddGroup(label: string): $CancellablePromise<string> {
  * A repeated import skips configured paths and preserves their group and settings.
  */
 export function AddProjectsFromFolder(group: string, paths: string[] | null): $CancellablePromise<number> {
-    return $Call.ByID(2422798416, group, paths);
+    return $Call.ByID(108835953, group, paths);
 }
 
 /**
@@ -57,14 +57,14 @@ export function AddProjectsFromFolder(group: string, paths: string[] | null): $C
  * out of another stack. Existing projects keep their settings.
  */
 export function AddStackMembersFromFolder(stack: string, apps: $models.StackFolderAppDTO[] | null): $CancellablePromise<void> {
-    return $Call.ByID(2767760209, stack, apps);
+    return $Call.ByID(1598061540, stack, apps);
 }
 
 /**
  * ClearSandboxToken deletes the stored token.
  */
 export function ClearSandboxToken(): $CancellablePromise<void> {
-    return $Call.ByID(4005869272);
+    return $Call.ByID(2513139481);
 }
 
 /**
@@ -72,7 +72,14 @@ export function ClearSandboxToken(): $CancellablePromise<void> {
  * can gate a first-run setup screen.
  */
 export function ConfigExists(): $CancellablePromise<boolean> {
-    return $Call.ByID(1455498937);
+    return $Call.ByID(1793737990);
+}
+
+/**
+ * ConfigureWebAccess replaces the owner login. The password is write-only.
+ */
+export function ConfigureWebAccess(bind: string, port: number, username: string, password: string): $CancellablePromise<void> {
+    return $Call.ByID(2100797092, bind, port, username, password);
 }
 
 /**
@@ -82,7 +89,7 @@ export function ConfigExists(): $CancellablePromise<boolean> {
  * clash is refused and the human picks another name.
  */
 export function CreateStack(label: string): $CancellablePromise<string> {
-    return $Call.ByID(1612967477, label);
+    return $Call.ByID(532979740, label);
 }
 
 /**
@@ -91,7 +98,7 @@ export function CreateStack(label: string): $CancellablePromise<string> {
  * joining. All-or-nothing, so a refusal leaves the config untouched.
  */
 export function CreateStackFromFolder(label: string, apps: $models.StackFolderAppDTO[] | null): $CancellablePromise<string> {
-    return $Call.ByID(1223234397, label, apps);
+    return $Call.ByID(4161815312, label, apps);
 }
 
 /**
@@ -100,11 +107,15 @@ export function CreateStackFromFolder(label: string, apps: $models.StackFolderAp
  * sandbox_toolchains set. Read-only and bounded (internal/toolchain).
  */
 export function DetectToolchains(path: string): $CancellablePromise<$models.ToolchainInfoDTO> {
-    return $Call.ByID(2194180648, path);
+    return $Call.ByID(1807504603, path);
+}
+
+export function DisableWebAccess(): $CancellablePromise<void> {
+    return $Call.ByID(2682833196);
 }
 
 export function GetAppearance(): $CancellablePromise<$models.AppearanceDTO> {
-    return $Call.ByID(306832519);
+    return $Call.ByID(584829542);
 }
 
 /**
@@ -113,11 +124,11 @@ export function GetAppearance(): $CancellablePromise<$models.AppearanceDTO> {
  * up whatever shared setup [defaults] already carries.
  */
 export function GetProject(name: string): $CancellablePromise<$models.ProjectFormDTO> {
-    return $Call.ByID(3485741446, name);
+    return $Call.ByID(645301601, name);
 }
 
 export function GetSettings(): $CancellablePromise<$models.SettingsDTO> {
-    return $Call.ByID(2761787168);
+    return $Call.ByID(839262001);
 }
 
 /**
@@ -127,14 +138,14 @@ export function GetSettings(): $CancellablePromise<$models.SettingsDTO> {
  * paint.
  */
 export function GetTheme(): $CancellablePromise<string> {
-    return $Call.ByID(243714106);
+    return $Call.ByID(1538488617);
 }
 
 /**
  * HubProjects lists the projects that can take team chores, in config order.
  */
 export function HubProjects(): $CancellablePromise<$models.HubProjectDTO[] | null> {
-    return $Call.ByID(2192521832);
+    return $Call.ByID(4156720445);
 }
 
 /**
@@ -144,7 +155,7 @@ export function HubProjects(): $CancellablePromise<$models.HubProjectDTO[] | nul
  * with their own timeouts inside this one.
  */
 export function HubReadiness(): $CancellablePromise<$models.HubReadinessRowDTO[] | null> {
-    return $Call.ByID(1202158502);
+    return $Call.ByID(3463203237);
 }
 
 /**
@@ -162,7 +173,7 @@ export function HubReadiness(): $CancellablePromise<$models.HubReadinessRowDTO[]
  * app and the TUI propose the same identity for the same folder.
  */
 export function InspectPath(path: string): $CancellablePromise<$models.PathInfoDTO> {
-    return $Call.ByID(1398059134, path);
+    return $Call.ByID(2284148435, path);
 }
 
 /**
@@ -170,7 +181,7 @@ export function InspectPath(path: string): $CancellablePromise<$models.PathInfoD
  * The token's keychain item is the one `lola linear-agent login` writes.
  */
 export function LinearAgentSecrets(): $CancellablePromise<$models.LinearAgentSecretsDTO> {
-    return $Call.ByID(2906857752);
+    return $Call.ByID(3584618979);
 }
 
 /**
@@ -183,7 +194,7 @@ export function LinearAgentSecrets(): $CancellablePromise<$models.LinearAgentSec
  * the app is supposed to surface.
  */
 export function LinearKeyStatus(): $CancellablePromise<$models.LinearKeyStatusDTO> {
-    return $Call.ByID(1592524511);
+    return $Call.ByID(1015153202);
 }
 
 /**
@@ -192,7 +203,7 @@ export function LinearKeyStatus(): $CancellablePromise<$models.LinearKeyStatusDT
  * and the TUI's in-place migrate). A no-op when there is nothing to migrate.
  */
 export function MigrateReview(): $CancellablePromise<void> {
-    return $Call.ByID(486961436);
+    return $Call.ByID(4258829897);
 }
 
 /**
@@ -202,7 +213,7 @@ export function MigrateReview(): $CancellablePromise<void> {
  * lola's own constant, so the frontend cannot use it as a general opener.
  */
 export function OpenLinearKeyHelp(): $CancellablePromise<void> {
-    return $Call.ByID(3445124062);
+    return $Call.ByID(1898179659);
 }
 
 /**
@@ -210,14 +221,14 @@ export function OpenLinearKeyHelp(): $CancellablePromise<void> {
  * Cancellation returns an empty path.
  */
 export function PickFile(start: string): $CancellablePromise<string> {
-    return $Call.ByID(3851469632, start);
+    return $Call.ByID(4062112463, start);
 }
 
 /**
  * PickFolder opens the native folder chooser. Cancellation returns an empty path.
  */
 export function PickFolder(start: string): $CancellablePromise<string> {
-    return $Call.ByID(549249398, start);
+    return $Call.ByID(735428905, start);
 }
 
 /**
@@ -228,7 +239,7 @@ export function PickFolder(start: string): $CancellablePromise<string> {
  * Added is false when the same key was already pinned.
  */
 export function PinPolicyKey(keyID: string, pub: string): $CancellablePromise<boolean> {
-    return $Call.ByID(3286488875, keyID, pub);
+    return $Call.ByID(1199689272, keyID, pub);
 }
 
 /**
@@ -236,14 +247,14 @@ export function PinPolicyKey(keyID: string, pub: string): $CancellablePromise<bo
  * reads to a member over another channel. "" for a malformed key.
  */
 export function PolicyKeyFingerprint(pub: string): $CancellablePromise<string> {
-    return $Call.ByID(3563962936, pub);
+    return $Call.ByID(3321112319, pub);
 }
 
 /**
  * PreviewTheme updates native chrome only. It never persists an appearance.
  */
 export function PreviewTheme(id: string): $CancellablePromise<void> {
-    return $Call.ByID(3560145554, id);
+    return $Call.ByID(1141130369, id);
 }
 
 /**
@@ -252,7 +263,7 @@ export function PreviewTheme(id: string): $CancellablePromise<void> {
  * own keys, not a Linear concept — there is nothing to fetch from the API.
  */
 export function PrioritySortKeys(): $CancellablePromise<string[] | null> {
-    return $Call.ByID(3393829323);
+    return $Call.ByID(737338912);
 }
 
 /**
@@ -265,7 +276,7 @@ export function PrioritySortKeys(): $CancellablePromise<string[] | null> {
  * on SettingsDTO.RemoteBind.
  */
 export function RemoteBinds(): $CancellablePromise<string[] | null> {
-    return $Call.ByID(2477471539);
+    return $Call.ByID(1371137346);
 }
 
 /**
@@ -275,11 +286,11 @@ export function RemoteBinds(): $CancellablePromise<string[] | null> {
  * sessions.
  */
 export function RemoveGroup(name: string): $CancellablePromise<void> {
-    return $Call.ByID(273890374, name);
+    return $Call.ByID(125994555, name);
 }
 
 export function RemoveProject(name: string): $CancellablePromise<void> {
-    return $Call.ByID(581203932, name);
+    return $Call.ByID(4138924557, name);
 }
 
 /**
@@ -288,7 +299,7 @@ export function RemoveProject(name: string): $CancellablePromise<void> {
  * outcome the human asked for already holds.
  */
 export function RemoveSSHHost(name: string): $CancellablePromise<void> {
-    return $Call.ByID(4085403889, name);
+    return $Call.ByID(3453366708, name);
 }
 
 /**
@@ -296,7 +307,7 @@ export function RemoveSSHHost(name: string): $CancellablePromise<void> {
  * ones stay configured as standalone projects (config.RemoveStack).
  */
 export function RemoveStack(stack: string, keep: string[] | null): $CancellablePromise<void> {
-    return $Call.ByID(3244679473, stack, keep);
+    return $Call.ByID(2736918640, stack, keep);
 }
 
 /**
@@ -307,14 +318,14 @@ export function RemoveStack(stack: string, keep: string[] | null): $CancellableP
  * table.
  */
 export function RenameGroup(name: string, label: string): $CancellablePromise<void> {
-    return $Call.ByID(2414476480, name, label);
+    return $Call.ByID(1894403141, name, label);
 }
 
 /**
  * ResolveSSHHost previews the same overrides as the connection, without a daemon.
  */
 export function ResolveSSHHost(d: $models.SSHHostDTO): $CancellablePromise<protocol$0.SSHResolveData> {
-    return $Call.ByID(2227280739, d);
+    return $Call.ByID(2407566608, d);
 }
 
 /**
@@ -322,7 +333,7 @@ export function ResolveSSHHost(d: $models.SSHHostDTO): $CancellablePromise<proto
  * the form should offer them.
  */
 export function ReviewKinds(): $CancellablePromise<$models.ReviewKindDTO[] | null> {
-    return $Call.ByID(1023667510);
+    return $Call.ByID(3615313567);
 }
 
 /**
@@ -330,14 +341,14 @@ export function ReviewKinds(): $CancellablePromise<$models.ReviewKindDTO[] | nul
  * the frontend renders its pickers without hardcoding them.
  */
 export function ReviewProviderKinds(): $CancellablePromise<string[] | null> {
-    return $Call.ByID(3055606205);
+    return $Call.ByID(954374100);
 }
 
 /**
  * SSHConfigAliases reads the local SSH catalog without a running daemon.
  */
 export function SSHConfigAliases(): $CancellablePromise<string[] | null> {
-    return $Call.ByID(1624682467);
+    return $Call.ByID(3188984220);
 }
 
 /**
@@ -345,7 +356,7 @@ export function SSHConfigAliases(): $CancellablePromise<string[] | null> {
  * file rather than the daemon, because settings must work with no daemon running.
  */
 export function SSHHostForms(): $CancellablePromise<$models.SSHHostDTO[] | null> {
-    return $Call.ByID(138930116);
+    return $Call.ByID(925305083);
 }
 
 /**
@@ -353,14 +364,14 @@ export function SSHHostForms(): $CancellablePromise<$models.SSHHostDTO[] | null>
  * with the config's own SSHDirectSandbox, so it cannot drift from the daemon.
  */
 export function SSHHostPreview(d: $models.SSHHostDTO): $CancellablePromise<$models.SSHHostPreviewDTO> {
-    return $Call.ByID(3347456271, d);
+    return $Call.ByID(2410657096, d);
 }
 
 /**
  * SSHProjectChoices reads the same config as the host editor, including when offline.
  */
 export function SSHProjectChoices(): $CancellablePromise<{ [_ in string]?: string } | null> {
-    return $Call.ByID(2460799752);
+    return $Call.ByID(1816359577);
 }
 
 /**
@@ -368,7 +379,7 @@ export function SSHProjectChoices(): $CancellablePromise<{ [_ in string]?: strin
  * [sandbox].image, else lola's default. For the project form's placeholder.
  */
 export function SandboxImageDefault(): $CancellablePromise<string> {
-    return $Call.ByID(2313913772);
+    return $Call.ByID(793714745);
 }
 
 /**
@@ -380,7 +391,7 @@ export function SandboxImageDefault(): $CancellablePromise<string> {
  * friendly half, not the guard.
  */
 export function SandboxLoginNeeded(project: string, agentKind: string): $CancellablePromise<string> {
-    return $Call.ByID(3065258566, project, agentKind);
+    return $Call.ByID(4048551273, project, agentKind);
 }
 
 /**
@@ -388,14 +399,14 @@ export function SandboxLoginNeeded(project: string, agentKind: string): $Cancell
  * pulls nothing.
  */
 export function SandboxStatus(): $CancellablePromise<$models.SandboxStatusDTO> {
-    return $Call.ByID(1302684536);
+    return $Call.ByID(806711881);
 }
 
 /**
  * SandboxTabLoginNeeded checks the login for a tab inheriting a Docker session.
  */
 export function SandboxTabLoginNeeded(project: string, agentKind: string): $CancellablePromise<string> {
-    return $Call.ByID(1693690035, project, agentKind);
+    return $Call.ByID(3508425574, project, agentKind);
 }
 
 /**
@@ -404,7 +415,7 @@ export function SandboxTabLoginNeeded(project: string, agentKind: string): $Canc
  * rule Validate enforces — and the error says so in the UI's words.
  */
 export function SaveHubProject(patch: $models.HubProjectPatchDTO): $CancellablePromise<void> {
-    return $Call.ByID(2589761182, patch);
+    return $Call.ByID(181815385, patch);
 }
 
 /**
@@ -412,11 +423,11 @@ export function SaveHubProject(patch: $models.HubProjectPatchDTO): $CancellableP
  * config's Validate is the gate (ranges, key shapes); its error names the key.
  */
 export function SaveHubRules(r: $models.HubRulesDTO): $CancellablePromise<void> {
-    return $Call.ByID(1523811520, r);
+    return $Call.ByID(3925369947, r);
 }
 
 export function SaveProject(dto: $models.ProjectFormDTO): $CancellablePromise<void> {
-    return $Call.ByID(3368157871, dto);
+    return $Call.ByID(3681221654, dto);
 }
 
 /**
@@ -425,11 +436,11 @@ export function SaveProject(dto: $models.ProjectFormDTO): $CancellablePromise<vo
  * config's own sentence and nothing is written.
  */
 export function SaveSSHHost(original: string, d: $models.SSHHostDTO): $CancellablePromise<void> {
-    return $Call.ByID(2187929006, original, d);
+    return $Call.ByID(2391808179, original, d);
 }
 
 export function SaveSettings(dto: $models.SettingsDTO): $CancellablePromise<void> {
-    return $Call.ByID(298700571, dto);
+    return $Call.ByID(1281563568, dto);
 }
 
 /**
@@ -438,14 +449,14 @@ export function SaveSettings(dto: $models.SettingsDTO): $CancellablePromise<void
  * the UI disables a locked control rather than relying on a refusal here.
  */
 export function SaveTeamLimits(d: $models.TeamLimitsDTO): $CancellablePromise<void> {
-    return $Call.ByID(2860107651, d);
+    return $Call.ByID(883797292, d);
 }
 
 /**
  * ScanProjectFolder lists sibling checkouts and marks those already configured.
  */
 export function ScanProjectFolder(parent: string): $CancellablePromise<$models.StackFolderDTO> {
-    return $Call.ByID(4095624791, parent);
+    return $Call.ByID(3967814858, parent);
 }
 
 /**
@@ -454,7 +465,7 @@ export function ScanProjectFolder(parent: string): $CancellablePromise<$models.S
  * path, repo and default branch instead of making the user add them one by one.
  */
 export function ScanStackFolder(path: string): $CancellablePromise<$models.StackFolderDTO> {
-    return $Call.ByID(341923786, path);
+    return $Call.ByID(1879400167, path);
 }
 
 /**
@@ -463,11 +474,11 @@ export function ScanStackFolder(path: string): $CancellablePromise<$models.Stack
  * uses the same bounded, immediate-child scan as creating a stack.
  */
 export function ScanStackMembers(stack: string, path: string): $CancellablePromise<$models.StackFolderDTO> {
-    return $Call.ByID(2211441053, stack, path);
+    return $Call.ByID(1119513334, stack, path);
 }
 
 export function SetAppearance(a: $models.AppearanceDTO): $CancellablePromise<void> {
-    return $Call.ByID(744639971, a);
+    return $Call.ByID(3923901554, a);
 }
 
 /**
@@ -477,14 +488,14 @@ export function SetAppearance(a: $models.AppearanceDTO): $CancellablePromise<voi
  * key.
  */
 export function SetGroupCollapsed(name: string, collapsed: boolean): $CancellablePromise<void> {
-    return $Call.ByID(356289697, name, collapsed);
+    return $Call.ByID(4111888244, name, collapsed);
 }
 
 /**
  * SetGroupsCollapsed saves the requested folder disclosures with one config reload.
  */
 export function SetGroupsCollapsed(names: string[] | null, collapsed: boolean): $CancellablePromise<void> {
-    return $Call.ByID(2131906074, names, collapsed);
+    return $Call.ByID(207681961, names, collapsed);
 }
 
 /**
@@ -494,7 +505,7 @@ export function SetGroupsCollapsed(names: string[] | null, collapsed: boolean): 
  * not a form field, so no unrelated save ever carries a secret.
  */
 export function SetLinearAgentSecret(kind: string, value: string): $CancellablePromise<void> {
-    return $Call.ByID(4248201065, kind, value);
+    return $Call.ByID(1586394514, kind, value);
 }
 
 /**
@@ -510,7 +521,7 @@ export function SetLinearAgentSecret(kind: string, value: string): $CancellableP
  * in the form would silently drop the key the user just typed.
  */
 export function SetLinearKey(key: string): $CancellablePromise<string> {
-    return $Call.ByID(835844419, key);
+    return $Call.ByID(1204454464, key);
 }
 
 /**
@@ -526,7 +537,7 @@ export function SetLinearKey(key: string): $CancellablePromise<string> {
  * the next render corrects.
  */
 export function SetProjectLayout(dto: $models.ProjectLayoutDTO): $CancellablePromise<void> {
-    return $Call.ByID(2494129060, dto);
+    return $Call.ByID(1008892351, dto);
 }
 
 /**
@@ -538,14 +549,14 @@ export function SetProjectLayout(dto: $models.ProjectLayoutDTO): $CancellablePro
  * nest).
  */
 export function SetProjectStack(project: string, stack: string): $CancellablePromise<void> {
-    return $Call.ByID(2341952554, project, stack);
+    return $Call.ByID(2377319359, project, stack);
 }
 
 /**
  * SetSandboxImage writes [sandbox].image. "" restores lola's default.
  */
 export function SetSandboxImage(image: string): $CancellablePromise<void> {
-    return $Call.ByID(4139963821, image);
+    return $Call.ByID(528631444, image);
 }
 
 /**
@@ -554,7 +565,7 @@ export function SetSandboxImage(image: string): $CancellablePromise<void> {
  * back to the frontend, and the error never carries it.
  */
 export function SetSandboxToken(token: string): $CancellablePromise<void> {
-    return $Call.ByID(2071021637, token);
+    return $Call.ByID(1101828708, token);
 }
 
 /**
@@ -564,7 +575,7 @@ export function SetSandboxToken(token: string): $CancellablePromise<void> {
  * so the UI confirms before turning it on.
  */
 export function SetSandboxUseAPIKey(on: boolean): $CancellablePromise<void> {
-    return $Call.ByID(679924840, on);
+    return $Call.ByID(364724921, on);
 }
 
 /**
@@ -574,7 +585,7 @@ export function SetSandboxUseAPIKey(on: boolean): $CancellablePromise<void> {
  * member's own repository settings.
  */
 export function SetStackMemberLabels(stack: string, labels: { [_ in string]?: string[] | null } | null): $CancellablePromise<void> {
-    return $Call.ByID(1387265910, stack, labels);
+    return $Call.ByID(851938969, stack, labels);
 }
 
 /**
@@ -586,7 +597,7 @@ export function SetStackMemberLabels(stack: string, labels: { [_ in string]?: st
  * the system-mode choices remain available for later.
  */
 export function SetTheme(name: string): $CancellablePromise<void> {
-    return $Call.ByID(1831643238, name);
+    return $Call.ByID(368334853, name);
 }
 
 /**
@@ -596,21 +607,21 @@ export function SetTheme(name: string): $CancellablePromise<void> {
  * existing projects and unrelated settings. The key never enters config.toml.
  */
 export function Setup(dto: $models.SetupDTO): $CancellablePromise<$models.SetupResultDTO> {
-    return $Call.ByID(3057086516, dto);
+    return $Call.ByID(1735541869, dto);
 }
 
 /**
  * TeamLimits reads the local values (config.toml, never the policy overlay).
  */
 export function TeamLimits(): $CancellablePromise<$models.TeamLimitsDTO> {
-    return $Call.ByID(2880940750);
+    return $Call.ByID(4257818673);
 }
 
 /**
  * TeamPolicy reports which settings the team policy locks.
  */
 export function TeamPolicy(): $CancellablePromise<$models.TeamPolicyDTO> {
-    return $Call.ByID(174716540);
+    return $Call.ByID(405791523);
 }
 
 /**
@@ -620,18 +631,18 @@ export function TeamPolicy(): $CancellablePromise<$models.TeamPolicyDTO> {
  * PrioritySortKeys above.
  */
 export function Themes(): $CancellablePromise<string[] | null> {
-    return $Call.ByID(2762792109);
+    return $Call.ByID(1993372082);
 }
 
 export function TransportTokens(): $CancellablePromise<string[] | null> {
-    return $Call.ByID(2864709098);
+    return $Call.ByID(1558530675);
 }
 
 /**
  * UseHomebrewPHP scopes the versioned runtime to this project's Composer hook.
  */
 export function UseHomebrewPHP(project: string, minor: string, previous: string): $CancellablePromise<void> {
-    return $Call.ByID(2905849511, project, minor, previous);
+    return $Call.ByID(1941823172, project, minor, previous);
 }
 
 /**
@@ -639,5 +650,9 @@ export function UseHomebrewPHP(project: string, minor: string, previous: string)
  * screen can confirm it before writing config. Bounded to 15s.
  */
 export function ValidateLinearKey(key: string): $CancellablePromise<void> {
-    return $Call.ByID(2105802151, key);
+    return $Call.ByID(3705860934, key);
+}
+
+export function WebAccess(): $CancellablePromise<$models.WebAccessDTO> {
+    return $Call.ByID(3484069504);
 }

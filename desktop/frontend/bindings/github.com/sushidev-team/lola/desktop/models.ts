@@ -609,7 +609,7 @@ export interface ProjectPlacementDTO {
 }
 
 /**
- * PushErrDTO is the payload of evtPushErr: which push-loop command failed and
+ * PushErrDTO is the payload of EvtPushErr: which push-loop command failed and
  * the daemon's error text. Emitted only on a change (see pushLoop) so a
  * persistent failure is announced once, not every 2s.
  */
@@ -1138,7 +1138,7 @@ export interface UpdateInfoDTO {
 }
 
 /**
- * UpdateProgressDTO is the payload of evtUpdateProgress.
+ * UpdateProgressDTO is the payload of EvtUpdateProgress.
  */
 export interface UpdateProgressDTO {
     "totalBytes": number;
@@ -1154,4 +1154,20 @@ export interface UpdateSettingsDTO {
     "lastCheckTime": string;
     "skippedVersion"?: string;
     "checkIntervalHours": number;
+}
+
+/**
+ * Browser credentials can be managed only on the host. This DTO is independent
+ * of SaveSettings so a stale settings form cannot reactivate a disabled listener.
+ */
+export interface WebAccessDTO {
+    "enabled": boolean;
+    "addresses": string[] | null;
+    "bind": string;
+    "port": number;
+    "username": string;
+    "url": string;
+    "fingerprint": string;
+    "customTLS": boolean;
+    "problem": string;
 }

@@ -85,5 +85,6 @@ export type {
     ToolchainInfoDTO,
     UpdateInfoDTO,
     UpdateProgressDTO,
-    UpdateSettingsDTO
+    UpdateSettingsDTO,
+    WebAccessDTO
 } from "./models.js";

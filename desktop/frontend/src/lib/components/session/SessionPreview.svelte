@@ -18,6 +18,7 @@
   import { flushSync, onMount, tick, untrack, type Snippet } from "svelte";
   import { Events } from "@wailsio/runtime";
   import { isImagePath } from "$lib/composerpaste";
+  import { browserUI } from "$lib/browser";
   import { PreviewService, TalkService } from "@bindings/desktop";
   import { ssh } from "$lib/ssh.svelte";
   import { store } from "$lib/store.svelte";
@@ -441,6 +442,10 @@
     }
     if (replay && !route) awaitProgress();
     nativeBack = false;
+    if (browserUI) {
+      error = "Open Preview in the Lola desktop app to reach this local dev server.";
+      return;
+    }
     const generation = ++openGeneration;
     const url = restoring ? finalRoute : route || request.url;
     let page: NativeSessionPage | undefined;
