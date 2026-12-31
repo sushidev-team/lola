@@ -11,9 +11,9 @@
 <fieldset>
   <legend class="mb-1.5">{label} · {selected.length}</legend>
   {#if names.length > 8}<input type="search" placeholder="Filter projects" aria-label="Filter projects" bind:value={query} />{/if}
-  <div class="max-h-[206px] overflow-y-auto rounded-lg border border-edge p-1">
+  <div class="grid max-h-[206px] gap-x-1 overflow-y-auto rounded-lg border border-edge p-1 [grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))]">
     {#each options as id (id)}
-      <label class="flex items-center gap-2 min-h-8 rounded-md px-1.5 py-1 hover:bg-sel">
+      <label class="flex min-w-0 items-center gap-2 min-h-8 rounded-md px-1.5 py-1 hover:bg-sel">
         <Checkbox checked={selected.includes(id)} onchange={() => selected = selected.includes(id) ? selected.filter(n => n !== id) : [...selected, id]} />
         <span class="truncate">{store.displayNameFor(id)}</span>
         {#if !names.includes(id)}

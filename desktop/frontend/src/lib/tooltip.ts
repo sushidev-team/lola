@@ -53,6 +53,11 @@ function bindTooltip(node: HTMLElement, content: TooltipContent, delegated = fal
     hide();
     const { text, language = 'text', heading, code, meta, tone, commit, refs } = typeof content === 'string' ? { text: content } : content;
     if (!text) return;
+    // Keep the native title masked, but don't echo a fully visible label.
+    // Measure just the hovered text at reveal time, after layout has settled.
+    // Composite controls can have hidden labels, so keep their hints intact.
+    if (delegated && !node.childElementCount && node.textContent?.trim() === text.trim() &&
+        node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight) return;
     dismissActive?.();
     dismissActive = hide;
     tip = document.createElement('div');
@@ -266,8 +271,10 @@ export function installTitleTooltips(root: HTMLElement) {
     if (active?.node !== owner) {
       release();
       active = { node: owner, binding: bindTooltip(owner, text, true) };
-    } else if (pointer && event instanceof MouseEvent && event.relatedTarget instanceof Node && owner.contains(event.relatedTarget)) {
-      return;
+    } else {
+      // Re-entry can beat the mutation observer when a row was updated in place.
+      active.binding.update(text);
+      if (pointer && event instanceof MouseEvent && event.relatedTarget instanceof Node && owner.contains(event.relatedTarget)) return;
     }
     active.binding.show(event);
   }

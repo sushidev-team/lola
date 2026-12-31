@@ -34,8 +34,10 @@
   import Sidebar from "$lib/components/Sidebar.svelte";
   import MainTopBar from "$lib/components/MainTopBar.svelte";
   import PushErrorBanner from "$lib/components/PushErrorBanner.svelte";
+  import ManagerUpdates from "$lib/components/work/ManagerUpdates.svelte";
   import Toast from "$lib/components/Toast.svelte";
   import Cockpit from "$lib/views/Cockpit.svelte";
+  import { work } from "$lib/work.svelte";
   import WorkWorkspace from "$lib/components/work/WorkWorkspace.svelte";
   import Home from "$lib/views/Home.svelte";
   import ProjectGoals from "$lib/components/ProjectGoals.svelte";
@@ -111,11 +113,13 @@
     preview.visible = false;
     sessionMenu.close();
     if (nav.overlay && !confirm.request && !overlayClose.request()) nav.closeOverlay();
-    nav.pendingMode = null;
-    nav.setTriage("");
-    nav.sidebarQuery = "";
-    nav.scopeTo(store.sessionById(id)?.project ?? "");
-    nav.openSession(id);
+    work.leave(() => {
+      nav.pendingMode = null;
+      nav.setTriage("");
+      nav.sidebarQuery = "";
+      nav.scopeTo(store.sessionById(id)?.project ?? "");
+      nav.openSession(id);
+    });
     return true;
   }
 
@@ -171,7 +175,7 @@
     // Go To has no unsaved work: the Git shortcut can dismiss it and continue.
     if (action === "toggle-git" && nav.overlay === "commands" && !confirm.request && !sessionMenu.request) {
       nav.closeOverlay();
-      toggleGitWorkspace();
+      work.leave(toggleGitWorkspace);
       return;
     }
     // AppKit handles ⌘K and ⌘L even when the palette's input has focus.
@@ -179,20 +183,27 @@
       if (action === "commands") { nav.closeOverlay(); return; }
       if (action === "ssh-talk") { nav.commandOptions++; return; }
     }
-    // The left sidebar is layout, so ⌘B works behind dialogs too.
-    if (action === "toggle-sidebar") { nav.toggleSidebar(); return; }
+    // Editors share the native ⌘B accelerator with the sidebar. Keep the
+    // normal layout shortcut everywhere else, including behind dialogs.
+    if (action === "toggle-sidebar") {
+      const bold = nav.view==="work" && !nav.overlay && !confirm.request && !sessionMenu.request &&
+        document.activeElement && work.boldInEditor.get(document.activeElement);
+      if (bold) bold();
+      else nav.toggleSidebar();
+      return;
+    }
     if (action === "changes" && nav.overlay === "pr-review" && !confirm.request && !sessionMenu.request) {
       nav.closeOverlay();
       return;
     }
     if (nav.overlay || confirm.request || sessionMenu.request || document.querySelector('[aria-modal="true"]')) return;
-    if (action === "toggle-git") { toggleGitWorkspace(); return; }
+    if (action === "toggle-git") { work.leave(toggleGitWorkspace); return; }
     if (action === "toggle-right-sidebar") {
       if (nav.view !== "cockpit") nav.toggleAside();
       else if (sel) ssh.sideKey(sel);
       return;
     }
-    if (action === "focus-sessions") { nav.focusSessions(); return; }
+    if (action === "focus-sessions") { work.leave(() => nav.focusSessions()); return; }
     if (action === "shortcuts") { nav.openOverlay("help"); return; }
     if (action === "previous") { ssh.nextWaiting(-1); return; }
     if (action === "close-tab") {
@@ -435,6 +446,16 @@
       return;
     }
 
+    // A Work editor handles discard confirmation and local steps, including
+    // while focus is still on the field changed in the previous step. An open
+    // select consumes its own Escape before the event reaches this listener.
+    if (e.key === "Escape" && nav.view === "work" && ["settings","proposal","edit"].includes(work.page)) {
+      if (!e.isComposing) {
+        work.back();
+        e.preventDefault();
+      }
+      return;
+    }
     if (typing(e.target)) {
       // The one Esc a field gives up here: the composer's. It keeps its draft. Everything else
       // that types keeps its Esc, a terminal's textarea above all, since that key is the agent's.
@@ -461,7 +482,7 @@
       return;
     }
     if (e.key === "T") {
-      nav.goTeam();
+      work.leave(() => nav.goTeam());
       e.preventDefault();
       return;
     }
@@ -509,7 +530,7 @@
       // into one press would throw away two decisions on a reflex key.
       case "Escape":
         if (nav.inGit) nav.returnFromGit();
-        else if (nav.view === "work") nav.returnToCode();
+        else if (nav.view === "work") { work.back(); e.preventDefault(); }
         else if (nav.view !== "cockpit") nav.goCockpit(nav.scoped ? nav.project : "");
         else if (nav.triage !== "") nav.setTriage("");
         else if (nav.recents) nav.scopeTo("");
@@ -638,6 +659,7 @@
   <BestOfOverlay />
 {/if}
 <PreviewWorkspace bind:this={previewWindow} />
+<ManagerUpdates />
 <ConfirmDialog />
 <BulkPickupDialog />
 <SandboxLoginDialog />

@@ -371,7 +371,8 @@ describe("SettingsForm", () => {
     await fireEvent.click(advanced);
     expect(advanced).toHaveAttribute("aria-expanded", "true");
     expect(card.getByLabelText("Timeout (seconds)")).toBeEnabled();
-    expect(card.getByRole("checkbox", { name: "Commit status gate" })).toBeEnabled();
+    const actions = within(card.getByRole("complementary", { name: "Claude review actions" }));
+    expect(actions.getByRole("checkbox", { name: "Commit status gate" })).toBeEnabled();
     // Adding the local entry is how a member fills a locked-on kind's author.
     expect(screen.getByRole("button", { name: "Add reviewer" })).toBeEnabled();
   });
@@ -506,6 +507,25 @@ describe("SettingsForm", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
   });
 
+  it("keeps immediate controls separate from the settings draft across sections", async () => {
+    TeamLimits.mockResolvedValue({ budgetDaily: 5000, mergeQueue: true });
+    render(SettingsForm);
+    const limits = within(await screen.findByRole("complementary", { name: "Workspace limits" }));
+    expect(await limits.findByLabelText("Daily token budget")).toHaveValue("5,000");
+    expect(limits.queryByLabelText("Total running agents")).toBeNull();
+
+    const content = screen.getByRole("region", { name: "Settings content" });
+    content.scrollTop = 90;
+    await fireEvent.click(screen.getByRole("tab", { name: "Project defaults" }));
+    expect(content.scrollTop).toBe(0);
+    const permissions = within(screen.getByRole("complementary", { name: "Project permissions" }));
+    expect(permissions.getByLabelText("Require plan")).toBeInTheDocument();
+    const pickup = within(screen.getByRole("complementary", { name: "Pickup rules" }));
+    expect(pickup.getByLabelText(PICKUP_FIELDS.matchMode)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(SaveTeamLimits).not.toHaveBeenCalled();
+  });
+
   it("supports vertical keyboard navigation without dirtying settings", async () => {
     render(SettingsForm);
     const general = await screen.findByRole("tab", { name: "General" });
@@ -552,7 +572,8 @@ describe("SettingsForm", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("client ID is required");
     await fireEvent.input(screen.getByPlaceholderText("OAuth application client ID"), { target: { value: "cid" } });
 
-    const secret = screen.getByLabelText("Client secret");
+    const credentials = within(screen.getByRole("complementary", { name: "Linear agent credentials" }));
+    const secret = credentials.getByLabelText("Client secret");
     await fireEvent.input(secret, { target: { value: "s3cret" } });
     const saves = screen.getAllByRole("button", { name: "Save" });
     await fireEvent.click(saves[0]); // the secret row's Save, not the overlay's
@@ -637,6 +658,8 @@ describe("SettingsForm", () => {
     render(SettingsForm);
     await fireEvent.click(await screen.findByRole('tab',{name:'AI'}));
     expect(screen.getByLabelText('AI provider')).toHaveValue('codex');
+    const actions = within(screen.getByRole('complementary', {name:'Action profiles'}));
+    expect(actions.getByLabelText('Planning profile')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('checkbox',{name:'Use these profiles for Codex'}));
     await fireEvent.change(screen.getByLabelText('Thorough model'),{target:{value:'custom'}});
     await fireEvent.input(screen.getByLabelText('Custom Thorough model'),{target:{value:'my-codex-model'}});
@@ -1390,7 +1413,8 @@ describe("SettingsForm", () => {
 
     it("sets where sessions open at once, and leaves it out of the form's save", async () => {
       await openAppearance();
-      const group = screen.getByRole("group", { name: "Open sessions in" });
+      const view = within(screen.getByRole("complementary", { name: "Session display" }));
+      const group = view.getByRole("group", { name: "Open sessions in" });
       await fireEvent.click(within(group).getByRole("button", { name: "Terminal" }));
       expect(terms.globalView).toBe("terminal");
       expect(localStorage.getItem("lola.session.view")).toBe("terminal");

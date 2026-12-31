@@ -11,6 +11,8 @@
   import HelpText from "$lib/components/HelpText.svelte";
   import Disclosure from "$lib/components/Disclosure.svelte";
   import Button from "$lib/components/Button.svelte";
+  import ManagerNotificationSettings from "$lib/components/work/ManagerNotificationSettings.svelte";
+  import EditorLayout from "$lib/components/EditorLayout.svelte";
   import SettingsGroup from "$lib/components/SettingsGroup.svelte";
   import Chevron from "$lib/components/Chevron.svelte";
   import CheckboxOptions from "$lib/components/CheckboxOptions.svelte";
@@ -125,7 +127,7 @@
   // A picker is only usable with something in it; an empty workspace falls back
   // to manual entry like a failed call does.
   const wsReady = $derived(!!wsLabels && wsLabels.length > 0);
-  const NAME_HINT = "A name (\"Bug\" or \"agent/agent-ready\") is looked up in each project's own team, so one default fits every team. * works: */agent-ready.";
+  const NAME_HINT = "Lola looks up names in each project’s team. Use */agent-ready to match any group.";
   const isKnownLabel = (v: string) => !!wsLabels?.some((l) => l.id === v);
   const matchLabelNames = $derived((dto?.matchLabels ?? []).filter((v) => !isKnownLabel(v)));
 
@@ -354,7 +356,9 @@
     }
   }
 
+  let content = $state<HTMLDivElement>();
   function selectTab(id: string) {
+    if (content && id !== tab) content.scrollTop = 0;
     tab = id;
     lazyLoadFor(id);
   }
@@ -857,7 +861,7 @@
      when the workspace labels couldn't be loaded or there are none. -->
 {#snippet labelRow(caption: string, current: string, onChange: (v: string) => void)}
   {#if wsReady}
-    {@render selectRow(caption, isKnownLabel(current) ? current : "", wsLabels ?? [], onChange, "(none)", "Workspace label, or type a name below.")}
+    {@render selectRow(caption, isKnownLabel(current) ? current : "", wsLabels ?? [], onChange, "(none)")}
     <div class={rowTopCls}>
       <span class="text-faint">{caption} by name</span>
       <span>
@@ -868,7 +872,6 @@
           placeholder="e.g. agent/agent-ready"
           oninput={(e) => onChange(e.currentTarget.value.trim())}
         />
-        <span class={hintCls}>{NAME_HINT}</span>
       </span>
     </div>
   {:else}
@@ -882,13 +885,12 @@
           placeholder="label name or UUID"
           oninput={(e) => onChange(e.currentTarget.value.trim())}
         />
-        <span class={hintCls}>{NAME_HINT}</span>
       </span>
     </div>
   {/if}
 {/snippet}
 
-<Modal title="Settings" onClose={requestClose} width="880px" height="min(84vh, 760px)" bodyClass="grid grid-rows-[minmax(0,1fr)] overflow-hidden">
+<Modal title="Settings" onClose={requestClose} width="1080px" height="min(84vh, 780px)" bodyClass="grid grid-rows-[minmax(0,1fr)] overflow-hidden">
   {#if loading}
     <div class="py-10 text-center text-faint">Loading settings…</div>
   {:else if loadError}
@@ -896,80 +898,47 @@
   {:else if dto}
     {@const d = dto}
     <div class="settings-layout grid min-h-0 grid-cols-[11.5rem_minmax(0,1fr)] overflow-hidden">
-    <nav aria-label="Settings sections" use:scrollfade class="settings-nav min-h-0 overflow-y-auto overscroll-contain px-3 pt-1 pb-4">
+    <nav aria-label="Settings sections" use:scrollfade class="settings-nav min-h-0 border-r border-edge overflow-y-auto overscroll-contain px-3 pt-1 pb-4">
       <Tabs tabs={TABS} active={tab} onSelect={selectTab} vertical />
     </nav>
 
     <!-- No size class: every field caption, control and option inherits the
          13px base. Only the faint explanations and micro-labels step down. -->
-    <div role="region" aria-label="Settings content" use:scrollfade class="settings-content min-h-0 min-w-0 overflow-y-auto overscroll-contain px-6 pt-1 pb-8">
+    <div bind:this={content} role="region" aria-label="Settings content" use:scrollfade class="settings-content min-h-0 min-w-0 overflow-y-auto overscroll-contain px-6 pt-1 pb-8">
       {#if tab === "defaults"}
         <section>
           {@render head("General")}
-          <SettingsGroup title="Agent sessions">
-            <AgentModelFields provider={d.agent || "claude"} providerLabel="Default agent" rowClass={rowCls}
-              onProviderChange={(value) => { d.agent = value; }} />
-            <label class={rowCls}>
-              <span class="text-ink">Total running agents</span>
-              <span>
-                <TeamLock lock={capCeiling} version={teamPolicy?.version ?? 0}>
-                  <input id={`${formId}-global-cap`} aria-label="Total running agents" class={inputCls} type="number" min="1" step="1" bind:value={d.globalCap}
-                    aria-invalid={!!globalCapError} aria-describedby={`${formId}-global-cap-help`} />
-                </TeamLock>
-                <span id={`${formId}-global-cap-help`} class={hintCls} aria-live="polite">{globalCapError || "Maximum across all projects."}</span>
-              </span>
-            </label>
-            <label class={rowCls}>
-              <span class="text-ink">Agents per project</span>
-              <span>
-                <input id={`${formId}-project-cap`} aria-label="Agents per project" class={inputCls} type="number" min="0" step="1" bind:value={d.concurrencyCap}
-                  aria-invalid={!!projectCapError} aria-describedby={`${formId}-project-cap-help`} />
-                <span id={`${formId}-project-cap-help`} class={hintCls} aria-live="polite">{projectCapError || (d.concurrencyCap === 0 ? "Set a limit in each project." : "Default limit. Projects can override it.")}</span>
-              </span>
-            </label>
-          </SettingsGroup>
-          <SettingsGroup title="Limits" help="These two save at once. A team policy can cap the budget or set the merge queue.">
-            {#snippet aside()}
-              <span role="status" class="text-sm text-faint">{limitsBusy ? "Saving…" : limitsMsg}</span>
-            {/snippet}
-            {#if !limits}
-              <p class="text-sm text-faint">Loading limits…</p>
-            {:else}
-              <div class={rowCls}>
-                <label for={`${formId}-budget`} class="text-faint">Daily token budget</label>
+          <EditorLayout sideLabel="Workspace limits">
+            <SettingsGroup title="Agent sessions">
+              <AgentModelFields provider={d.agent || "claude"} providerLabel="Default agent" rowClass={rowCls}
+                onProviderChange={(value) => { d.agent = value; }} />
+              <label class={rowCls}>
+                <span class="text-ink">Total running agents</span>
                 <span>
-                  <TeamLock lock={budgetCeiling} version={teamPolicy?.version ?? 0}>
-                    <input id={`${formId}-budget`} aria-label="Daily token budget" class="{inputCls} num max-w-40" type="text" inputmode="numeric" autocomplete="off" value={budgetText}
-                      aria-invalid={!!budgetError}
-                      onfocus={() => (budgetFocused = true)}
-                      onblur={() => (budgetFocused = false)}
-                      oninput={(e) => { const digits = e.currentTarget.value.replace(/[,\s_]/g, ""); budgetDraft = digits ? Number(digits) : NaN; }}
-                      onchange={commitBudget}
-                      onkeydown={(e) => { if (e.key === "Enter") commitBudget(); }} />
+                  <TeamLock lock={capCeiling} version={teamPolicy?.version ?? 0}>
+                    <input id={`${formId}-global-cap`} aria-label="Total running agents" class={inputCls} type="number" min="1" step="1" bind:value={d.globalCap}
+                      aria-invalid={!!globalCapError} aria-describedby={`${formId}-global-cap-help`} />
                   </TeamLock>
-                  <span class={hintCls}>{budgetError || (budgetValue === 0 ? "No limit. Counts weighted tokens across all projects." : "Weighted tokens per day across all projects. Enter 0 for no limit.")}</span>
+                  <span id={`${formId}-global-cap-help`} class={hintCls} aria-live="polite">{globalCapError || "Maximum across all projects."}</span>
                 </span>
-              </div>
+              </label>
+              <label class={rowCls}>
+                <span class="text-ink">Agents per project</span>
+                <span>
+                  <input id={`${formId}-project-cap`} aria-label="Agents per project" class={inputCls} type="number" min="0" step="1" bind:value={d.concurrencyCap}
+                    aria-invalid={!!projectCapError} aria-describedby={`${formId}-project-cap-help`} />
+                  <span id={`${formId}-project-cap-help`} class={hintCls} aria-live="polite">{projectCapError || (d.concurrencyCap === 0 ? "Set a limit in each project." : "Projects can override this limit.")}</span>
+                </span>
+              </label>
+            </SettingsGroup>
+            <SettingsGroup title="Shells">
               <div class={rowCls}>
-                <span class="text-ink">Merge queue</span>
-                <TeamLock lock={mergeQueueLock} version={teamPolicy?.version ?? 0}>
-                  <label class="flex cursor-pointer items-center gap-2">
-                    <Checkbox checked={limits.mergeQueue} disabled={limitsBusy} onchange={() => void saveTeamLimits({ mergeQueue: !limits?.mergeQueue })} />
-                    <span>Merge approved, green pull requests one at a time</span>
-                  </label>
-                </TeamLock>
+                <label for={`${formId}-temporary-directory`} class="text-faint">Temporary shell directory</label>
+                <div><PathInput id={`${formId}-temporary-directory`} label="Temporary shell directory" placeholder="~" bind:value={d.temporaryDirectory} />
+                <span class={hintCls}>Outside projects, defaults to your home folder.</span></div>
               </div>
-            {/if}
-            {#if limitsErr}<p role="alert" class="text-sm text-bad">{limitsErr}</p>{/if}
-          </SettingsGroup>
-          <SettingsGroup title="Shells">
-            <div class={rowCls}>
-              <label for={`${formId}-temporary-directory`} class="text-faint">Temporary shell directory</label>
-              <div><PathInput id={`${formId}-temporary-directory`} label="Temporary shell directory" placeholder="~" bind:value={d.temporaryDirectory} />
-              <span class={hintCls}>Used for shells outside a project. Empty uses your home folder.</span></div>
-            </div>
-          </SettingsGroup>
-          <div class="mt-6 border-t border-edge pt-4">
+            </SettingsGroup>
+            <div class="border-t border-edge pt-4">
               <Button aria-expanded={pollingOpen} aria-controls={`${formId}-polling-frequency`} onclick={() => { pollingOpen = !pollingOpen; }}>
                 <Chevron open={pollingOpen} />Polling frequency
               </Button>
@@ -979,7 +948,44 @@
                   <PresetInput label="Poll interval" value={d.pollInterval} options={POLL_INTERVALS} onChange={(v) => { d.pollInterval = v; }} />
                 </div>
               </div>
-          </div>
+            </div>
+            {#snippet side()}
+              <SettingsGroup title="Limits" help="Team policy can cap the budget or control the merge queue.">
+                {#snippet aside()}
+                  <span role="status" class="text-sm text-faint">{limitsBusy ? "Saving…" : limitsMsg || "Saves immediately"}</span>
+                {/snippet}
+                {#if !limits}
+                  <p class="text-sm text-faint">Loading limits…</p>
+                {:else}
+                  <div class={rowCls}>
+                    <label for={`${formId}-budget`} class="text-faint">Daily token budget</label>
+                    <span>
+                      <TeamLock lock={budgetCeiling} version={teamPolicy?.version ?? 0}>
+                        <input id={`${formId}-budget`} aria-label="Daily token budget" class="{inputCls} num max-w-40" type="text" inputmode="numeric" autocomplete="off" value={budgetText}
+                          aria-invalid={!!budgetError}
+                          onfocus={() => (budgetFocused = true)}
+                          onblur={() => (budgetFocused = false)}
+                          oninput={(e) => { const digits = e.currentTarget.value.replace(/[,\s_]/g, ""); budgetDraft = digits ? Number(digits) : NaN; }}
+                          onchange={commitBudget}
+                          onkeydown={(e) => { if (e.key === "Enter") commitBudget(); }} />
+                      </TeamLock>
+                      <span class={hintCls}>{budgetError || (budgetValue === 0 ? "No limit on weighted tokens." : "Weighted tokens across all projects. Use 0 for no limit.")}</span>
+                    </span>
+                  </div>
+                  <div class={rowCls}>
+                    <span class="text-ink">Merge queue</span>
+                    <TeamLock lock={mergeQueueLock} version={teamPolicy?.version ?? 0}>
+                      <label class="flex cursor-pointer items-center gap-2">
+                        <Checkbox checked={limits.mergeQueue} disabled={limitsBusy} onchange={() => void saveTeamLimits({ mergeQueue: !limits?.mergeQueue })} />
+                        <span>Merge approved, green pull requests one at a time</span>
+                      </label>
+                    </TeamLock>
+                  </div>
+                {/if}
+                {#if limitsErr}<p role="alert" class="text-sm text-bad">{limitsErr}</p>{/if}
+              </SettingsGroup>
+            {/snippet}
+          </EditorLayout>
         </section>
       {:else if tab === "linear"}
         <section>
@@ -1050,299 +1056,320 @@
       {:else if tab === "linearAgent"}
         <section>
           {@render head("Linear agent")}
-          <div class="copy mb-3 text-sm text-faint"><HelpText label="Linear agent" summary="Delegate issues to Lola in Linear." detail="Installed as a Linear agent, Lola can be assigned, delegated to or @mentioned. Each delegation starts a session, no labels needed, and its progress, PR and questions show up in the issue. The issue's team picks the project." /></div>
-          <div class="space-y-2">
-            <label class="flex cursor-pointer items-center gap-2">
-              <Checkbox checked={!!d.linearAgentEnabled} onchange={() => { d.linearAgentEnabled = !d.linearAgentEnabled; }} />
-              <span>Enabled</span>
-            </label>
-            <label class={rowCls}>
-              <span class="text-ink">Client ID</span>
-              <input class="{inputCls} font-mono" type="text" autocomplete="off" spellcheck="false"
-                placeholder="OAuth application client ID" bind:value={d.linearAgentClientId} />
-            </label>
-            {#if d.linearAgentEnabled && !(d.linearAgentClientId ?? "").trim()}
-              <div class={rowCls}><span></span><span role="alert" class="text-sm text-warn">A client ID is required while the agent is enabled.</span></div>
-            {/if}
-            <label class={rowCls}>
-              <span class="text-ink">Poll interval</span>
-              <input class="{inputCls} font-mono" type="text" placeholder="15s" bind:value={d.linearAgentPollInterval} />
-            </label>
-            <label class={rowCls}>
-              <span class="text-ink">Callback port</span>
-              <span>
-                <input class="{inputCls} num" type="number" min="0" max="65535" placeholder="8790" bind:value={d.linearAgentRedirectPort} />
-                <span class={hintCls}>Register http://localhost:{d.linearAgentRedirectPort || 8790}/callback on the OAuth app.</span>
-              </span>
-            </label>
-            <label class={rowCls}>
-              <span class="text-ink">Webhook listen</span>
-              <span>
-                <input class="{inputCls} font-mono" type="text" placeholder="127.0.0.1:8789 (optional)" bind:value={d.linearAgentWebhookListen} />
-                <span class={hintCls}>Optional. A signed delivery only makes Lola poll now. Restart the daemon after changing it.</span>
-              </span>
-            </label>
-
-            <h4 class="border-t border-edge pt-4 text-ink">Credentials</h4>
-            <div class="grid gap-1.5">
-              {#if !agentSecrets}
-                <span class="text-faint">Checking…</span>
-              {:else}
-                {@render secretLine(agentSecrets.token, "Installed in Linear (token stored)", "Not installed. Run lola linear-agent login")}
-                {@render secretLine(agentSecrets.clientSecret, "Client secret stored", "No client secret")}
-                {@render secretLine(agentSecrets.webhookSecret, "Webhook secret stored", "No webhook secret (only needed with a webhook)", true)}
+          <EditorLayout sideLabel="Linear agent credentials">
+            <div class="copy text-sm text-faint"><HelpText label="Linear agent" summary="Delegate issues to Lola in Linear." detail="Installed as a Linear agent, Lola can be assigned, delegated to or @mentioned. Each delegation starts a session, no labels needed, and its progress, PR and questions show up in the issue. The issue's team picks the project." /></div>
+            <div class="grid min-w-0 gap-4">
+              <label class="flex cursor-pointer items-center gap-2">
+                <Checkbox checked={!!d.linearAgentEnabled} onchange={() => { d.linearAgentEnabled = !d.linearAgentEnabled; }} />
+                <span>Enabled</span>
+              </label>
+              <label class={rowCls}>
+                <span class="text-ink">Client ID</span>
+                <input class="{inputCls} font-mono" type="text" autocomplete="off" spellcheck="false"
+                  placeholder="OAuth application client ID" bind:value={d.linearAgentClientId} />
+              </label>
+              {#if d.linearAgentEnabled && !(d.linearAgentClientId ?? "").trim()}
+                <div class={rowCls}><span></span><span role="alert" class="text-sm text-warn">A client ID is required while the agent is enabled.</span></div>
               {/if}
-            </div>
-            {#each [["client", "Client secret"], ["webhook", "Webhook secret"]] as [kind, caption] (kind)}
-              {@const k = kind as "client" | "webhook"}
-              <div class={rowCls}>
-                <span class="text-faint">{caption}</span>
-                <span class="flex items-center gap-2">
-                  <input class="{inputCls} font-mono" type="password" autocomplete="off" aria-label={caption}
-                    placeholder="Paste a new value to replace it" bind:value={agentSecretInput[k]} oninput={() => (agentSecretMsg = "")} />
-                  <Button variant="secondary" disabled={!agentSecretInput[k].trim() || agentSecretBusy !== ""}
-                    loading={agentSecretBusy === k} onclick={() => saveAgentSecret(k)}>Save</Button>
+              <label class={rowCls}>
+                <span class="text-ink">Poll interval</span>
+                <input class="{inputCls} font-mono" type="text" placeholder="15s" bind:value={d.linearAgentPollInterval} />
+              </label>
+              <label class={rowCls}>
+                <span class="text-ink">Callback port</span>
+                <span>
+                  <input class="{inputCls} num" type="number" min="0" max="65535" placeholder="8790" bind:value={d.linearAgentRedirectPort} />
+                  <span class={hintCls}>Register http://localhost:{d.linearAgentRedirectPort || 8790}/callback on the OAuth app.</span>
                 </span>
-              </div>
-            {/each}
-            {#if agentSecretMsg}
-              <p class="text-sm {agentSecretKind === 'good' ? 'text-good' : 'text-bad'}">{agentSecretMsg}</p>
-            {/if}
-            <HelpText label="installing the Linear agent" summary="Install from the terminal." detail="Create an OAuth application in Linear (Settings → API), enable it for agents, store its client secret here, then run `lola linear-agent login`. A workspace admin approves the install in the browser. Secrets save immediately; the main Save button saves the other settings." />
-          </div>
+              </label>
+              <label class={rowCls}>
+                <span class="text-ink">Webhook listen</span>
+                <span>
+                  <input class="{inputCls} font-mono" type="text" placeholder="127.0.0.1:8789 (optional)" bind:value={d.linearAgentWebhookListen} />
+                  <span class={hintCls}>Signed events prompt a poll. Restart the daemon after changes.</span>
+                </span>
+              </label>
+            </div>
+            {#snippet side()}
+              <SettingsGroup title="Credentials" description="Save each secret separately.">
+                <div class="grid gap-1.5">
+                  {#if !agentSecrets}
+                    <span class="text-faint">Checking…</span>
+                  {:else}
+                    {@render secretLine(agentSecrets.token, "Installed in Linear (token stored)", "Not installed. Run lola linear-agent login")}
+                    {@render secretLine(agentSecrets.clientSecret, "Client secret stored", "No client secret")}
+                    {@render secretLine(agentSecrets.webhookSecret, "Webhook secret stored", "No webhook secret (optional)", true)}
+                  {/if}
+                </div>
+                {#each [["client", "Client secret"], ["webhook", "Webhook secret"]] as [kind, caption] (kind)}
+                  {@const k = kind as "client" | "webhook"}
+                  <div class={rowCls}>
+                    <span class="text-faint">{caption}</span>
+                    <span class="flex items-center gap-2">
+                      <input class="{inputCls} min-w-0 font-mono" type="password" autocomplete="off" aria-label={caption}
+                        placeholder="New value" bind:value={agentSecretInput[k]} oninput={() => (agentSecretMsg = "")} />
+                      <Button variant="secondary" disabled={!agentSecretInput[k].trim() || agentSecretBusy !== ""}
+                        loading={agentSecretBusy === k} onclick={() => saveAgentSecret(k)}>Save</Button>
+                    </span>
+                  </div>
+                {/each}
+                {#if agentSecretMsg}
+                  <p class="text-sm {agentSecretKind === 'good' ? 'text-good' : 'text-bad'}">{agentSecretMsg}</p>
+                {/if}
+                <HelpText label="installing the Linear agent" summary="Install from the terminal." detail="Create an OAuth application in Linear (Settings → API), enable it for agents, store its client secret here, then run `lola linear-agent login`. A workspace admin approves the install in the browser. Use the main Save button for the other settings." />
+              </SettingsGroup>
+            {/snippet}
+          </EditorLayout>
         </section>
       {:else if tab === "project"}
         <section>
           {@render head("Project defaults")}
-          <p class="mb-6 text-sm text-faint">Shared defaults. Override them in individual projects.</p>
-          <SettingsGroup title="Worktree setup">
-            <div class={rowCls}>
-              <span class="text-ink">Branch prefix</span>
-              <PresetInput label="Branch prefix" value={d.branchPrefix} options={BRANCH_PREFIXES} onChange={(v) => { d.branchPrefix = v; }} />
-            </div>
-            {@render areaRow("Symlinks", d.symlinks, (v) => { d.symlinks = v; }, ".env\nnode_modules", "one path per line")}
-            {@render areaRow("Post-create", d.postCreate, (v) => { d.postCreate = v; }, "npm install", "one command per line")}
-            {@render areaRow("Env", d.env, (v) => { d.env = v; }, "KEY=value", "one KEY=value per line")}
+          <p class="mb-6 text-sm text-faint">Projects can override these settings.</p>
+          <EditorLayout sideLabel="Project permissions">
+            <SettingsGroup title="Worktree setup">
+              <div class={rowCls}>
+                <span class="text-ink">Branch prefix</span>
+                <PresetInput label="Branch prefix" value={d.branchPrefix} options={BRANCH_PREFIXES} onChange={(v) => { d.branchPrefix = v; }} />
+              </div>
+              {@render areaRow("Symlinks", d.symlinks, (v) => { d.symlinks = v; }, ".env\nnode_modules", "one path per line")}
+              {@render areaRow("Post-create", d.postCreate, (v) => { d.postCreate = v; }, "npm install", "one command per line")}
+              {@render areaRow("Env", d.env, (v) => { d.env = v; }, "KEY=value", "one KEY=value per line")}
 
-          </SettingsGroup>
-          <SettingsGroup title="Plan approval">
-            <div class={rowCls}>
-              <span class="text-ink">Require plan</span>
-              <span>
+            </SettingsGroup>
+            {#snippet side()}
+              <SettingsGroup title="Plan approval">
                 <label class="flex cursor-pointer items-center gap-2">
                   <Checkbox checked={!!d.requirePlan} onchange={() => { d.requirePlan = !d.requirePlan; }} aria-label="Require plan" />
                   <span>Approve a plan before the agent edits files</span>
                 </label>
-              </span>
-            </div>
-          </SettingsGroup>
-          <SettingsGroup title="Issue pickup">
-            {#if wsLoading}
-              <p role="status" class="text-sm text-faint">Loading workspace labels…</p>
-            {:else if wsErr}
-              <div role="alert" class="rounded border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn">
-                <p>Couldn’t load workspace labels. Retry or enter IDs manually below.</p>
-                <HelpText label="workspace labels error" detail={wsErr} />
-                <Button size="sm" onclick={() => void loadWorkspaceLabels(true)}>Retry workspace labels</Button>
-              </div>
-            {:else if wsLabels && wsLabels.length === 0}
-              <p class="rounded border border-edge bg-canvas px-3 py-2 text-sm text-faint">
-                This workspace has no organisation-level labels. A shared default is inherited by projects on any team, so it should be one.
-                Create it in Linear, or paste a UUID below.
-              </p>
-            {/if}
-
-            {#if wsReady}
-              <div class={rowTopCls}>
-                <span class="text-ink">Match labels</span>
-                <span>
-                  <CheckboxOptions label="Match labels" options={wsLabels ?? []} selected={(d.matchLabels ?? []).filter(isKnownLabel)}
-                    onChange={(value) => { d.matchLabels = [...value, ...matchLabelNames]; }} />
-                  <span class={hintCls}>Workspace labels, or type names below.</span>
-                </span>
-              </div>
-              {@render areaRow(
-                "Match label names",
-                matchLabelNames,
-                (v) => { d.matchLabels = [...(d.matchLabels ?? []).filter(isKnownLabel), ...v]; },
-                "one name per line, e.g. agent/agent-ready",
-                NAME_HINT,
-              )}
-            {:else}
-              {@render areaRow(
-                "Match labels",
-                d.matchLabels,
-                (v) => { d.matchLabels = v; },
-                "one name or UUID per line",
-                NAME_HINT,
-              )}
-            {/if}
-
-            {@render selectRow(
-              PICKUP_FIELDS.matchMode,
-              d.matchMode,
-              LABEL_MATCHING,
-              (v) => { d.matchMode = v; },
-            )}
-            {@render selectRow(
-              PICKUP_FIELDS.dedupMode,
-              d.dedupMode,
-              REPEAT_PICKUP,
-              (v) => { d.dedupMode = v; },
-            )}
-            {#if d.dedupMode === "label"}
-              {@render labelRow(PICKUP_FIELDS.onSentSetLabel, d.onSentSetLabel, (v) => { d.onSentSetLabel = v; })}
-            {/if}
-            {@render labelRow("Blocked label", d.blockedLabelId, (v) => { d.blockedLabelId = v; })}
-            {#if sortKeys.length}
-              <div class={rowTopCls}>
-                <span class="flex items-center gap-1.5 text-faint">
-                  <span>Priority sort</span>
-                  <HelpText label="priority order" detail="Numbers show the tie-break order. Click a key to add or remove it. Empty uses priority, then creation time." />
-                </span>
-                <span>
-                  <div class="space-y-1 rounded border border-edge p-2">
-                    {#each sortKeys as k (k)}
-                      {@const rank = (d.prioritySort ?? []).indexOf(k)}
-                      <Button block onclick={() => toggleSortKey(k)}>
-                        <span
-                          class="w-4 shrink-0 text-center font-mono {rank >= 0 ? 'text-accent-ink' : 'text-faint/40'}"
-                        >{rank >= 0 ? rank + 1 : "·"}</span>
-                        <span>{k === "createdAt" ? "Creation time" : k === "priority" ? "Priority" : k}</span>
-                        <span class="text-faint">{SORT_KEY_HELP[k] ?? ""}</span>
-                      </Button>
-                    {/each}
+              </SettingsGroup>
+              <SettingsGroup title="PR follow-up">
+                <label class="flex items-center gap-2">
+                  <Checkbox checked={!!d.autoPRComments} onchange={() => { d.autoPRComments = !d.autoPRComments; }} />
+                  Automatically address and resolve PR comments
+                </label>
+                <p class="text-sm text-faint">When idle, the agent pushes fixes and resolves only the threads it addressed.</p>
+              </SettingsGroup>
+            {/snippet}
+          </EditorLayout>
+          <div class="mt-6 border-t border-edge pt-5">
+            <EditorLayout sideLabel="Pickup rules">
+              <SettingsGroup title="Issue pickup">
+                {#if wsLoading}
+                  <p role="status" class="text-sm text-faint">Loading workspace labels…</p>
+                {:else if wsErr}
+                  <div role="alert" class="rounded border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn">
+                    <p>Couldn’t load workspace labels. Retry or enter IDs manually below.</p>
+                    <HelpText label="workspace labels error" detail={wsErr} />
+                    <Button size="sm" onclick={() => void loadWorkspaceLabels(true)}>Retry workspace labels</Button>
                   </div>
-                  <span class={hintCls}>Click to order.</span>
-                </span>
-              </div>
-            {:else}
-              {@render areaRow(
-                "Priority sort",
-                d.prioritySort,
-                (v) => { d.prioritySort = v; },
-                "priority\ncreatedAt",
-                "one key per line. Empty means priority, then createdAt",
-              )}
-            {/if}
-          </SettingsGroup>
-          <SettingsGroup title="PR follow-up">
-            <label class="flex items-center gap-2">
-              <Checkbox checked={!!d.autoPRComments} onchange={() => { d.autoPRComments = !d.autoPRComments; }} />
-              Automatically address and resolve PR comments
-            </label>
-            <p class="text-sm text-faint">When idle, the agent checks new review comments, pushes fixes and resolves only the threads it addressed. Projects can override this. What review providers send to the agent is set under Review.</p>
-          </SettingsGroup>
+                {:else if wsLabels && wsLabels.length === 0}
+                  <p class="rounded border border-edge bg-canvas px-3 py-2 text-sm text-faint">
+                    This workspace has no organisation-level labels. Create one in Linear or paste a UUID.
+                  </p>
+                {/if}
+
+                {#if wsReady}
+                  <div class={rowTopCls}>
+                    <span class="text-ink">Match labels</span>
+                    <span>
+                      <CheckboxOptions label="Match labels" options={wsLabels ?? []} selected={(d.matchLabels ?? []).filter(isKnownLabel)}
+                        onChange={(value) => { d.matchLabels = [...value, ...matchLabelNames]; }} />
+                      <span class={hintCls}>Choose labels or enter names below.</span>
+                    </span>
+                  </div>
+                  {@render areaRow(
+                    "Match label names",
+                    matchLabelNames,
+                    (v) => { d.matchLabels = [...(d.matchLabels ?? []).filter(isKnownLabel), ...v]; },
+                    "one name per line, e.g. agent/agent-ready",
+                    NAME_HINT,
+                  )}
+                {:else}
+                  {@render areaRow(
+                    "Match labels",
+                    d.matchLabels,
+                    (v) => { d.matchLabels = v; },
+                    "one name or UUID per line",
+                    NAME_HINT,
+                  )}
+                {/if}
+
+                {#if d.dedupMode === "label"}
+                  {@render labelRow(PICKUP_FIELDS.onSentSetLabel, d.onSentSetLabel, (v) => { d.onSentSetLabel = v; })}
+                {/if}
+                {@render labelRow("Blocked label", d.blockedLabelId, (v) => { d.blockedLabelId = v; })}
+              </SettingsGroup>
+              {#snippet side()}
+                <SettingsGroup title="Pickup rules">
+                  {@render selectRow(
+                    PICKUP_FIELDS.matchMode,
+                    d.matchMode,
+                    LABEL_MATCHING,
+                    (v) => { d.matchMode = v; },
+                  )}
+                  {@render selectRow(
+                    PICKUP_FIELDS.dedupMode,
+                    d.dedupMode,
+                    REPEAT_PICKUP,
+                    (v) => { d.dedupMode = v; },
+                  )}
+                  {#if sortKeys.length}
+                    <div class={rowTopCls}>
+                      <span class="flex items-center gap-1.5 text-faint">
+                        <span>Priority sort</span>
+                        <HelpText label="priority order" detail="Numbers show the tie-break order. Click a key to add or remove it. Empty uses priority, then creation time." />
+                      </span>
+                      <span>
+                        <div class="space-y-1 rounded border border-edge p-1">
+                          {#each sortKeys as k (k)}
+                            {@const rank = (d.prioritySort ?? []).indexOf(k)}
+                            <Button block class="h-auto! py-1 text-left" onclick={() => toggleSortKey(k)}>
+                              <span
+                                class="w-4 shrink-0 text-center font-mono {rank >= 0 ? 'text-accent-ink' : 'text-faint/40'}"
+                              >{rank >= 0 ? rank + 1 : "·"}</span>
+                              <span class="grid min-w-0 whitespace-normal">
+                                <span>{k === "createdAt" ? "Creation time" : k === "priority" ? "Priority" : k}</span>
+                                <span class="text-sm text-faint">{SORT_KEY_HELP[k] ?? ""}</span>
+                              </span>
+                            </Button>
+                          {/each}
+                        </div>
+                        <span class={hintCls}>Click to order.</span>
+                      </span>
+                    </div>
+                  {:else}
+                    {@render areaRow(
+                      "Priority sort",
+                      d.prioritySort,
+                      (v) => { d.prioritySort = v; },
+                      "priority\ncreatedAt",
+                      "one key per line. Empty means priority, then createdAt",
+                    )}
+                  {/if}
+                </SettingsGroup>
+              {/snippet}
+            </EditorLayout>
+          </div>
         </section>
       {:else if tab === "notify"}
         <section>
           {@render head("Notifications")}
-          <SettingsGroup title="Desktop">
-            <label class="flex cursor-pointer items-center gap-2">
-              <Checkbox bind:checked={d.notifyDesktop} />
-              <span>Desktop notifications</span>
-            </label>
-          </SettingsGroup>
-          <SettingsGroup title="Slack">
-            <label class={rowTopCls}>
-              <span class="text-ink">Slack webhook env</span>
-              <div>
-                <input class={inputCls} type="text" placeholder="LOLA_SLACK_WEBHOOK" bind:value={d.slackWebhookEnv} />
-                <span class={hintCls}>Variable name, not URL.</span>
-              </div>
-            </label>
-          </SettingsGroup>
+          <EditorLayout sideLabel="Manager updates" balanced>
+            <SettingsGroup title="Desktop">
+              <label class="flex cursor-pointer items-center gap-2">
+                <Checkbox bind:checked={d.notifyDesktop} />
+                <span>Desktop notifications</span>
+              </label>
+            </SettingsGroup>
+            <SettingsGroup title="Slack">
+              <label class={rowTopCls}>
+                <span class="text-ink">Slack webhook env</span>
+                <div>
+                  <input class={inputCls} type="text" placeholder="LOLA_SLACK_WEBHOOK" bind:value={d.slackWebhookEnv} />
+                  <span class={hintCls}>Enter the variable name only.</span>
+                </div>
+              </label>
+            </SettingsGroup>
+            {#snippet side()}
+              <ManagerNotificationSettings />
+            {/snippet}
+          </EditorLayout>
         </section>
       {:else if tab === "ai"}
         <section>
           {@render head("AI")}
-          <SettingsGroup title="AI commits">
-            <CommitInstructions bind:value={d.commitInstructions}/>
-          </SettingsGroup>
           <AISettings bind:value={d.ai} defaultProvider={d.agent || 'claude'}/>
+          <div class="mt-6 border-t border-edge pt-4">
+            <CommitInstructions bind:value={d.commitInstructions}/>
+          </div>
         </section>
       {:else if tab === "assistants"}
         <section>
           {@render head("Assistants")}
-          <p class="mb-6 text-sm text-faint" data-assistants-cost>Helpers that run beside your agents. Both are off by default: each one makes extra model calls, and those use tokens.</p>
-          <SettingsGroup title="Session summaries" description="Claude writes a short summary when a session escalates or is approved.">
-            <label class="flex cursor-pointer items-center gap-2">
-              <Checkbox bind:checked={d.brainEnabled} />
-              <span>Summarize sessions</span>
-            </label>
-          </SettingsGroup>
-          {#if d.brainEnabled}
-          <SettingsGroup title="When to summarize">
+          <p class="mb-6 text-sm text-faint" data-assistants-cost>Both assistants are off by default. Each call uses tokens.</p>
+          <EditorLayout sideLabel="Summary settings" balanced>
+            <SettingsGroup title="Status interpretation" description="Reads the session screen to estimate progress and write a headline.">
               <label class="flex cursor-pointer items-center gap-2">
-                <Checkbox bind:checked={d.brainSummarizeEscalation} />
-                <span>Summarize on escalation</span>
+                <Checkbox bind:checked={d.statusAgentEnabled} />
+                <span>Interpret session status</span>
               </label>
-              <label class="flex cursor-pointer items-center gap-2">
-                <Checkbox bind:checked={d.brainSummarizeApproved} />
-                <span>Summarize on approved</span>
-              </label>
-          </SettingsGroup>
-          <SettingsGroup title="Model and limits">
-            {#if d.ai?.[d.agent || 'claude']?.enabled}
-              <p class={hintCls}>Model selected by the Session summaries profile in AI settings.</p>
-              <Button size="sm" onclick={()=>selectTab('ai')}>Configure AI profiles</Button>
-            {:else}<AgentModelFields provider="claude" model={d.brainModel} rowClass={rowCls}
-              onModelChange={(value) => { d.brainModel = value; }} />{/if}
-            <label class={rowCls}>
-              <span class="text-ink">Timeout (seconds)</span>
-              <input class={inputCls} type="number" min="0" bind:value={d.brainTimeout} />
-            </label>
-          </SettingsGroup>
-          {/if}
-          <SettingsGroup title="Status interpretation" description="An agent reads each session’s screen and adds display-only estimates and headlines.">
-            <label class="flex cursor-pointer items-center gap-2">
-              <Checkbox bind:checked={d.statusAgentEnabled} />
-              <span>Interpret session status</span>
-            </label>
-          </SettingsGroup>
-          {#if d.statusAgentEnabled}
-          <SettingsGroup title="Agent and model">
-            <AgentModelFields provider={d.statusAgentAgent || "claude"} model={d.statusAgentModel ?? ""} rowClass={rowCls}
-              onProviderChange={(value) => {
-                statusBinaries.set(d.statusAgentAgent || "claude", d.statusAgentBin);
-                d.statusAgentAgent = value;
-                d.statusAgentBin = statusBinaries.get(value) ?? "";
-              }}
-              onModelChange={(value) => { d.statusAgentModel = value; }} />
-            <Disclosure label="Executable override">
-              <div class="mt-3 {rowCls}">
-                <span class="text-ink">Binary</span>
-                <PresetInput label="Binary" value={d.statusAgentBin} pathKind="file"
-                  options={[{ value: "", label: `Default (${agentName(d.statusAgentAgent || "claude")} from PATH)` }, { value: d.statusAgentAgent || "claude", label: agentName(d.statusAgentAgent || "claude") }]}
-                  onChange={(v) => { d.statusAgentBin = v; }} placeholder={`/path/to/${d.statusAgentAgent || "claude"}`} />
-              </div>
-            </Disclosure>
-          </SettingsGroup>
-          <SettingsGroup title="Frequency and limits">
-            <label class={rowCls}>
-              <span class="text-ink">Timeout (seconds)</span>
-              <input class={inputCls} type="number" min="0" bind:value={d.statusAgentTimeout} />
-            </label>
-            <label class={rowCls}>
-              <span class="text-faint">Min interval (s)</span>
-              <input class={inputCls} type="number" min="0" bind:value={d.statusAgentMinInterval} />
-            </label>
-            <label class={rowCls}>
-              <span class="text-ink">Max per cycle</span>
-              <input class={inputCls} type="number" min="0" bind:value={d.statusAgentMaxPerCycle} />
-            </label>
-          </SettingsGroup>
-          <SettingsGroup title="Evidence">
-            <label class={rowCls}>
-              <span class="text-ink">Min confidence</span>
-              <input class={inputCls} type="number" min="0" max="1" step="0.05" bind:value={d.statusAgentMinConfidence} />
-            </label>
-            <label class="flex cursor-pointer items-center gap-2">
-              <Checkbox bind:checked={d.statusAgentIncludeTranscript} />
-              <span>Include transcript tail</span>
-            </label>
-          </SettingsGroup>
-          {/if}
+            </SettingsGroup>
+            {#if d.statusAgentEnabled}
+              <SettingsGroup title="Agent and model">
+                <AgentModelFields provider={d.statusAgentAgent || "claude"} model={d.statusAgentModel ?? ""} rowClass={rowCls}
+                  onProviderChange={(value) => {
+                    statusBinaries.set(d.statusAgentAgent || "claude", d.statusAgentBin);
+                    d.statusAgentAgent = value;
+                    d.statusAgentBin = statusBinaries.get(value) ?? "";
+                  }}
+                  onModelChange={(value) => { d.statusAgentModel = value; }} />
+                <Disclosure label="Executable override">
+                  <div class="mt-3 {rowCls}">
+                    <span class="text-ink">Binary</span>
+                    <PresetInput label="Binary" value={d.statusAgentBin} pathKind="file"
+                      options={[{ value: "", label: `Default (${agentName(d.statusAgentAgent || "claude")} from PATH)` }, { value: d.statusAgentAgent || "claude", label: agentName(d.statusAgentAgent || "claude") }]}
+                      onChange={(v) => { d.statusAgentBin = v; }} placeholder={`/path/to/${d.statusAgentAgent || "claude"}`} />
+                  </div>
+                </Disclosure>
+              </SettingsGroup>
+              <SettingsGroup title="Frequency and limits">
+                <label class={rowCls}>
+                  <span class="text-ink">Timeout (seconds)</span>
+                  <input class={inputCls} type="number" min="0" bind:value={d.statusAgentTimeout} />
+                </label>
+                <label class={rowCls}>
+                  <span class="text-faint">Min interval (s)</span>
+                  <input class={inputCls} type="number" min="0" bind:value={d.statusAgentMinInterval} />
+                </label>
+                <label class={rowCls}>
+                  <span class="text-ink">Max per cycle</span>
+                  <input class={inputCls} type="number" min="0" bind:value={d.statusAgentMaxPerCycle} />
+                </label>
+              </SettingsGroup>
+              <SettingsGroup title="Evidence">
+                <label class={rowCls}>
+                  <span class="text-ink">Min confidence</span>
+                  <input class={inputCls} type="number" min="0" max="1" step="0.05" bind:value={d.statusAgentMinConfidence} />
+                </label>
+                <label class="flex cursor-pointer items-center gap-2">
+                  <Checkbox bind:checked={d.statusAgentIncludeTranscript} />
+                  <span>Include transcript tail</span>
+                </label>
+              </SettingsGroup>
+            {/if}
+            {#snippet side()}
+              <SettingsGroup title="Session summaries" description="Summarize escalated or approved sessions.">
+                <label class="flex cursor-pointer items-center gap-2">
+                  <Checkbox bind:checked={d.brainEnabled} />
+                  <span>Summarize sessions</span>
+                </label>
+              </SettingsGroup>
+              {#if d.brainEnabled}
+                <SettingsGroup title="When to summarize">
+                  <label class="flex cursor-pointer items-center gap-2">
+                    <Checkbox bind:checked={d.brainSummarizeEscalation} />
+                    <span>Summarize on escalation</span>
+                  </label>
+                  <label class="flex cursor-pointer items-center gap-2">
+                    <Checkbox bind:checked={d.brainSummarizeApproved} />
+                    <span>Summarize on approved</span>
+                  </label>
+                </SettingsGroup>
+                <SettingsGroup title="Model and limits">
+                  {#if d.ai?.[d.agent || 'claude']?.enabled}
+                    <p class={hintCls}>Uses the Session summaries AI profile.</p>
+                    <Button size="sm" onclick={()=>selectTab('ai')}>Configure AI profiles</Button>
+                  {:else}<AgentModelFields provider="claude" model={d.brainModel} rowClass={rowCls}
+                    onModelChange={(value) => { d.brainModel = value; }} />{/if}
+                  <label class={rowCls}>
+                    <span class="text-ink">Timeout (seconds)</span>
+                    <input class={inputCls} type="number" min="0" bind:value={d.brainTimeout} />
+                  </label>
+                </SettingsGroup>
+              {/if}
+            {/snippet}
+          </EditorLayout>
         </section>
       {:else if tab === "hub"}
         <!-- Drawn below, outside this chain: it stays mounted once visited. -->
@@ -1356,105 +1383,113 @@
       {:else if tab === "remote"}
         <section>
           {@render head("Phones")}
-          <SettingsGroup title="Access" description="The Lola app on a paired phone shows this Mac’s sessions and can answer them.">
-            <label class="flex cursor-pointer items-center gap-2">
-              <Checkbox bind:checked={d.remoteEnabled} />
-              <span>Allow phones to connect</span>
-            </label>
-            <div class={rowCls}>
-              <span class="text-ink">Reachable from</span>
-              <span class="grid gap-1">
-                <Select
-                  aria-label="Reachable from"
-                  value={bindShowsLiteral ? BIND_LITERAL : d.remoteBind}
-                  onchange={(e) => onBindChange(e.currentTarget.value)}>
-                  {#each remoteBinds as b (b)}<option value={b}>{BIND_LABEL[b] ?? b}</option>{/each}
-                  <option value={BIND_LITERAL}>IP address…</option>
-                </Select>
-              </span>
-            </div>
-            {#if bindShowsLiteral}
+          <EditorLayout sideLabel="Network sharing">
+            <SettingsGroup title="Access" description="Paired phones can view sessions and reply.">
+              <label class="flex cursor-pointer items-center gap-2">
+                <Checkbox bind:checked={d.remoteEnabled} />
+                <span>Allow phones to connect</span>
+              </label>
+              <div class={rowCls}>
+                <span class="text-ink">Reachable from</span>
+                <span class="grid gap-1">
+                  <Select
+                    aria-label="Reachable from"
+                    value={bindShowsLiteral ? BIND_LITERAL : d.remoteBind}
+                    onchange={(e) => onBindChange(e.currentTarget.value)}>
+                    {#each remoteBinds as b (b)}<option value={b}>{BIND_LABEL[b] ?? b}</option>{/each}
+                    <option value={BIND_LITERAL}>IP address…</option>
+                  </Select>
+                </span>
+              </div>
+              {#if bindShowsLiteral}
+                <label class={rowCls}>
+                  <span class="text-ink">Address</span>
+                  <input
+                    class="{inputCls} font-mono"
+                    type="text"
+                    placeholder="192.168.1.20"
+                    bind:value={d.remoteBind} />
+                </label>
+                <div class="copy text-sm text-faint"><HelpText label="bind address" summary="Enter a numeric IP address." detail="Lola validates this address offline. Hostnames require a network lookup." /></div>
+              {/if}
               <label class={rowCls}>
-                <span class="text-ink">Address</span>
-                <input
-                  class="{inputCls} font-mono"
-                  type="text"
-                  placeholder="192.168.1.20"
-                  bind:value={d.remoteBind} />
+                <span class="text-ink">Port</span>
+                <input class={inputCls} type="number" min="0" max="65535" bind:value={d.remotePort} />
               </label>
-              <div class="copy text-sm text-faint"><HelpText label="bind address" summary="IP address, not hostname." detail="An IP address, not a hostname. A name cannot be resolved at config-load time without turning a config read into a
-                network call, so the daemon rejects one." /></div>
-            {/if}
-            <label class={rowCls}>
-              <span class="text-ink">Port</span>
-              <input class={inputCls} type="number" min="0" max="65535" bind:value={d.remotePort} />
-            </label>
 
-          </SettingsGroup>
-          <PhonesPanel bind:relay={d.remoteRelay} onJoinHub={() => (tab = "hub")} />
-          <SettingsGroup title="On your network">
-            <!-- A DISCLOSURE rather than a convenience, which is why it is off
-                 by default and why the copy leads with what it announces. What
-                 it buys is RECONNECTION, not pairing: the key and the pin
-                 already work on any network, and only the address the phone
-                 stored at pairing time goes stale. -->
-            <div class="pt-1">
-              <label class="flex cursor-pointer items-center gap-2">
-                <Checkbox bind:checked={d.remoteAdvertise} />
-                <span>Advertise on the local network</span>
-              </label>
-              <div class="ml-6"><HelpText label="Advertise on the local network" summary="Let paired phones find this Mac." detail="Announces remote-control availability to nearby devices so paired phones can reconnect on new networks. The announcement contains a version, but no hostname or access key." /></div>
-            </div>
+            </SettingsGroup>
+            {#snippet side()}
+              <SettingsGroup title="On your network">
+                <!-- A DISCLOSURE rather than a convenience, which is why it is off
+                     by default and why the copy leads with what it announces. What
+                     it buys is RECONNECTION, not pairing: the key and the pin
+                     already work on any network, and only the address the phone
+                     stored at pairing time goes stale. -->
+                <div class="pt-1">
+                  <label class="flex cursor-pointer items-center gap-2">
+                    <Checkbox bind:checked={d.remoteAdvertise} />
+                    <span>Advertise on the local network</span>
+                  </label>
+                  <div class="ml-6"><HelpText label="Advertise on the local network" summary="Paired phones can find this Mac." detail="Announces remote-control availability to nearby devices so paired phones can reconnect on new networks. The announcement contains a version, but no hostname or access key." /></div>
+                </div>
 
-            <!-- The ACTIVE session's dev servers, republished. Off by default
-                 like the two above, and worth having because the alternative is
-                 `--host 0.0.0.0` in every project: permanent, well-known and on
-                 every network, where this is temporary, random and scoped to
-                 one address lola discovered itself. -->
-            <div class="pt-1">
-              <label class="flex cursor-pointer items-center gap-2">
-                <Checkbox bind:checked={d.remoteDevForward} />
-                <span>Publish dev servers of the active session</span>
-              </label>
-              <div class="ml-6"><HelpText label="Publish dev servers of the active session" summary="Dev servers accessible on your network." detail="Shares the active session’s local dev servers on one private interface and a temporary port. Anyone on that network can reach them while the session is active." /></div>
-            </div>
-          </SettingsGroup>
+                <!-- The ACTIVE session's dev servers, republished. Off by default
+                     like the two above, and worth having because the alternative is
+                     `--host 0.0.0.0` in every project: permanent, well-known and on
+                     every network, where this is temporary, random and scoped to
+                     one address lola discovered itself. -->
+                <div class="pt-1">
+                  <label class="flex cursor-pointer items-center gap-2">
+                    <Checkbox bind:checked={d.remoteDevForward} />
+                    <span>Publish dev servers of the active session</span>
+                  </label>
+                  <div class="ml-6"><HelpText label="Publish dev servers of the active session" summary="Anyone on this network can reach them." detail="Shares the active session’s local dev servers on one private interface and a temporary port. Anyone on that network can reach them while the session is active." /></div>
+                </div>
+              </SettingsGroup>
+            {/snippet}
+          </EditorLayout>
+          <div class="mt-6 border-t border-edge pt-4">
+            <PhonesPanel bind:relay={d.remoteRelay} onJoinHub={() => selectTab("hub")} />
+          </div>
         </section>
       {:else if tab === "appearance"}
         <section>
           {@render head("Appearance")}
-          <!-- Applies at once and never joins the form's save: it is this viewer's own preference,
-               in localStorage, and config.toml and the daemon never read it. A session you picked
-               a view for keeps it. -->
-          <SettingsGroup title="Session view">
-          <div class="flex items-center justify-between gap-4" data-open-sessions-in>
-            <span class="text-ink">Open sessions in</span>
-            <div class="seg" role="group" aria-label="Open sessions in">
-              <Button size="xs" selected={terms.globalView === "conversation"} onclick={() => terms.setGlobalView("conversation")}>Conversation</Button>
-              <Button size="xs" selected={terms.globalView === "terminal"} onclick={() => terms.setGlobalView("terminal")}>Terminal</Button>
-            </div>
-          </div>
-          </SettingsGroup>
-          <SettingsGroup title="Theme">
-          <div>
-            <SystemThemePicker value={themePreference} {themeIds} onchange={previewAppearance} />
-          </div>
-          <p class="text-sm text-faint">Choosing a theme previews it at once. Save keeps it.</p>
-          <!-- Grid, not flex: WKWebView does not stretch a flex child inside a
-               flex column, so a flex layout that fills correctly in Chrome
-               collapses to content width in the packaged .app. -->
-          {#if !themePreference.followSystem}
-          <div class="grid grid-cols-2 gap-2">
-            {#each themeIds as id (id)}
-              <ThemeSwatch {id} selected={themeId === id} onclick={() => previewTheme(id)} />
-            {/each}
-          </div>
-          {/if}
-          </SettingsGroup>
+          <EditorLayout sideLabel="Session display">
+            <SettingsGroup title="Theme">
+              <SystemThemePicker value={themePreference} {themeIds} onchange={previewAppearance} />
+              <p class="text-sm text-faint">Preview a theme, then save to keep it.</p>
+              <!-- Grid, not flex: WKWebView does not stretch a flex child inside a
+                   flex column, so a flex layout that fills correctly in Chrome
+                   collapses to content width in the packaged .app. -->
+              {#if !themePreference.followSystem}
+                <div class="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))]">
+                  {#each themeIds as id (id)}
+                    <ThemeSwatch {id} selected={themeId === id} onclick={() => previewTheme(id)} />
+                  {/each}
+                </div>
+              {/if}
+            </SettingsGroup>
+            {#snippet side()}
+              <!-- Applies at once and never joins the form's save: it is this viewer's own preference,
+                   in localStorage, and config.toml and the daemon never read it. A session you picked
+                   a view for keeps it. -->
+              <SettingsGroup title="Session view">
+                <div class="grid justify-items-start gap-2" data-open-sessions-in>
+                  <span class="text-ink">Open sessions in</span>
+                  <div class="seg" role="group" aria-label="Open sessions in">
+                    <Button size="xs" selected={terms.globalView === "conversation"} onclick={() => terms.setGlobalView("conversation")}>Conversation</Button>
+                    <Button size="xs" selected={terms.globalView === "terminal"} onclick={() => terms.setGlobalView("terminal")}>Terminal</Button>
+                  </div>
+                </div>
+                <p class="text-sm text-faint">Applies immediately. Sessions with a saved view keep it.</p>
+              </SettingsGroup>
+            {/snippet}
+          </EditorLayout>
         </section>
       {:else if tab === "review"}
         {@render head("Review")}
-        <SettingsGroup title="Reviewers" description="Each one reads a pull request and reports what it finds. A review never changes code.">
+        <SettingsGroup title="Reviewers" description="Reviewers read pull requests without changing code.">
           {#if d.reviewLegacy}
             <div class="grid justify-items-start gap-2">
               <p class="flex items-center gap-1.5 text-ink"><Icon name="circle-alert" size={14} class="text-warn" />Migrate the legacy review config to edit reviewers.</p>
@@ -1500,108 +1535,111 @@
               <div id={`${formId}-review-${p.provider}`} hidden={!open}>
               {#if open}
                 <div class="grid gap-4 pt-1 pb-5 pl-7">
-                  {#if isCLI(p.provider)}
-                    <label class={rowCls}>
-                      <span>Command{needsCommand(p.provider) ? " *" : ""}</span>
-                      <input class="{inputCls} font-mono" type="text" disabled={d.reviewLegacy} bind:value={p.command}
-                        placeholder={needsCommand(p.provider) ? "greptile review --plain" : "coderabbit review"} />
-                    </label>
-                  {/if}
-                  {#if agentOf(p.provider)}
-                    <AgentModelFields provider={agentOf(p.provider)} model={p.model} disabled={d.reviewLegacy} rowClass={rowCls}
-                      onModelChange={(value) => { p.model = value; }} />
-                  {/if}
-                  {#if isWatch(p.provider)}
-                    <label class={rowCls}>
-                      <span>Author{needsAuthor(p.provider) ? " *" : ""}</span>
-                      <input class={inputCls} type="text" disabled={d.reviewLegacy} bind:value={p.author}
-                        placeholder={needsAuthor(p.provider) ? "GitHub bot username" : "coderabbitai"} />
-                    </label>
-                  {:else}
-                    <div class={rowTopCls}>
-                      <span>Starts</span>
-                      <label class="flex cursor-pointer items-center gap-2">
-                        <Checkbox disabled={d.reviewLegacy} bind:checked={p.onPrOpen} />
-                        <span>Review when a pull request opens</span>
+                  <EditorLayout sideLabel="{name} review actions">
+                    {#if isCLI(p.provider)}
+                      <label class={rowCls}>
+                        <span>Command{needsCommand(p.provider) ? " *" : ""}</span>
+                        <input class="{inputCls} font-mono" type="text" disabled={d.reviewLegacy} bind:value={p.command}
+                          placeholder={needsCommand(p.provider) ? "greptile review --plain" : "coderabbit review"} />
                       </label>
-                    </div>
-                  {/if}
-                  <div class={rowTopCls} role="group" aria-label="After review">
-                    <span>After a review</span>
-                    <span class="grid gap-2">
-                      <label class="flex cursor-pointer items-center gap-2">
-                        <Checkbox disabled={d.reviewLegacy} bind:checked={p.sendToAgent} />
-                        <span>Send to agent</span>
+                    {/if}
+                    {#if agentOf(p.provider)}
+                      <AgentModelFields provider={agentOf(p.provider)} model={p.model} disabled={d.reviewLegacy} rowClass={rowCls}
+                        onModelChange={(value) => { p.model = value; }} />
+                    {/if}
+                    {#if isWatch(p.provider)}
+                      <label class={rowCls}>
+                        <span>Author{needsAuthor(p.provider) ? " *" : ""}</span>
+                        <input class={inputCls} type="text" disabled={d.reviewLegacy} bind:value={p.author}
+                          placeholder={needsAuthor(p.provider) ? "GitHub bot username" : "coderabbitai"} />
                       </label>
-                      <label class="flex cursor-pointer items-center gap-2">
-                        <Checkbox disabled={d.reviewLegacy} bind:checked={p.notify} />
-                        <span>Notify me</span>
-                      </label>
-                      {#each transportsFor(p.provider).filter((t) => t !== "lola") as t}
+                    {:else}
+                      <div class={rowTopCls}>
+                        <span>Starts</span>
                         <label class="flex cursor-pointer items-center gap-2">
-                          <Checkbox disabled={d.reviewLegacy} checked={(p.transports ?? []).includes(t)}
-                            onchange={(e) => toggleTransport(p, t, (e.currentTarget as HTMLInputElement).checked)} />
-                          <span>{t === "github" ? "Post on GitHub" : "Post on Linear"}</span>
+                          <Checkbox disabled={d.reviewLegacy} bind:checked={p.onPrOpen} />
+                          <span>Review when a pull request opens</span>
                         </label>
-                        {#if t === "github" && !isWatch(p.provider) && (p.transports ?? []).includes("github")}
-                          <label class="ml-6 flex cursor-pointer items-center gap-2">
-                            <Checkbox disabled={d.reviewLegacy} bind:checked={p.githubInline} />
-                            <span>Inline PR threads</span>
-                          </label>
-                        {/if}
-                      {/each}
-                      {#if !isWatch(p.provider)}
-                        <span class="flex items-center gap-1">
-                          <label class="flex cursor-pointer items-center gap-2">
-                            <Checkbox disabled={d.reviewLegacy} checked={p.githubStatus ?? false}
-                              onchange={(e) => (p.githubStatus = (e.currentTarget as HTMLInputElement).checked)} />
-                            <span>Commit status gate</span>
-                          </label>
-                          <HelpText label={`Commit status gate for ${name}`} detail={`Posts lola/review/${p.provider} on the PR head and re-reviews each new head; require it in a ruleset to block merges on blocking findings.`} />
-                        </span>
-                      {/if}
-                    </span>
-                  </div>
-
-                  {#if !isWatch(p.provider)}
-                    <Disclosure label="Advanced settings" class="-ml-2.5">
-                      <div class="grid gap-4 pt-3 pl-2.5">
-                        <label class={rowCls}>
-                          <span>Timeout (seconds)</span>
-                          <input class={inputCls} type="number" min="0" disabled={d.reviewLegacy} bind:value={p.timeoutSeconds} />
-                        </label>
-                        {#if isCLI(p.provider)}
-                          <div class={rowTopCls}>
-                            <span>Base flag</span>
-                            <PresetInput label="Base flag" value={p.baseFlag} options={BASE_FLAGS} disabled={d.reviewLegacy} onChange={(v) => { p.baseFlag = v; }} />
-                          </div>
-                        {/if}
-                        <div class={rowTopCls}>
-                          <span>While it runs</span>
-                          <label class="flex cursor-pointer items-center gap-2">
-                            <Checkbox disabled={d.reviewLegacy} bind:checked={p.visible} />
-                            <span>Watch it run</span>
-                          </label>
-                        </div>
-                        <div class={rowTopCls} role="group" aria-label="Fallback reviewers">
-                          <span class="flex items-center gap-1">If it fails, try<HelpText label="fallback reviewers" detail="If this reviewer cannot complete a pass, try the selected reviewers in numbered order. Click to remove and re-add a reviewer to change its order." /></span>
-                          <span class="grid gap-2">
-                            {#each fallbackFor(p.provider) as k}
-                              <label class="flex cursor-pointer items-center gap-2">
-                                <Checkbox disabled={d.reviewLegacy} checked={(p.fallback ?? []).includes(k)}
-                                  onchange={(e) => toggleFallback(p, k, (e.currentTarget as HTMLInputElement).checked)} />
-                                <span>{providerName(k)}</span>
-                                {#if (p.fallback ?? []).includes(k)}<span class="num text-sm text-faint">{p.fallback.indexOf(k) + 1}</span>{/if}
-                              </label>
-                            {/each}
-                          </span>
-                        </div>
                       </div>
-                    </Disclosure>
-                  {/if}
-                  {#if !d.reviewLegacy}
-                    <div class="-ml-2.5"><Button variant="danger" aria-label={`Remove ${name}`} onclick={() => removeProvider(p.provider)}>Remove reviewer</Button></div>
-                  {/if}
+                    {/if}
+                    {#if !isWatch(p.provider)}
+                      <Disclosure label="Advanced settings" class="-ml-2.5">
+                        <div class="grid gap-4 pt-3 pl-2.5">
+                          <label class={rowCls}>
+                            <span>Timeout (seconds)</span>
+                            <input class={inputCls} type="number" min="0" disabled={d.reviewLegacy} bind:value={p.timeoutSeconds} />
+                          </label>
+                          {#if isCLI(p.provider)}
+                            <div class={rowTopCls}>
+                              <span>Base flag</span>
+                              <PresetInput label="Base flag" value={p.baseFlag} options={BASE_FLAGS} disabled={d.reviewLegacy} onChange={(v) => { p.baseFlag = v; }} />
+                            </div>
+                          {/if}
+                          <div class={rowTopCls}>
+                            <span>While it runs</span>
+                            <label class="flex cursor-pointer items-center gap-2">
+                              <Checkbox disabled={d.reviewLegacy} bind:checked={p.visible} />
+                              <span>Watch it run</span>
+                            </label>
+                          </div>
+                          <div class={rowTopCls} role="group" aria-label="Fallback reviewers">
+                            <span class="flex items-center gap-1">If it fails, try<HelpText label="fallback reviewers" detail="Try these reviewers in order if this one fails. Remove and re-add to reorder." /></span>
+                            <span class="grid gap-2">
+                              {#each fallbackFor(p.provider) as k}
+                                <label class="flex cursor-pointer items-center gap-2">
+                                  <Checkbox disabled={d.reviewLegacy} checked={(p.fallback ?? []).includes(k)}
+                                    onchange={(e) => toggleFallback(p, k, (e.currentTarget as HTMLInputElement).checked)} />
+                                  <span>{providerName(k)}</span>
+                                  {#if (p.fallback ?? []).includes(k)}<span class="num text-sm text-faint">{p.fallback.indexOf(k) + 1}</span>{/if}
+                                </label>
+                              {/each}
+                            </span>
+                          </div>
+                        </div>
+                      </Disclosure>
+                    {/if}
+                    {#if !d.reviewLegacy}
+                      <div class="-ml-2.5"><Button variant="danger" aria-label={`Remove ${name}`} onclick={() => removeProvider(p.provider)}>Remove reviewer</Button></div>
+                    {/if}
+                    {#snippet side()}
+                      <div class="grid gap-3" role="group" aria-label="After review">
+                        <h4 class="font-semibold">After review</h4>
+                        <span class="grid gap-2">
+                          <label class="flex cursor-pointer items-center gap-2">
+                            <Checkbox disabled={d.reviewLegacy} bind:checked={p.sendToAgent} />
+                            <span>Send to agent</span>
+                          </label>
+                          <label class="flex cursor-pointer items-center gap-2">
+                            <Checkbox disabled={d.reviewLegacy} bind:checked={p.notify} />
+                            <span>Notify me</span>
+                          </label>
+                          {#each transportsFor(p.provider).filter((t) => t !== "lola") as t}
+                            <label class="flex cursor-pointer items-center gap-2">
+                              <Checkbox disabled={d.reviewLegacy} checked={(p.transports ?? []).includes(t)}
+                                onchange={(e) => toggleTransport(p, t, (e.currentTarget as HTMLInputElement).checked)} />
+                              <span>{t === "github" ? "Post on GitHub" : "Post on Linear"}</span>
+                            </label>
+                            {#if t === "github" && !isWatch(p.provider) && (p.transports ?? []).includes("github")}
+                              <label class="ml-6 flex cursor-pointer items-center gap-2">
+                                <Checkbox disabled={d.reviewLegacy} bind:checked={p.githubInline} />
+                                <span>Inline PR threads</span>
+                              </label>
+                            {/if}
+                          {/each}
+                          {#if !isWatch(p.provider)}
+                            <span class="flex items-center gap-1">
+                              <label class="flex cursor-pointer items-center gap-2">
+                                <Checkbox disabled={d.reviewLegacy} checked={p.githubStatus ?? false}
+                                  onchange={(e) => (p.githubStatus = (e.currentTarget as HTMLInputElement).checked)} />
+                                <span>Commit status gate</span>
+                              </label>
+                              <HelpText label={`Commit status gate for ${name}`} detail={`Posts lola/review/${p.provider} on the PR head and re-reviews each new head; require it in a ruleset to block merges on blocking findings.`} />
+                            </span>
+                          {/if}
+                        </span>
+                      </div>
+                    {/snippet}
+                  </EditorLayout>
                 </div>
               {/if}
               </div>
@@ -1611,7 +1649,7 @@
           {/if}
 
           {#if !d.reviewLegacy && providers().length === 0}
-            <p class="text-ink-2">No reviewer yet. Add one, and it reads each pull request as it opens.</p>
+            <p class="text-ink-2">No reviewer yet.</p>
           {/if}
 
           {#if !d.reviewLegacy && missingKinds().length}
@@ -1626,7 +1664,7 @@
           </div>
           </TeamLock>
         </SettingsGroup>
-        <SettingsGroup title="Specialists" description="Extra passes with a narrow brief, such as security or accessibility. Each one runs on a reviewer above.">
+        <SettingsGroup title="Specialists" description="Add focused checks to a reviewer.">
           <ReviewProfiles bind:profiles={d.reviewProfiles} specialties={d.reviewSpecialties ?? []} providers={d.reviewProviders ?? []} kinds={reviewKinds} />
         </SettingsGroup>
       {/if}
@@ -1680,7 +1718,16 @@
 </Modal>
 
 <style>
-  .settings-content { container-type: inline-size; }
+  /* A field responds to its own column, including inside the side panel. */
+  .settings-content, .settings-content :global(.editor-fields) { container-type: inline-size; }
+  .settings-content :global(.editor-fields > .settings-group + .settings-group) {
+    margin-top: 0;
+    padding-top: 16px;
+  }
+  .settings-content :global(.editor-fields > .settings-group > header) { margin-bottom: 12px; }
+  .settings-content :global(aside.editor-fields) { background: color-mix(in srgb, var(--color-canvas) 52%, var(--color-panel)); }
+  .settings-content :global(aside.editor-fields h4) { font-size: 13px; font-weight: 600; }
+  .settings-content :global(.settings-field > :last-child) { min-width: 0; }
   .settings-heading, .settings-content :global([data-ssh-settings] > h3) {
     margin-bottom: 20px;
     font-size: 18px;
@@ -1691,11 +1738,21 @@
   .settings-content :global(.settings-field > :first-child) { color: var(--color-ink); }
   .settings-content :global(input[type="number"]) { width: 7.5rem; max-width: 100%; }
   .settings-content :global(.settings-field > span) { min-width: 0; }
+  @container (min-width: 441px) and (max-width: 580px) {
+    .settings-content :global(.settings-field) { grid-template-columns: 9rem minmax(0, 1fr); column-gap: 1rem; }
+  }
   @container (max-width: 440px) {
     .settings-content :global(.settings-field) { grid-template-columns: minmax(0, 1fr); gap: 0.375rem; }
   }
+  @container (min-width: 316px) and (max-width: 440px) {
+    .settings-content :global(.settings-field:has(> input[type="number"])) {
+      grid-template-columns: minmax(0, 1fr) 7.5rem;
+      align-items: center;
+      gap: 12px;
+    }
+  }
   @media (max-width: 540px) {
     .settings-layout { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
-    .settings-nav { max-height: 10rem; border-bottom: 1px solid var(--color-edge); }
+    .settings-nav { max-height: 10rem; border-right: 0; border-bottom: 1px solid var(--color-edge); }
   }
 </style>

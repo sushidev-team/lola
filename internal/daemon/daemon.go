@@ -45,6 +45,7 @@ import (
 	"github.com/sushidev-team/lola/internal/protocol"
 	"github.com/sushidev-team/lola/internal/quota"
 	"github.com/sushidev-team/lola/internal/remote"
+	"github.com/sushidev-team/lola/internal/research"
 	"github.com/sushidev-team/lola/internal/reviewcapture"
 	"github.com/sushidev-team/lola/internal/reviewprofile"
 	"github.com/sushidev-team/lola/internal/runtime"
@@ -99,16 +100,21 @@ type worker struct {
 }
 
 type Daemon struct {
-	cleanup      worktreeInventory
-	workReadOnly bool
-	workStore    *work.Store
-	workErr      error
-	workWake     chan struct{}
-	workActive   sync.Map
-	workTurns    sync.Map
-	avatarCache  avatarCache
-	log          *log.Logger
-	home         string
+	cleanup        worktreeInventory
+	workReadOnly   bool
+	workDeliveryMu sync.Mutex // final automated merge decision vs local Work changes
+	workStore      *work.Store
+	workErr        error
+	workWake       chan struct{}
+	workActive     sync.Map
+	workTurns      sync.Map
+	workPublishing sync.Map
+	workAlertGh    func(context.Context, ...string) ([]byte, error)
+	workBaseCommit func(context.Context, string, string) (string, error)
+	workResearch   func(context.Context, research.Request) ([]research.Finding, error)
+	avatarCache    avatarCache
+	log            *log.Logger
+	home           string
 
 	// spend is the usage ledger, per-session spend cache and [load] sample
 	// (usage.go). Its own lock; never held while taking mu.
@@ -246,6 +252,8 @@ type Daemon struct {
 	// error (never conflated with "no open PRs").
 	listOpenPRs func(ctx context.Context, repo string) ([]scm.OpenPR, error)
 	prReadiness func(ctx context.Context, repo string, number int) (scm.PRReadiness, error)
+	// prModifiedFiles verifies the complete remote diff for a Work merge.
+	prModifiedFiles func(ctx context.Context, repo string, number int, base, head string) ([]string, error)
 
 	// prsCache memoizes cmd=prs results per repo behind a short TTL and a
 	// per-repo lock, so rapid picker opens / two clients don't each exec gh.
@@ -771,6 +779,7 @@ func newDaemon(cfg *config.Config, lin linear.API, logger *log.Logger, home stri
 	d.dependabot = scmc.Dependabot
 	d.listOpenPRs = scmc.ListOpenPRs
 	d.prReadiness = scmc.Readiness
+	d.prModifiedFiles = scmc.PRModifiedFiles
 	d.prsCache = newPRCache()
 	d.failingChecks = scmc.FailingChecks
 	d.requiredChecks = scmc.RequiredChecks

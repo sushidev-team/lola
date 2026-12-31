@@ -29,6 +29,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -58,6 +59,11 @@ type PR struct {
 	// (ApplyRequired). nil for facts that predate the field: ApplyRequired then
 	// leaves ChecksState as it was.
 	Checks []Check `json:"checks,omitempty"`
+	// Fresh facts for unattended delivery. A session restored from disk
+	// must observe the PR again before it can rely on these.
+	RepositoryHead string   `json:"-"` // head branch confirmed in the base repository
+	ReviewKnown    bool     `json:"-"` // an explicit null means no review required
+	SuccessfulCI   []string `json:"-"` // completed jobs, excluding skipped checks and status posts
 }
 
 // Client shells out to the gh CLI. GhBin is the binary to invoke; empty means
@@ -78,18 +84,20 @@ type Client struct {
 
 // prRow mirrors the gh JSON field names requested via --json.
 type prRow struct {
-	MergedAt          time.Time     `json:"mergedAt"`
-	ClosedAt          time.Time     `json:"closedAt"`
-	Number            int           `json:"number"`
-	URL               string        `json:"url"`
-	State             string        `json:"state"`
-	IsDraft           bool          `json:"isDraft"`
-	Mergeable         string        `json:"mergeable"`
-	ReviewDecision    string        `json:"reviewDecision"`
-	StatusCheckRollup []rollupEntry `json:"statusCheckRollup"`
-	HeadRefOid        string        `json:"headRefOid"`
-	BaseRefName       string        `json:"baseRefName"`
-	BaseRefOid        string        `json:"baseRefOid"`
+	MergedAt          time.Time       `json:"mergedAt"`
+	ClosedAt          time.Time       `json:"closedAt"`
+	Number            int             `json:"number"`
+	URL               string          `json:"url"`
+	State             string          `json:"state"`
+	IsDraft           bool            `json:"isDraft"`
+	Mergeable         string          `json:"mergeable"`
+	ReviewDecision    json.RawMessage `json:"reviewDecision"`
+	HeadRefName       string          `json:"headRefName"`
+	IsCrossRepository *bool           `json:"isCrossRepository"`
+	StatusCheckRollup []rollupEntry   `json:"statusCheckRollup"`
+	HeadRefOid        string          `json:"headRefOid"`
+	BaseRefName       string          `json:"baseRefName"`
+	BaseRefOid        string          `json:"baseRefOid"`
 }
 
 // rollupEntry accepts both statusCheckRollup shapes: StatusContext carries
@@ -100,6 +108,37 @@ type rollupEntry struct {
 	State      string `json:"state"`      // StatusContext
 	Status     string `json:"status"`     // CheckRun lifecycle
 	Conclusion string `json:"conclusion"` // CheckRun result (when COMPLETED)
+}
+
+// The general rollup intentionally buckets unknown and skipped values
+// permissively. Unattended delivery needs affirmative, unambiguous success
+// on this revision. A stale success alongside a skipped rerun is insufficient.
+func successfulCI(entries []rollupEntry) []string {
+	var passed []string
+	skipped := map[string]bool{}
+	for _, e := range entries {
+		if e.Context != "" {
+			// Status posts are never evidence that a job ran.
+			if e.Name != "" || !IsLolaContext(e.Context) && e.State != "SUCCESS" {
+				return nil
+			}
+			continue
+		}
+		if strings.TrimSpace(e.Name) == "" || e.Status != "COMPLETED" || e.State != "" {
+			return nil
+		}
+		switch e.Conclusion {
+		case "SUCCESS":
+			if !IsLolaContext(e.Name) {
+				passed = append(passed, e.Name)
+			}
+		case "SKIPPED", "NEUTRAL":
+			skipped[e.Name] = true
+		default:
+			return nil
+		}
+	}
+	return slices.DeleteFunc(passed, func(name string) bool { return skipped[name] })
 }
 
 // PRForBranch returns the most recent PR for branch in repo ("owner/name"),
@@ -114,7 +153,7 @@ func (c *Client) PRForBranch(ctx context.Context, repo, branch string) (*PR, err
 	}
 	out, err := exec.CommandContext(ctx, bin, "pr", "list",
 		"--repo", repo, "--head", branch, "--state", "all", "--limit", "1",
-		"--json", "number,url,state,isDraft,mergeable,reviewDecision,statusCheckRollup,headRefOid,baseRefName,baseRefOid,mergedAt,closedAt",
+		"--json", "number,url,state,isDraft,mergeable,reviewDecision,statusCheckRollup,headRefOid,baseRefName,baseRefOid,mergedAt,closedAt,headRefName,isCrossRepository",
 	).Output()
 	if err != nil {
 		var ee *exec.ExitError
@@ -132,6 +171,13 @@ func (c *Client) PRForBranch(ctx context.Context, repo, branch string) (*PR, err
 		return nil, nil
 	}
 	r := rows[0]
+	var review, repositoryHead string
+	if r.ReviewDecision != nil && json.Unmarshal(r.ReviewDecision, &review) != nil {
+		return nil, errors.New("invalid PR review decision")
+	}
+	if r.IsCrossRepository != nil && !*r.IsCrossRepository {
+		repositoryHead = r.HeadRefName
+	}
 	return &PR{
 		MergedAt:       r.MergedAt,
 		ClosedAt:       r.ClosedAt,
@@ -140,7 +186,10 @@ func (c *Client) PRForBranch(ctx context.Context, repo, branch string) (*PR, err
 		State:          r.State,
 		IsDraft:        r.IsDraft,
 		Mergeable:      r.Mergeable,
-		ReviewDecision: r.ReviewDecision,
+		ReviewDecision: review,
+		ReviewKnown:    r.ReviewDecision != nil,
+		RepositoryHead: repositoryHead,
+		SuccessfulCI:   successfulCI(r.StatusCheckRollup),
 		ChecksState:    checksState(r.StatusCheckRollup),
 		HeadSHA:        r.HeadRefOid,
 		BaseRef:        r.BaseRefName,

@@ -67,6 +67,16 @@ func TestWorkCLI(t *testing.T) {
 	if store.View().Manager("manager-1").Watch || !store.View().Manager("manager-2").Watch {
 		t.Fatal("expected local watch only on explicit opt-in")
 	}
+	run("manager", "create", "Research", "--all", "--web", "--dependabot")
+	research := store.View().Manager("manager-3")
+	if research.Capabilities == nil || !research.Capabilities.Web || !research.Capabilities.Dependabot || research.Web || research.Dependabot || research.Routine != "" {
+		t.Fatalf("access alone configured a report: %+v", research)
+	}
+	run("manager", "create", "Incidents", "--all", "--routine", "Check failures", "--dependabot", "--on-ci", "--daily-runs", "4")
+	incidents := store.View().Manager("manager-4")
+	if incidents.Capabilities == nil || !incidents.Capabilities.Dependabot || !incidents.Dependabot || incidents.Watch || !incidents.OnCI {
+		t.Fatalf("unexpected report inputs or watch settings: %+v", incidents)
+	}
 	if got := run("list"); !strings.Contains(got, "web,api") || !strings.Contains(got, "all except api") {
 		t.Fatal(got)
 	}

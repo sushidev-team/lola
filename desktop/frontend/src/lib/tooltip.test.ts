@@ -221,3 +221,44 @@ it('centers sidebar hints below their controls and keeps them inside the window'
   expect(tip.style.top).toBe('84px');
   action.destroy();
 });
+
+it('only echoes a text label when clipped, keeping native titles masked and extra hints available', () => {
+  vi.useFakeTimers();
+  const stop = installTitleTooltips(document.body);
+  const title = document.createElement('span');
+  title.className = 'truncate';
+  title.title = title.textContent = 'Check dependency alerts';
+  document.body.append(title);
+  const enter = () => title.dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
+  const leave = () => title.dispatchEvent(new MouseEvent('pointerout', { bubbles: true }));
+  const tip = () => document.querySelector('[role=tooltip]');
+  let width = 300;
+  Object.defineProperties(title, {
+    clientWidth: { get: () => width },
+    scrollWidth: { get: () => Math.max(width, 160) },
+  });
+  try {
+    enter();
+    vi.advanceTimersByTime(310);
+    expect(title.title).toBe('');
+    expect(tip()).toBeNull();
+    expect(title.hasAttribute('aria-describedby')).toBe(false);
+    leave();
+    expect(title.title).toBe(title.textContent);
+    width = 120;
+    enter();
+    vi.advanceTimersByTime(310);
+    expect(tip()?.textContent).toBe(title.textContent);
+    leave();
+    vi.advanceTimersByTime(200);
+    enter();
+    width = 300; // The sidebar closed during the hover delay.
+    vi.advanceTimersByTime(310);
+    expect(tip()).toBeNull();
+    leave();
+    title.title = 'Open ticket in a new tab';
+    enter();
+    vi.advanceTimersByTime(310);
+    expect(tip()?.textContent).toBe('Open ticket in a new tab');
+  } finally { stop(); }
+});

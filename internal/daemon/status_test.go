@@ -2,12 +2,65 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/sushidev-team/lola/internal/linear"
+	"github.com/sushidev-team/lola/internal/protocol"
+	"github.com/sushidev-team/lola/internal/work"
 )
+
+func TestStatusWorkVersionLocalOnly(t *testing.T) {
+	d, _, apply := workFixture(t)
+	ctx := context.Background()
+	req := protocol.Request{Cmd: "status"}
+	localVersion := func() int {
+		t.Helper()
+		resp := d.handle(ctx, req)
+		var status protocol.StatusData
+		if !resp.OK || json.Unmarshal(resp.Data, &status) != nil {
+			t.Fatalf("local status failed: %+v", resp)
+		}
+		if strings.Contains(string(resp.Data), "private instructions") || strings.Contains(string(resp.Data), "private chat") {
+			t.Fatal("local status exposed manager content")
+		}
+		if status.WorkDefaultAgent != d.cfg.AgentForProject("") {
+			t.Fatalf("manager default = %q, want %q", status.WorkDefaultAgent, d.cfg.AgentForProject(""))
+		}
+		return status.WorkVersion
+	}
+	before := localVersion()
+	if before <= 0 || before != d.workStore.View().Version {
+		t.Fatalf("unexpected initial Work version %d", before)
+	}
+	updated := apply(work.Change{Op: "chat", ManagerID: "manager-1", Text: "private chat"})
+	if got := localVersion(); got <= before || got != updated.Version {
+		t.Fatalf("Work version after chat = %d, want %d", got, updated.Version)
+	}
+	d.cfg.Defaults.Agent = "codex"
+	if got := localVersion(); got != updated.Version {
+		t.Fatal("a provider change alone should not change the Work version")
+	}
+	if resp := d.handleRemote(ctx, req); !resp.OK || strings.Contains(string(resp.Data), "workVersion") || strings.Contains(string(resp.Data), "workDefaultAgent") {
+		t.Fatalf("unexpected phone status: %+v", resp)
+	}
+	if shared := d.statusData(ctx); shared.WorkVersion != 0 || shared.WorkDefaultAgent != "" {
+		t.Fatal("shared phone watch payload includes Work hints")
+	}
+}
+
+func TestStatusOmitsUnavailableWorkVersion(t *testing.T) {
+	d := newTestDaemon(t, testConfig(), &linear.Fake{}, &fakeNative{})
+	for _, store := range []*work.Store{d.workStore, nil} {
+		d.workStore = store
+		resp := d.handle(context.Background(), protocol.Request{Cmd: "status"})
+		if !resp.OK || strings.Contains(string(resp.Data), "workVersion") {
+			t.Fatalf("expected no workVersion for empty or unavailable store: %+v", resp)
+		}
+	}
+}
 
 // cmd=status names the MACHINE, because a phone reaches the same Mac on a
 // different address at home and at the office — an address is a poor name for

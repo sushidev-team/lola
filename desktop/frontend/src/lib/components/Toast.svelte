@@ -1,6 +1,8 @@
 <script lang="ts">
   import { cubicOut, cubicIn } from "svelte/easing";
   import Button from "$lib/components/Button.svelte";
+  import LolaSprite from "./work/LolaSprite.svelte";
+  import { work } from "$lib/work.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import type { IconName } from "$lib/icons";
   import { store } from "$lib/store.svelte";
@@ -26,7 +28,7 @@
     // What changed the view may still be rendering in this same flush.
     await tick();
     if (!store.flash) return;
-    anchor = measureToast(document, nav.view === "cockpit");
+    anchor = measureToast(document, nav.view === "cockpit", !!store.flash.manager);
     await tick();
     updateOverlayGeometry();
   }
@@ -34,7 +36,16 @@
     if (!store.flash) return;
     void [nav.view, nav.overlay, nav.focusedTerm, nav.sidebarOpen, confirm.request];
     void place();
-    if (nav.view === "work" && typeof ResizeObserver !== "undefined") {
+    if (typeof ResizeObserver === "undefined") return;
+    if (store.flash.manager && nav.sidebarOpen) {
+      const status = document.querySelector("[data-sidebar-status]");
+      if (status) {
+        const observer = new ResizeObserver(() => void place());
+        observer.observe(status);
+        return () => observer.disconnect();
+      }
+    }
+    if (nav.view === "work") {
       const observer = new ResizeObserver(() => void place());
       const pane = document.querySelector("main [data-work-pane]");
       if (pane) {
@@ -112,7 +123,8 @@
       <div
         use:trackPreviewOverlay
         onintroend={updateOverlayGeometry}
-        class="toast pointer-events-auto relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2.5 overflow-hidden rounded-lg border border-edge bg-panel py-2.5 pr-2 pl-3 text-sm text-ink"
+        class:manager-update={!!flash.manager}
+        class="toast pointer-events-auto relative grid grid-cols-[auto_minmax(0,1fr)_auto] {flash.manager ? 'items-center' : 'items-start'} gap-2.5 overflow-hidden rounded-lg border border-edge bg-panel py-2.5 pr-2 pl-3 text-sm text-ink"
         role="presentation"
         onmouseenter={() => store.holdFlash(true)}
         onmouseleave={() => store.holdFlash(false)}
@@ -121,12 +133,30 @@
         in:enter|global
         out:leave|global
       >
-        <span class="mt-px {TONE[flash.kind]}"><Icon name={ICON[flash.kind]} size={16} /></span>
-        <div class="selectable min-w-0 py-px break-words">
-          <span class:font-medium={!!flash.description}>{flash.text}</span>
-          {#if flash.description}<p class="mt-1 text-ink-2">{flash.description}</p>{/if}
-          {#if flash.action}<Button size="xs" variant="secondary" class="mt-2" onclick={() => {const action=flash.action; store.dismissFlash(); void action?.run();}}>{flash.action.label}</Button>{/if}
-        </div>
+        {#if flash.manager}
+          {@const owner = work.data.managers.find(m => m.id === flash.manager?.id)}
+          <LolaSprite manager={owner} name={owner?.name ?? flash.manager.name} instructions={owner?.instructions}
+            avatar={owner?.avatar ?? 1} reaction={flash.manager.pose} size={46}/>
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
+            <div class="min-w-0 flex-[1_1_7rem]">
+              <div class="truncate">
+                <span class="font-semibold">{owner?.name ?? flash.manager.name}</span>
+                {#if flash.manager.automation}<span class="text-faint"> · {flash.manager.automation}</span>{/if}
+              </div>
+              <p class="break-words text-ink-2">{flash.text}</p>
+            </div>
+            {#if flash.action}
+              <Button size="sm" variant="primary" onclick={() => {const action=flash.action; store.dismissFlash(); void action?.run();}}>{flash.action.label}</Button>
+            {/if}
+          </div>
+        {:else}
+          <span class="mt-px {TONE[flash.kind]}"><Icon name={ICON[flash.kind]} size={16} /></span>
+          <div class="selectable min-w-0 py-px break-words">
+            <span class:font-medium={!!flash.description}>{flash.text}</span>
+            {#if flash.description}<p class="mt-1 text-ink-2">{flash.description}</p>{/if}
+            {#if flash.action}<Button size="xs" variant="secondary" class="mt-2" onclick={() => {const action=flash.action; store.dismissFlash(); void action?.run();}}>{flash.action.label}</Button>{/if}
+          </div>
+        {/if}
         <Button size="xs" icon aria-label="Dismiss" onclick={() => store.dismissFlash()}>
           <Icon name="x" size={14} />
         </Button>
@@ -136,6 +166,12 @@
 </div>
 
 <style>
+  .manager-update {
+    container: manager-notification / inline-size;
+  }
+  @container manager-notification (max-width: 290px) {
+    .manager-update > :global(button:last-child) { align-self: start; }
+  }
   .toast {
     /* Depth so the toast reads as floating above the panes. */
     box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.45), 0 2px 6px -2px rgb(0 0 0 / 0.25);

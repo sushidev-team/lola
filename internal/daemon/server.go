@@ -94,7 +94,15 @@ func (d *Daemon) handle(ctx context.Context, req protocol.Request) protocol.Resp
 		d.logf("", "stop requested via socket")
 		return protocol.Response{OK: true}
 	case "status":
-		return dataResponse(d.statusData(ctx))
+		status := d.statusData(ctx)
+		// Keep Work hints out of the shared status builder used by phone watches.
+		if !isRemoteCall(ctx) && d.workStore != nil {
+			status.WorkVersion = max(0, d.workStore.View().Version)
+			d.mu.Lock()
+			status.WorkDefaultAgent = d.cfg.AgentForProject("")
+			d.mu.Unlock()
+		}
+		return dataResponse(status)
 	case protocol.CmdHubStatus:
 		return dataResponse(d.hubStatusData())
 	case protocol.CmdShareSession, protocol.CmdShareMembers, protocol.CmdShareTrust, protocol.CmdShareUntrust, protocol.CmdShareOffered:

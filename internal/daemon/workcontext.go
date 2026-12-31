@@ -34,7 +34,7 @@ func (d *Daemon) pinManagerContext(ctx context.Context, a work.Change, c *work.C
 			continue
 		}
 		p := c.Projects[src.Project]
-		if m == nil || !m.Allows(p) || p.IsStack || (a.Op != "chat" && a.Op != "plan" && a.Op != "split") {
+		if m == nil || !m.Allows(p) || p.IsStack || (a.Op != "chat" && a.Op != "plan" && a.Op != "split" && a.Op != "propose") {
 			return errors.New("choose a repository in this manager’s scope")
 		}
 		dir := d.managerSource(p)

@@ -1,14 +1,17 @@
 <script lang="ts">
   import { work, managerAllows } from "$lib/work.svelte";
   import { store } from "$lib/store.svelte";
-  import type { WorkManager } from "$lib/work";
+  import { missingAccess, type WorkManager } from "$lib/work";
+  import { reportsFor } from "./automations";
   import Disclosure from "../Disclosure.svelte";
   import { reviewWorkspace } from "$lib/reviewworkspace.svelte";
   import Button from "../Button.svelte";
+  import Proposals from "./Proposals.svelte";
   import TicketRow from "./TicketRow.svelte";
   import { agoPhrase } from "$lib/time";
 
   let { manager, openSession }: { manager: WorkManager; openSession: (id:string) => void } = $props();
+  const automated = $derived(manager.autoPlan || reportsFor(manager).some(a=>a.timing.trigger!=="manual" && !a.disabled && !a.pages && !missingAccess(manager.capabilities,a)));
   const tickets = $derived(work.data.tickets.filter(t => t.manager === manager.id));
   const pending = $derived(work.questions.filter(q => q.manager === manager.id));
   const sessions = $derived(store.rosterSessions.filter(s => {
@@ -26,14 +29,16 @@
 <div class="min-h-0 overflow-y-auto p-4">
   <div class="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-2">
     <span class="select-text">{manager.id}</span>
-    <span>{manager.paused ? "Paused" : manager.watch ? "Watching sessions" : "On demand"}</span>
+    <span>{manager.paused ? "Paused" : automated ? "Automated" : "On demand"}</span>
+    {#if manager.watch && !manager.paused}<span>Session alerts in chat</span>{/if}
     {#if manager.autoPlan}<span>Linear planning enabled</span>{/if}
-    {#if manager.dailyRuns}<span>{manager.runDay === new Date().toISOString().slice(0,10) ? manager.runsUsed ?? 0 : 0} / {manager.dailyRuns} automatic runs today (UTC)</span>{/if}
+    {#if manager.dailyRuns}<span title="Resets at midnight UTC">{manager.runDay === new Date().toISOString().slice(0,10) ? manager.runsUsed ?? 0 : 0} / {manager.dailyRuns} runs today</span>{/if}
     {#if manager.workerCap}<span>Worker limit · {manager.workerCap}</span>{/if}
   </div>
+  <Proposals manager={manager.id}/>
   {#each pending as q (q.id)}
     {@const ticket = work.byID.get(q.ticket)}
-    <Button block class="h-auto! py-2! text-left whitespace-normal! text-orange!" onclick={() => ticket ? work.open(ticket) : work.go("chat",manager.id)}>{q.text}</Button>
+    <Button block class="h-auto! py-2! text-left whitespace-normal! text-orange!" onclick={() => ticket ? work.open(ticket) : work.openConversation(manager.id,q.id)}>{q.text}</Button>
   {/each}
   <div class="grid grid-cols-1 gap-5 @3xl:grid-cols-3">
     {#each lanes as lane}
@@ -76,8 +81,9 @@
           {/if}
         </div>
         {#if report}
+          {@const status = (s.board?.blocked ? "Blocked" : "Progress")+" · "+report}
           <div class="flex items-center gap-2 pb-2 pl-2 text-sm text-ink-2">
-            <span class="min-w-0 flex-1 truncate" title={report}>{s.board?.blocked ? "Blocked" : "Progress"} · {report}</span>
+            <span class="min-w-0 flex-1 truncate" title={status}>{status}</span>
             <Button size="xs" onclick={() => work.create({manager:manager.id,projects:[s.project],title:report.slice(0,240),brief:report.slice(0,8000),link:"session:"+s.id})}>Draft from report</Button>
           </div>
         {/if}

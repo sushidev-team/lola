@@ -6,6 +6,8 @@ package daemon
 // re-tested before it does. Parallel agents produce parallel PRs; merging them
 // by hand means rebasing every survivor after each merge. The queue does that
 // loop instead, through the agents that wrote the code.
+// Explicit Work delivery grants enter the same repository order with
+// separate, stricter checks. They cannot enable the general queue.
 //
 // One pass per observe cycle, after the per-session loop has refreshed every
 // PR's facts. Per repository:
@@ -128,11 +130,11 @@ func (d *Daemon) runMergeQueue(ctx context.Context) {
 		step string
 	}
 	want := map[string]posture{}
-	if mq.Enabled {
+	if mq.Enabled || d.workStore != nil && !d.workReadOnly {
 		byRepo := map[string][]queueEntry{}
 		for _, s := range snap {
 			p, ok := projects[s.Project]
-			if !ok || !queueMember(s) || d.goalHold(s.IssueUUID, "") != "" {
+			if !(mq.Enabled && queueMember(s) || d.workQueueMember(s)) || !ok || d.goalHold(s.IssueUUID, "") != "" {
 				continue // a project that left config has no default branch to judge against
 			}
 			repo := s.Repo
@@ -146,15 +148,28 @@ func (d *Daemon) runMergeQueue(ctx context.Context) {
 			if s.Lane != "" {
 				base = d.laneBase(s)
 			}
-			byRepo[repo] = append(byRepo[repo], queueEntry{s: s, repo: repo, base: base})
+			key := strings.ToLower(repo)
+			byRepo[key] = append(byRepo[key], queueEntry{s: s, repo: repo, base: base})
 		}
 		for _, entries := range byRepo {
 			sort.SliceStable(entries, func(i, j int) bool { return entries[i].s.PR.Number < entries[j].s.PR.Number })
-			for i, e := range entries {
-				want[e.s.ID] = posture{pos: i + 1, step: mqQueued}
+			for len(entries) > 0 {
+				head := entries[0]
+				step := d.advanceQueueHead(ctx, head, method, mq.AllowNoChecks, notifier)
+				// A Work preflight can reveal an ineligible patch (for
+				// example, source changes). It took no external action.
+				// Keep its explanation on the ticket and allow the next
+				// eligible PR to proceed. A merge attempt always ends the pass.
+				if step == mqBlocked && strings.HasPrefix(head.s.Branch, "lola-work/") && !stopping(ctx) {
+					entries = entries[1:]
+					continue
+				}
+				want[head.s.ID] = posture{pos: 1, step: step}
+				for i, e := range entries[1:] {
+					want[e.s.ID] = posture{pos: i + 2, step: mqQueued}
+				}
+				break
 			}
-			head := entries[0]
-			want[head.s.ID] = posture{pos: 1, step: d.advanceQueueHead(ctx, head, method, mq.AllowNoChecks, notifier)}
 		}
 	}
 
@@ -177,6 +192,9 @@ func (d *Daemon) runMergeQueue(ctx context.Context) {
 // one action (a sync request or a merge) and returns its display step.
 func (d *Daemon) advanceQueueHead(ctx context.Context, e queueEntry, method string, allowNoChecks bool, notifier notify.Notifier) string {
 	s, pr := e.s, e.s.PR
+	if strings.HasPrefix(s.Branch, "lola-work/") {
+		return d.advanceWorkHead(ctx, e, method)
+	}
 	switch {
 	case s.PRFetchFailures > 0, pr.HeadSHA == "", pr.BaseRef == "":
 		return mqBlocked // facts are stale or predate the fields the queue needs

@@ -10,6 +10,8 @@
 // dialog reads them out. Nothing here imports the store, so the store can own
 // the action helpers without a cycle.
 
+import type { Snippet } from "svelte";
+
 export type ConfirmRequest = {
   /** Dialog title, e.g. "Kill session?" */
   title: string;
@@ -19,6 +21,8 @@ export type ConfirmRequest = {
   fileGroups?: { text?: string; tag?: string; files: string[]; /** Added and removed line counts per path, shown beside it. */ stats?: Record<string, { add: number; del: number }> }[];
   /** Short explanation of what the action does. May be empty when title + subject say it all; never restate the title as a question. */
   body: string;
+  /** A caller can lay out a structured, read-only review inside the shared dialog. */
+  review?: { header?: Snippet; content: Snippet; width: string };
   /** Optional second line spelling out the consequence. */
   detail?: string;
   /** What is gone afterwards, one or two sentences. Drawn beside the word "Lost". */
@@ -38,7 +42,7 @@ export type ConfirmRequest = {
    * Optional checkbox list drawn under the copy, e.g. "which members to keep"
    * when removing a stack. The dialog flips `checked` in place.
    */
-  choices?: { label: string; items: { id: string; label: string; checked: boolean }[] };
+  choices?: { label: string; required?: boolean; items: { id: string; label: string; description?: string; checked: boolean }[] };
   /**
    * Optional milder alternative drawn between Cancel and the confirming button
    * (e.g. "Stop agent" beside "Kill"). Never reachable by Enter/Escape.
@@ -53,12 +57,18 @@ class Confirm {
     this.request = r;
   }
 
+  get incomplete() {
+    const choices=this.request?.choices;
+    return !!choices?.required && !choices.items.some(i=>i.checked);
+  }
+
   cancel() {
     this.request = null;
   }
 
   /** Clear FIRST, then run: the action may itself open a dialog or navigate. */
   accept() {
+    if (this.incomplete) return;
     const r = this.request;
     this.request = null;
     r?.onConfirm((r.choices?.items ?? []).filter((i) => i.checked).map((i) => i.id));

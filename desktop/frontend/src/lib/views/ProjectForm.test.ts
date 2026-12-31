@@ -220,7 +220,7 @@ describe("ProjectForm", () => {
     render(ProjectForm);
     const box = await screen.findByRole("checkbox", { name: "Team chores" });
     expect(box).toBeEnabled();
-    expect(screen.getByText("Let the team hub hand this project security and dependency chores.")).toBeInTheDocument();
+    expect(screen.getByText("Accept security and dependency tasks from the team hub.")).toBeInTheDocument();
     await fireEvent.click(box);
     await fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(saveProject).toHaveBeenCalled());
@@ -241,7 +241,7 @@ describe("ProjectForm", () => {
     getProject.mockResolvedValue({ ...sampleDto(), repo: "" });
     render(ProjectForm);
     expect(await screen.findByRole("checkbox", { name: "Team chores" })).toBeDisabled();
-    expect(screen.getByText("Set the GitHub repository above to offer team chores.")).toBeInTheDocument();
+    expect(screen.getByText("Set a GitHub repository to enable team chores.")).toBeInTheDocument();
   });
 
   it("disables team chores on a stack", async () => {
@@ -249,6 +249,25 @@ describe("ProjectForm", () => {
     render(ProjectForm);
     expect(await screen.findByRole("checkbox", { name: "Team chores" })).toBeDisabled();
     expect(screen.getByText(/A stack has no repository of its own/)).toBeInTheDocument();
+  });
+
+  it("keeps repository fields and filters separate from their operating controls", async () => {
+    render(ProjectForm);
+    const panel = await screen.findByRole("complementary", { name: "Agent and team" });
+    expect(within(panel).getByLabelText("Agent")).toBeVisible();
+    expect(within(panel).queryByLabelText("Path")).toBeNull();
+
+    await fireEvent.click(screen.getByRole("tab", { name: "Worktree setup" }));
+    const testing = screen.getByRole("complementary", { name: "Local testing" });
+    expect(within(testing).getByLabelText("Dev commands")).toBeVisible();
+    expect(within(testing).queryByLabelText("Post-create")).toBeNull();
+
+    await fireEvent.click(screen.getByRole("tab", { name: "Issue pickup" }));
+    const pickup = screen.getByRole("complementary", { name: "Automatic pickup" });
+    expect(within(pickup).getByLabelText("Concurrency")).toBeVisible();
+    expect(within(pickup).getByLabelText("Require plan")).toBeVisible();
+    expect(within(pickup).queryByLabelText("Team")).toBeNull();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
   it("loads the whole project and opens on the Repo tab", async () => {

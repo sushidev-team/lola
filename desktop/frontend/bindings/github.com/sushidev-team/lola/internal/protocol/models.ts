@@ -4067,6 +4067,18 @@ export interface StatusData {
      * [linear_agent] is not enabled.
      */
     "linearAgent"?: LinearAgentStatus | null;
+
+    /**
+     * WorkVersion lets local clients refresh Work when its snapshot changes.
+     * Omitted before the first change and from remote replies and events.
+     */
+    "workVersion"?: number;
+
+    /**
+     * WorkDefaultAgent is the daemon's effective provider for a manager
+     * with no override. Local status only, independent of project agents.
+     */
+    "workDefaultAgent"?: string;
 }
 
 /**

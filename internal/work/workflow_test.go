@@ -182,8 +182,8 @@ func TestBudgetAndPreapprovedRetry(t *testing.T) {
 			t.Fatal("missing usage allowed")
 		}
 		c.WorkerSpend = map[string]float64{m.ID: 5}
-		if s.View().Eligibility(cur(), c) == "" {
-			t.Fatal("exhausted budget allowed")
+		if reason := s.View().Eligibility(cur(), c); reason != "Estimated daily worker cost limit reached ($5.00 of $5.00)" {
+			t.Fatalf("expected a hold with estimated costs, got %q", reason)
 		}
 		c.WorkerSpend[m.ID] = 1
 		if err := s.Update(func(x *Image) error {

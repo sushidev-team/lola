@@ -43,7 +43,12 @@ export type StartingTicket = { project: string; issue: string; title: string };
 
 type RemovalFollowup = { branch?: string; onRemoved: () => void | Promise<void> };
 
-export type FlashOptions = { description?: string; action?: { label: string; run: () => void | Promise<void> } };
+export type FlashOptions = {
+  description?: string;
+  action?: { label: string; run: () => void | Promise<void> };
+  // Only reference display names. Never copy a prompt or private issue text.
+  manager?: { id: string; name: string; automation?: string; pose: "done" | "thinking"; preview?: boolean };
+};
 type Flash = ({ text: string; kind: "good" | "warn" | "bad" } & FlashOptions) | null;
 
 /**

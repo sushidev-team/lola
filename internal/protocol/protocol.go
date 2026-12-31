@@ -305,6 +305,14 @@ type StatusData struct {
 	// LinearAgent is the native Linear agent's loop status, nil when
 	// [linear_agent] is not enabled.
 	LinearAgent *LinearAgentStatus `json:"linearAgent,omitempty"`
+
+	// WorkVersion lets local clients refresh Work when its snapshot changes.
+	// Omitted before the first change and from remote replies and events.
+	WorkVersion int `json:"workVersion,omitempty"`
+
+	// WorkDefaultAgent is the daemon's effective provider for a manager
+	// with no override. Local status only, independent of project agents.
+	WorkDefaultAgent string `json:"workDefaultAgent,omitempty"`
 }
 
 // UsageInfo is one session's usage over every claude AND codex run in its

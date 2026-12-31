@@ -33,6 +33,14 @@ describe("where a toast sits", () => {
     document.querySelector("[data-work-messages]")!.remove();
     expect(measureToast(document,false)).toEqual({left:730,width:384,bottom:12});
   });
+  it("keeps background manager notices over the sidebar and falls back when hidden", () => {
+    box(SESSION+'<aside data-sidebar-status></aside>', { ...PANE, "aside":[0,856,260,44] });
+    vi.spyOn(document.documentElement,"clientHeight","get").mockReturnValue(900);
+    expect(measureToast(document,true,true)).toEqual({left:130,width:236,bottom:56});
+    expect(measureToast(document,true)?.top).toBe(92);
+    document.querySelector("aside")!.remove();
+    expect(measureToast(document,true,true)?.top).toBe(92);
+  });
   it("clears a view's own toolbar", () => {
     box(`<main><header></header></main>`, { main: [480, 0, 960, 900], header: [480, 0, 960, 48] });
     expect(measureToast(document, false)?.top).toBe(60);

@@ -53,6 +53,8 @@ const prListFixture = `[
       {"__typename": "StatusContext", "context": "ci/lint", "state": "SUCCESS"}
     ],
     "headRefOid": "0123456789abcdef0123456789abcdef01234567",
+    "headRefName": "lola/NORI-12-1",
+    "isCrossRepository": false,
     "baseRefName": "main"
   }
 ]`
@@ -66,7 +68,7 @@ func TestPRForBranchArgsAndParse(t *testing.T) {
 		t.Fatalf("PRForBranch: %v", err)
 	}
 	want := "pr list --repo acme/nori --head lola/NORI-12-1 --state all --limit 1 " +
-		"--json number,url,state,isDraft,mergeable,reviewDecision,statusCheckRollup,headRefOid,baseRefName,baseRefOid,mergedAt,closedAt"
+		"--json number,url,state,isDraft,mergeable,reviewDecision,statusCheckRollup,headRefOid,baseRefName,baseRefOid,mergedAt,closedAt,headRefName,isCrossRepository"
 	if args := loggedArgs(t, argsLog); args != want {
 		t.Errorf("invoked %q, want %q", args, want)
 	}
@@ -80,6 +82,9 @@ func TestPRForBranchArgsAndParse(t *testing.T) {
 		IsDraft:        false,
 		Mergeable:      "MERGEABLE",
 		ReviewDecision: "APPROVED",
+		ReviewKnown:    true,
+		SuccessfulCI:   []string{"test"},
+		RepositoryHead: "lola/NORI-12-1",
 		ChecksState:    "pass",
 		HeadSHA:        "0123456789abcdef0123456789abcdef01234567",
 		BaseRef:        "main",
@@ -87,6 +92,33 @@ func TestPRForBranchArgsAndParse(t *testing.T) {
 	}
 	if !reflect.DeepEqual(*pr, exp) {
 		t.Errorf("PR = %+v, want %+v", *pr, exp)
+	}
+}
+
+func TestPRForBranchUnattendedEvidence(t *testing.T) {
+	bin, _ := fakeGh(t, strings.Replace(prListFixture, `"APPROVED"`, "null", 1), 0)
+	pr, err := (&Client{GhBin: bin}).PRForBranch(t.Context(), "acme/nori", "lola/NORI-12-1")
+	if err != nil || pr == nil || !pr.ReviewKnown || pr.ReviewDecision != "" || !reflect.DeepEqual(pr.SuccessfulCI, []string{"test"}) {
+		t.Fatal("explicit null and a successful test job should qualify", pr, err)
+	}
+	for _, test := range []struct {
+		name, facts string
+		reviewKnown bool
+	}{
+		{"missing fields", `"headRefName":"topic"`, false},
+		{"fork and skipped", `"headRefName":"topic","isCrossRepository":true,"reviewDecision":null,"statusCheckRollup":[{"status":"COMPLETED","conclusion":"SKIPPED","name":"tests"}]`, true},
+		{"review and statuses", `"reviewDecision":"","statusCheckRollup":[{"name":"lola/review/test","status":"COMPLETED","conclusion":"SUCCESS"},{"context":"test","state":"SUCCESS"}]`, true},
+		{"ambiguous rerun", `"reviewDecision":null,"statusCheckRollup":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"tests","status":"COMPLETED","conclusion":"SKIPPED"}]`, true},
+		{"unknown check", `"reviewDecision":null,"statusCheckRollup":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"e2e","status":"COMPLETED","conclusion":"UNKNOWN"}]`, true},
+		{"unknown status", `"reviewDecision":null,"statusCheckRollup":[{"name":"tests","status":"COMPLETED","conclusion":"SUCCESS"},{"context":"e2e","state":"UNKNOWN"}]`, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bin, _ := fakeGh(t, `[{"number":1,`+test.facts+`}]`, 0)
+			pr, err := (&Client{GhBin: bin}).PRForBranch(t.Context(), "acme/nori", "topic")
+			if err != nil || pr == nil || pr.RepositoryHead != "" || len(pr.SuccessfulCI) > 0 || pr.ReviewKnown != test.reviewKnown {
+				t.Fatal(pr, err)
+			}
+		})
 	}
 }
 

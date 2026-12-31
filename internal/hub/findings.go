@@ -303,9 +303,11 @@ func isNotAvailable(err error) bool {
 
 // ghAlert is the part of a Dependabot alert the collector reads.
 type ghAlert struct {
+	Number     int    `json:"number"`
 	State      string `json:"state"`
 	Dependency struct {
-		Package struct {
+		Manifest string `json:"manifest_path"`
+		Package  struct {
 			Ecosystem string `json:"ecosystem"`
 			Name      string `json:"name"`
 		} `json:"package"`
@@ -353,13 +355,58 @@ func (c *Collector) alerts(ctx context.Context, repo string) ([]hubproto.Item, e
 }
 
 func (c *Collector) fetchAlerts(ctx context.Context, repo string) ([]hubproto.Item, error) {
+	rows, err := c.openAlertRows(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]hubproto.Item, 0, len(rows))
+	for _, a := range rows {
+		if a.State == "" || a.State == "open" {
+			items = append(items, alertItem(repo, a))
+		}
+	}
+	return items, nil
+}
+
+// RepositoryAlert also retains the local file identity needed by Work.
+// This type never goes over the hub protocol.
+type RepositoryAlert struct {
+	Number   int
+	Manifest string
+	Advisory hubproto.DepAdvisory
+}
+
+// OpenAdvisories makes a fresh, paginated request. Reject incomplete replies
+// rather than authorizing a worker from a partial list or an unknown state.
+func (c *Collector) OpenAdvisories(ctx context.Context, repo string) ([]RepositoryAlert, error) {
+	if err := hubproto.ValidateRepo(repo); err != nil {
+		return nil, err
+	}
+	rows, err := c.openAlertRows(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]RepositoryAlert, 0, len(rows))
+	seen := map[int]bool{}
+	for _, a := range rows {
+		if a.State != "open" || a.Number <= 0 || seen[a.Number] {
+			return nil, errors.New("open alert list changed or incomplete")
+		}
+		seen[a.Number] = true
+		list = append(list, RepositoryAlert{Number: a.Number, Manifest: a.Dependency.Manifest, Advisory: *alertItem(repo, a).DepAdvisory})
+	}
+	return list, nil
+}
+
+func (c *Collector) openAlertRows(ctx context.Context, repo string) ([]ghAlert, error) {
 	out, err := c.gh(ctx, "api", "repos/"+repo+"/dependabot/alerts?state=open&per_page=100", "--paginate")
 	if err != nil {
 		return nil, err
 	}
 	// --paginate concatenates one JSON array per page.
 	dec := json.NewDecoder(bytes.NewReader(out))
-	var items []hubproto.Item
+	var items []ghAlert
+	pages := 0
 	for {
 		var page []ghAlert
 		if err := dec.Decode(&page); err == io.EOF {
@@ -367,12 +414,14 @@ func (c *Collector) fetchAlerts(ctx context.Context, repo string) ([]hubproto.It
 		} else if err != nil {
 			return nil, errors.New("alerts JSON does not decode")
 		}
-		for _, a := range page {
-			if a.State != "" && a.State != "open" {
-				continue
-			}
-			items = append(items, alertItem(repo, a))
+		if page == nil {
+			return nil, errors.New("missing alert data")
 		}
+		pages++
+		items = append(items, page...)
+	}
+	if pages == 0 {
+		return nil, errors.New("empty alert response")
 	}
 	return items, nil
 }

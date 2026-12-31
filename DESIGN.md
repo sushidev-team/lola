@@ -132,11 +132,17 @@ Use the system sans stack for the desktop interface, the configured monospace st
 
 ## Layout
 
-The desktop uses one full-height session workspace with persistent sidebar navigation. List, Kanban and terminal-grid lenses are removed from the desktop. Sidebar collapse changes the layout track without unmounting it; switching auxiliary views preserves the mounted session workspace beneath the view. Sessions and Projects tabs retain their own mounted content.
+The desktop uses one full-height session workspace with persistent sidebar navigation. Sessions stay in the sidebar and conversation workspace. The List and Kanban layouts belong to Work tickets. Sidebar collapse changes the layout track without unmounting it; switching auxiliary views preserves the mounted session workspace beneath the view. Sessions and Projects tabs retain their own mounted content.
 
 The sidebar preference defaults to 480px (184px of it for projects) and is stored locally in the webview, bounded to 280–760px. Below 440px the two columns become Projects and Sessions tabs. Available window width further limits the rendered sidebar to preserve 560px for the workspace, so a narrow window can render below the preferred minimum. Drag the separator to resize; arrow keys change width by 10px, Shift increases the step to 40px, Home/End select bounds, and double-click restores the default. Hover, drag and keyboard focus expose the cyan resize edge. At a sidebar container width of 275px or less, controls reduce horizontal padding and rows reduce column gaps.
 
 Conversation and session overview remain separate working areas. Overview is one column of sections separated by space and a hairline, never cards: the brief, blockers and failed checks, review and PR, checks, progress, then tasks. A zero-minimum-width grid column (`minmax(0, 1fr)`) and constrained descendants keep long labels within the overview width. Nested tool rows retain compact, borderless rows with a 28px minimum height and their own columns. The activity strip is navigation within the conversation, with no independent header, filter or playback controls. Its narrower container treatment reduces horizontal padding at 520px.
+
+### Work tickets
+
+List and Kanban share search, filters, status symbols and inline property menus. The desktop remembers the selected layout. Board columns follow the ticket workflow, with subtasks grouped under their parent. A drag and the status menu use the same actions, confirmations and evidence requirements. Each status has one hover surface, including when a tinted chip is inside a button.
+
+The ticket inspector uses 30px rows with aligned values and 28px minimum targets. Worker selection belongs beside Start. The launch dialog shows the execution details. An automation’s delivery rule stays visible with the ticket properties. Editable and read-only acceptance criteria use the same list spacing so focus changes keep text in place.
 
 ### Project repository workspace
 

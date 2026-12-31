@@ -10,32 +10,46 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/sushidev-team/lola/internal/research"
 )
 
+type TicketRef struct {
+	ID  string `json:"id"`
+	Rev int    `json:"rev"`
+}
+
 type Change struct {
-	CreateAvatar   bool    `json:"createAvatar,omitempty"`
-	Issue          string  `json:"issue,omitempty"`
-	Direction      string  `json:"direction,omitempty"`
-	Review         string  `json:"review,omitempty"`
-	Image          string  `json:"image,omitempty"`
-	RetryOnce      bool    `json:"retryOnce,omitempty"`
-	Winner         string  `json:"winner,omitempty"`
-	Recipient      string  `json:"recipient,omitempty"`
-	RecipientRev   int     `json:"recipientRev,omitempty"`
-	CompareProject string  `json:"compareProject,omitempty"`
-	CompareFiles   string  `json:"compareFiles,omitempty"`
-	ContextProject string  `json:"contextProject,omitempty"`
-	Files          string  `json:"files,omitempty"`
-	Request        string  `json:"request"`
-	Op             string  `json:"op"`
-	Manager        Manager `json:"manager"`
-	ManagerID      string  `json:"managerId"`
-	Ticket         Ticket  `json:"ticket"`
-	TicketID       string  `json:"ticketId"`
-	TicketRev      int     `json:"ticketRev,omitempty"`
-	Session        string  `json:"session"`
-	Rev            int     `json:"rev"`
-	Text           string  `json:"text"`
+	Tickets        []TicketRef `json:"tickets,omitempty"`
+	Property       string      `json:"property,omitempty"`
+	ReplyID        int         `json:"replyId,omitempty"`
+	ProposalID     int         `json:"proposalId,omitempty"`
+	ProposalIDs    []int       `json:"proposalIds,omitempty"`
+	Task           Task        `json:"task,omitzero"`
+	Report         string      `json:"report,omitempty"`
+	CreateAvatar   bool        `json:"createAvatar,omitempty"`
+	Issue          string      `json:"issue,omitempty"`
+	Direction      string      `json:"direction,omitempty"`
+	Review         string      `json:"review,omitempty"`
+	Image          string      `json:"image,omitempty"`
+	RetryOnce      bool        `json:"retryOnce,omitempty"`
+	Winner         string      `json:"winner,omitempty"`
+	Recipient      string      `json:"recipient,omitempty"`
+	RecipientRev   int         `json:"recipientRev,omitempty"`
+	CompareProject string      `json:"compareProject,omitempty"`
+	CompareFiles   string      `json:"compareFiles,omitempty"`
+	ContextProject string      `json:"contextProject,omitempty"`
+	Files          string      `json:"files,omitempty"`
+	Request        string      `json:"request"`
+	Op             string      `json:"op"`
+	Manager        Manager     `json:"manager"`
+	ManagerID      string      `json:"managerId"`
+	Ticket         Ticket      `json:"ticket"`
+	TicketID       string      `json:"ticketId"`
+	TicketRev      int         `json:"ticketRev,omitempty"`
+	Session        string      `json:"session"`
+	Rev            int         `json:"rev"`
+	Text           string      `json:"text"`
 }
 type Session struct {
 	ID, Project, Head, Status, Issue, PR, Progress string
@@ -43,6 +57,8 @@ type Session struct {
 	Live, Attention, HoldsSlot                     bool
 }
 type Context struct {
+	Patch          *Patch // daemon-derived from a fresh repository observation, never from a client or report
+	Findings       []research.Finding
 	Dependabot     map[string]string
 	WorkerSpend    map[string]float64
 	ContextCommits map[string]string
@@ -70,6 +86,14 @@ func distinct(ids []string) []string {
 	}
 	return a
 }
+func (x *Image) Replayed(a Change) bool {
+	if x.Requests[a.Request] == "" {
+		return false
+	}
+	b, _ := json.Marshal(a)
+	return x.Requests[a.Request] == fmt.Sprintf("%x", sha256.Sum256(b))
+}
+
 func (x *Image) recordRequest(a Change) error {
 	if a.Request == "" || !valid(a.Request, 120) {
 		return errors.New("unique request ID required")
@@ -97,6 +121,13 @@ func (x *Image) Apply(a Change, c Context) error {
 	}
 	a.Text = strings.TrimSpace(a.Text)
 	switch a.Op {
+	case "saveManager":
+		// New clients use a separate verb so older daemons cannot silently
+		// discard capability denials, individual pauses or added triggers.
+		if a.Manager.Capabilities == nil {
+			return errors.New("manager capabilities required")
+		}
+		fallthrough
 	case "manager":
 		return x.saveManager(a.Manager, c, a.CreateAvatar)
 	case "workflow":
@@ -109,6 +140,11 @@ func (x *Image) Apply(a Change, c Context) error {
 			return stale
 		}
 		if a.Op == "removeManager" {
+			for _, p := range x.Proposals {
+				if p.Manager == m.ID {
+					return errors.New("resolve the manager’s pending proposals first")
+				}
+			}
 			if m.ID == "lola" {
 				return errors.New("the workspace manager can be paused but cannot be removed")
 			}
@@ -126,6 +162,7 @@ func (x *Image) Apply(a Change, c Context) error {
 			}
 			if m.Paused {
 				x.revokeRetries(m.ID, c.Now)
+				x.revokeDeliveries(m.ID, c.Now)
 			}
 			m.resetReports(c.Now)
 			m.AttentionPending = false
@@ -149,9 +186,23 @@ func (x *Image) Apply(a Change, c Context) error {
 		x.Add(c.Now, from.ID, "", "handoff", a.Text, "")
 		x.Events[len(x.Events)-1].Peer = to.ID
 		return nil
-	case "chat", "plan", "split", "run":
+	case "acceptProposal", "dismissProposal":
+		return x.decideProposal(a, c)
+	case "acceptProposals":
+		return x.acceptProposals(a, c)
+	case "startTickets":
+		return x.startTickets(a, c)
+	case "setContent":
+		return x.setContent(a, c)
+	case "setProperty":
+		return x.setProperty(a, c)
+	case "chat", "plan", "split", "run", "propose":
 		return x.Enqueue(a, c)
 	}
+	return x.changeTicket(a, c)
+}
+
+func (x *Image) changeTicket(a Change, c Context) error {
 	t := x.Ticket(a.TicketID)
 	if t == nil || a.Rev != t.Rev {
 		return stale
@@ -171,6 +222,11 @@ func (x *Image) Apply(a Change, c Context) error {
 				return errors.New("wait for the pending launch to settle")
 			}
 		}
+	}
+	// A human taking over a ticket never inherits a scheduled merge.
+	switch a.Op {
+	case "start", "retry", "cancel", "reopen", "review", "done", "fail", "link":
+		x.clearDelivery(t)
 	}
 	switch a.Op {
 	case "revokeRetry":
@@ -493,6 +549,17 @@ func (x *Image) dropQueue(id string) {
 }
 
 func (x *Image) saveManager(v Manager, c Context, generate bool) error {
+	if v.Capabilities != nil {
+		grant := *v.Capabilities
+		v.Capabilities = &grant
+	} else if old := x.Manager(v.ID); old != nil && old.Capabilities != nil {
+		// A client predating manager permissions cannot clear a denial by
+		// omitting the new fields, or implicitly restart a paused routine.
+		v.Capabilities = old.Capabilities
+		if v.Routine != "" {
+			v.RoutineName, v.RoutineDisabled = old.RoutineName, old.RoutineDisabled
+		}
+	}
 	v.Name = strings.TrimSpace(v.Name)
 	v.Projects = distinct(v.Projects)
 	v.Exclude = distinct(v.Exclude)
@@ -501,7 +568,7 @@ func (x *Image) saveManager(v Manager, c Context, generate bool) error {
 		return errors.New("invalid manager name, instructions, memory, routine or agent")
 	}
 	if v.WorkerUSD < 0 || v.WorkerUSD > 1000000 {
-		return errors.New("choose a worker budget between 0 and 1000000 USD")
+		return errors.New("choose an estimated worker cost limit between 0 and 1000000 USD")
 	}
 	if v.Avatar < 0 || v.Avatar > 6 {
 		return errors.New("unknown manager avatar")
@@ -513,36 +580,21 @@ func (x *Image) saveManager(v Manager, c Context, generate bool) error {
 		return errors.New("automatic Linear planning needs a daily run limit")
 	}
 	if v.Dependabot && v.Routine == "" {
-		return errors.New("Dependabot reports require a prompt")
+		return errors.New("dependency alert reports require a prompt")
 	}
 	if v.OnAttention && v.OnCI {
 		return errors.New("choose all attention alerts or CI failures only")
 	}
-	if (v.OnAttention || v.OnCI) && (!v.Watch || v.Routine == "" || v.DailyRuns == 0) {
-		return errors.New("attention routines need Watch, a prompt and a daily run limit")
+	if (v.OnAttention || v.OnCI) && (v.Routine == "" || (v.DailyRuns == 0 && v.routineHold() == nil)) {
+		return errors.New("attention routines need a prompt and a daily run limit")
 	}
 	v.Automations = slices.Clone(v.Automations)
-	if err := v.validateReports(c.Now); err != nil {
+	if err := v.validateReports(c); err != nil {
 		return err
 	}
 	v.RunDay, v.RunsUsed, v.AttentionPending = "", 0, false
-	if v.WeekdaysOnly && len(v.ReportTimes) == 0 {
-		return errors.New("choose a weekday report time")
-	}
-	if len(v.ReportTimes) > 0 {
-		if v.Interval != 0 || v.Routine == "" || len(v.ReportTimes) > 8 {
-			return errors.New("choose a prompt and up to eight report times without an interval")
-		}
-		v.ReportTimes = slices.Clone(v.ReportTimes)
-		slices.Sort(v.ReportTimes)
-		for i, clock := range v.ReportTimes {
-			if _, err := time.Parse("15:04", clock); err != nil || len(clock) != 5 || (i > 0 && clock == v.ReportTimes[i-1]) {
-				return errors.New("choose distinct report times in HH:MM format")
-			}
-		}
-	}
-	if v.Interval != 0 && (v.Routine == "" || v.Interval < 15 || v.Interval > 10080) {
-		return errors.New("choose a routine and an interval of 15 to 10080 minutes")
+	if err := v.validateSchedule(); err != nil {
+		return err
 	}
 	if !v.All && len(v.Projects) == 0 {
 		return errors.New("choose at least one project")
@@ -588,6 +640,7 @@ func (x *Image) saveManager(v Manager, c Context, generate bool) error {
 			return errors.New("wait for the current turn or pause first")
 		}
 		x.revokeRetries(m.ID, c.Now)
+		x.revokeDeliveries(m.ID, c.Now)
 		if m.All != v.All || !slices.Equal(m.Projects, v.Projects) || !slices.Equal(m.Exclude, v.Exclude) {
 			for _, t := range x.Tickets {
 				if t.Manager == m.ID && t.State == "ready" {
@@ -611,6 +664,7 @@ func (x *Image) saveTicket(a Ticket, c Context) error {
 	if strings.HasPrefix(a.Link, "goal:") {
 		return errors.New("use the Goal handoff to transfer execution")
 	}
+	a.Delivery = ""
 	a.Title = strings.TrimSpace(a.Title)
 	a.Criteria = strings.TrimSpace(a.Criteria)
 	a.Brief = strings.TrimSpace(a.Brief)

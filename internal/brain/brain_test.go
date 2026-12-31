@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,7 +39,8 @@ func TestOpenCodeHelperUsesDedicatedDeniedAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("OPENCODE_CONFIG_CONTENT", `{"permission":{"bash":"allow"}}`)
-	out, err := runHelper(context.Background(), agent.OpenCode, bin, t.TempDir(), "", "", "summarize", "untrusted context", time.Second, nil)
+	c := Client{Agent: agent.OpenCode, Bin: bin, Dir: t.TempDir(), Timeout: time.Second}
+	out, err := c.Summarize(context.Background(), "summarize", "untrusted context")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,12 +60,13 @@ func TestProviderProfilesReachBoundedHelper(t *testing.T) {
 	for _, kind := range []agent.Kind{agent.Claude, agent.Codex, agent.OpenCode} {
 		t.Run(string(kind), func(t *testing.T) {
 			called := false
-			runHelper = func(_ context.Context, got agent.Kind, bin, dir, model, effort, instruction, input string, timeout time.Duration, omitEnv []string) (string, error) {
+			runHelper = func(_ context.Context, got agent.Kind, bin, dir, model, effort, instruction, input string, timeout time.Duration, omitEnv []string, stdout io.Writer) error {
 				called = true
 				if got != kind || model != "selected-model" || effort != "high" || input != "context" || instruction != "summarize" || timeout != time.Minute {
 					t.Fatal("profile or context lost")
 				}
-				return "summary", nil
+				_, err := io.WriteString(stdout, "summary")
+				return err
 			}
 			got, err := (&Client{Agent: kind, Model: "selected-model", Effort: "high", Timeout: time.Minute}).Summarize(context.Background(), "summarize", "context")
 			if err != nil || got != "summary" || !called {
@@ -99,10 +102,11 @@ func stubSeam(t *testing.T, out string, err error) *capture {
 	orig := runClaude
 	t.Cleanup(func() { runClaude = orig })
 	c := &capture{}
-	runClaude = func(_ context.Context, bin, dir, model, instruction, stdin string, timeout time.Duration) (string, error) {
+	runClaude = func(_ context.Context, bin, dir, model, instruction, stdin string, timeout time.Duration, stdout io.Writer) error {
 		c.calls++
 		c.bin, c.model, c.instruction, c.stdin, c.timeout = bin, model, instruction, stdin, timeout
-		return out, err
+		_, _ = io.WriteString(stdout, out)
+		return err
 	}
 	return c
 }
@@ -359,24 +363,71 @@ func tail(s string, n int) string {
 }
 
 func TestCompletePreservesFullInputAndRefusesOversize(t *testing.T) {
-	old := runClaude
-	defer func() { runClaude = old }()
-	calls := 0
-	runClaude = func(_ context.Context, _, _, _, _, input string, _ time.Duration) (string, error) {
-		calls++
-		if len(input) != 20000 {
-			t.Fatalf("input truncated: %d", len(input))
-		}
-		return "{}", nil
-	}
+	capture := stubSeam(t, "{}", nil)
 	c := Client{}
-	if _, err := c.Complete(context.Background(), "JSON", strings.Repeat("x", 20000)); err != nil {
+	input := strings.Repeat("x", 128*1024)
+	if _, err := c.Complete(context.Background(), "JSON", input); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Complete(context.Background(), "JSON", strings.Repeat("x", 128*1024+1)); err == nil {
+	if capture.stdin != input {
+		t.Fatal("input truncated")
+	}
+	if _, err := c.Complete(context.Background(), "JSON", input+"x"); err == nil {
 		t.Fatal("accepted oversized input")
 	}
-	if calls != 1 {
-		t.Fatal(calls)
+	if capture.calls != 1 {
+		t.Fatal(capture.calls)
+	}
+}
+
+func TestCompleteOutputLimits(t *testing.T) {
+	// Exercise the real stdout pipes. A seam that returns a canned string
+	// would miss truncation inside either provider's command runner.
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "helper")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexec /bin/cat reply.json\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	const prefix, suffix = `{"summary":"private`, `","proposals":[]}`
+	report := prefix + strings.Repeat("é", 5000) + suffix
+	boundary := prefix + strings.Repeat("x", maxCompleteBytes-len(prefix+suffix)) + suffix
+	for _, test := range []struct {
+		name string
+		kind agent.Kind
+		omit []string
+	}{
+		{"claude", agent.Claude, nil},
+		{"claude helper", agent.Claude, []string{"LINEAR_API_KEY"}},
+		{"codex helper", agent.Codex, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			c := Client{Agent: test.kind, Bin: bin, Dir: dir, OmitEnv: test.omit, Timeout: 5 * time.Second}
+			reply := func(text string) {
+				t.Helper()
+				if err := os.WriteFile(filepath.Join(dir, "reply.json"), []byte(text), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, text := range []string{report, boundary} {
+				reply(text)
+				got, err := c.Complete(t.Context(), "JSON", "context")
+				if err != nil || got != text {
+					t.Fatalf("Complete returned %d bytes, want %d: %v", len(got), len(text), err)
+				}
+			}
+			// A complete JSON prefix and one more byte still count as overflow,
+			// even if the extra byte would normally be trimmed.
+			for _, extra := range []string{"\n", strings.Repeat("x", maxCompleteBytes)} {
+				reply(boundary + extra)
+				got, err := c.Complete(t.Context(), "JSON", "context")
+				if got != "" || !errors.Is(err, ErrOutputTooLarge) || strings.Contains(err.Error(), "private") {
+					t.Fatalf("oversized response returned %d bytes and %v", len(got), err)
+				}
+			}
+			reply(boundary)
+			if got, err := c.Summarize(t.Context(), "summarize", "context"); err != nil || got != boundary[:maxOutputBytes] {
+				t.Fatalf("Summarize returned %d bytes, want %d: %v", len(got), maxOutputBytes, err)
+			}
+		})
 	}
 }

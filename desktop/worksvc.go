@@ -17,7 +17,7 @@ func (s *DaemonService) WorkChange(payload string) (string, error) {
 	var raw json.RawMessage
 	var action struct{ Op string }
 	timeout := shortTimeout
-	if json.Unmarshal([]byte(payload), &action) == nil && action.Op == "previewAvatar" {
+	if json.Unmarshal([]byte(payload), &action) == nil && (action.Op == "previewAvatar" || action.Op == "previewDestination" || action.Op == "previewProposal" || action.Op == "publishProposal") {
 		timeout = longTimeout
 	}
 	err := call(protocol.Request{Cmd: "workChange", Args: json.RawMessage(payload)}, timeout, &raw)

@@ -1,18 +1,21 @@
 <script lang="ts">
   import { renameListedProject, removeListedProjects } from "$lib/projectlists.svelte";
   import Chevron from "$lib/components/Chevron.svelte";
+  import type { IconName } from "$lib/icons";
   import Icon from "$lib/components/Icon.svelte";
   import { onMount, onDestroy, tick, untrack, type Snippet } from "svelte";
   import { linesToText, splitLines, cleanLines } from "$lib/lines";
   import { store } from "$lib/store.svelte";
   import { nav } from "$lib/nav.svelte";
   import { confirm } from "$lib/confirm.svelte";
+  import { scrollfade } from "$lib/scrollfade";
   import { overlayClose } from "$lib/overlayClose";
   import { deepEqual } from "$lib/deepEqual";
   import Modal from "$lib/components/Modal.svelte";
   import PortSetupReview from "./PortSetupReview.svelte";
   import Tabs from "$lib/components/Tabs.svelte";
   import CommitInstructions from "$lib/components/CommitInstructions.svelte";
+  import EditorLayout from "$lib/components/EditorLayout.svelte";
   import HelpText from "$lib/components/HelpText.svelte";
   import Button from "$lib/components/Button.svelte";
   import CheckboxOptions from "$lib/components/CheckboxOptions.svelte";
@@ -696,9 +699,11 @@
   const hintCls = "mt-1 block text-sm text-faint";
 </script>
 
-{#snippet section(title: string, children: Snippet)}
-  <section aria-label={title} class="grid gap-4 border-b border-edge pb-6 last:border-b-0 last:pb-0">
-    <h3 class="text-lg text-ink">{title}</h3>
+{#snippet section(title: string, children: Snippet, icon?: IconName)}
+  <section aria-label={title} class="project-group grid min-w-0 grid-cols-1 gap-4">
+    <h3 class="flex items-center gap-2 text-lg text-ink">
+      {#if icon}<Icon name={icon} class="text-accent-ink" />{/if}{title}
+    </h3>
     {@render children()}
   </section>
 {/snippet}
@@ -708,7 +713,7 @@
   have distinct labels, so reading a badge never implies a reset.
 -->
 {#snippet cap(caption: string, k: InheritKey | null = null, hint = "", controlId: string | null = null)}
-  <span class="flex min-w-0 flex-col items-start gap-1.5">
+  <span class="project-caption flex min-w-0 flex-col items-start gap-1.5">
     <span class={labelCls}>
       {#if controlId}<label for={controlId}>{caption}</label>{:else}<span>{caption}</span>{/if}
       {#if hint}<HelpText label={caption} detail={hint} />{/if}
@@ -880,32 +885,26 @@
 {/snippet}
 
 {#snippet boolRow(caption: string, checked: boolean, onToggle: () => void, hint = "")}
-  <div class={rowCls}>
-    <span class={labelCls}>{caption}</span>
-    <label class="flex items-center gap-2 text-ink">
-      <Checkbox {checked} onchange={onToggle} aria-label={caption} />
-      {#if hint}<span>{hint}</span>{/if}
-    </label>
-  </div>
+  <label class="flex cursor-pointer items-start gap-2 text-ink">
+    <span class="mt-0.5"><Checkbox {checked} onchange={onToggle} aria-label={caption} /></span>
+    <span>{caption}{#if hint}<span class="block text-sm text-faint">{hint}</span>{/if}</span>
+  </label>
 {/snippet}
 
 <!-- A member's pointer to where its Linear side lives. -->
 {#snippet stackNote()}
-  <div class="flex items-center gap-3 rounded border border-edge px-3 py-2 text-sm text-faint">
-    <span class="min-w-0 flex-1">
-      Part of stack <span class="text-ink">{stackForm ? displayName(stackForm) : f?.stack}</span>: its Linear filter,
-      agent, branch prefix and write-back settings come from the stack. This project's own are kept, unused, until it
-      leaves the stack.
-    </span>
+  <div class="grid min-w-0 justify-items-start gap-2">
+    <h3 class="text-lg text-ink">{stackForm ? displayName(stackForm) : f?.stack}</h3>
+    <p class="text-sm text-faint">The Linear filter, agent, branch prefix and updates come from the stack. Leaving restores this project’s settings.</p>
     <Button size="sm" variant="secondary" onclick={openStack}>Open stack settings</Button>
   </div>
 {/snippet}
 
 {#snippet portOffer()}
-  <div class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-edge bg-canvas/50 px-3 py-3">
-    <div class="min-w-0 flex-1 basis-52">
+  <div class="grid justify-items-start gap-2 border-t border-edge pt-4">
+    <div>
       <h3 class="font-semibold text-ink">Parallel dev servers</h3>
-      <p class="mt-1 text-sm text-faint">Give each worktree its own ports. AI can suggest changes to dev commands, environment variables and repository files.</p>
+      <p class="mt-1 text-sm text-faint">Review AI suggestions for dev commands, variables and repository files.</p>
     </div>
     <Button variant="secondary" disabled={!canSave} onclick={reviewPorts}>
       <Icon name="sparkles" size={14} />{dirty || f?.isNew ? "Save & review ports" : "Review port setup"}
@@ -916,7 +915,7 @@
 {#if portReviewProject && f}
   <PortSetupReview project={portReviewProject} label={displayName(f)} path={f.path.trim()} range={f.portRange ?? ""} onClose={() => nav.closeOverlay()} />
 {:else}
-<Modal {title} onClose={requestClose} width="660px" height="min(84vh, 760px)">
+<Modal {title} onClose={requestClose} width="1024px" height="min(84vh, 760px)" bodyClass="flex min-h-0 flex-col px-6">
   {#if loadErr}
     <div class="rounded border border-bad/40 bg-bad/10 px-3 py-2 text-sm text-bad">{loadErr}</div>
   {:else if !f}
@@ -951,146 +950,126 @@
     {#snippet unfilteredWarning()}
       {#if d.teamId && d.enabled && cleanLines(d.stateIds).length === 0 && cleanLines(d.matchLabels).length === 0}
         <p class="rounded border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn" data-unfiltered>
-          No workflow state or label is chosen, so Lola picks up every issue in this team. Choose the states to pick up.
+          Without a state or label filter, Lola picks up every issue in this team.
         </p>
       {/if}
     {/snippet}
-    <Tabs tabs={TABS} active={shownTab} onSelect={(id) => (tab = id)} />
+    <Tabs tabs={TABS} ariaLabel="Project settings" active={shownTab} onSelect={(id) => (tab = id)} />
 
+    <!-- Keep navigation in view and start each newly selected tab at the top. -->
+    {#key shownTab}
+    <div use:scrollfade class="project-pane -mx-6 min-h-0 flex-1 overflow-y-auto px-6 pt-1 pb-5">
     {#if shownTab === "repo"}
-      <div class="space-y-5">
-        {#snippet repository()}
-          {#if role !== "stack"}
-          <!-- The folder is the FIRST decision and everything below is derived
-               from it, so the chooser sits on the row rather than in a menu. The
-               field stays typable: a path you already know is never a dead end. -->
-          <div class={rowCls}>
-            {@render cap("Path", null)}
-            <span>
-              <span class="flex items-center gap-2">
-                <input
-                  {@attach (el) => { if (untrack(() => d.isNew && !d.path)) el.focus(); }}
-                  class="{inputCls} min-w-0 flex-1 font-mono"
-                  aria-label="Path"
-                  placeholder="/Users/you/code/my-project"
-                  value={d.path}
-                  oninput={(e) => { d.path = e.currentTarget.value; }}
-                  onblur={() => void inspect(d.path, { fill: true })}
-                />
-                <Button size="sm" variant="secondary" class="h-auto! self-stretch" onclick={pickFolder} loading={picking} aria-label="Browse for project folder">
-                  <Icon name="folder" size={14} />Browse…
-                </Button>
-              </span>
-              <span class={hintCls}>
-                {#if pathInfo && pathInfo.path === d.path.trim() && !pathInfo.isRepo}
-                  <span class="text-warn">Not a git checkout. Lola needs a repository to create worktrees from.</span>
-                {:else if pathInfo?.isRepo}
-                  Git checkout found.
-                {:else}
-                  The git checkout that worktrees are created from.
-                {/if}
-              </span>
+      {#snippet repository()}
+        {#if role !== "stack"}
+        <!-- The folder is the FIRST decision and everything below is derived
+             from it, so the chooser sits on the row rather than in a menu. The
+             field stays typable: a path you already know is never a dead end. -->
+        <div class={rowCls}>
+          {@render cap("Path", null)}
+          <span>
+            <span class="flex items-center gap-2">
+              <input
+                {@attach (el) => { if (untrack(() => d.isNew && !d.path)) el.focus(); }}
+                class="{inputCls} min-w-0 flex-1 font-mono"
+                aria-label="Path"
+                placeholder="/Users/you/code/my-project"
+                value={d.path}
+                oninput={(e) => { d.path = e.currentTarget.value; }}
+                onblur={() => void inspect(d.path, { fill: true })}
+              />
+              <Button size="sm" variant="secondary" class="h-auto! self-stretch" onclick={pickFolder} loading={picking} aria-label="Browse for project folder">
+                <Icon name="folder" size={14} />Browse…
+              </Button>
             </span>
-          </div>
-          {#if d.isNew && pathInfo?.isRepo && pathInfo.path === d.path.trim()}
-            {@render portOffer()}
-          {/if}
-          {/if}
-          {@render textRow(
-            "Label",
-            d.label,
-            (v) => {
-              d.label = v;
-              // While the id still tracks the label, every keystroke re-derives it,
-              // so one typed name yields a valid identity for free.
-              if (idAuto) d.name = slug(v);
-            },
-            "Storefront",
-            null,
-            false,
-            "The name shown in the app. Rename it any time.",
-          )}
-          {#if role !== "stack"}
-          {@render textRow(
-            "Repo",
-            d.repo,
-            (v) => { d.repo = v; repoAuto = false; },
-            "owner/name",
-            null,
-            false,
-            repoAuto
-              ? "Detected from the checkout. Check it if this is a fork."
-              : "Used for pull requests and CI. Empty turns both off.",
-          )}
-          <!-- Branch options come from the checkout; custom values are preserved. -->
-          <div class={rowCls}>
-            {@render cap("Default branch", null)}
-            <span>
-              <PresetInput label="Default branch" value={d.defaultBranch}
-                options={branches.map((value) => ({ value, label: value }))}
-                onChange={(v) => { d.defaultBranch = v; branchAuto = false; }}
-                onFocus={() => void inspect(d.path)} placeholder="main" />
-              <span class={hintCls}>
-                New worktrees start from this branch.
-              </span>
+            <span class={hintCls}>
+              {#if pathInfo && pathInfo.path === d.path.trim() && !pathInfo.isRepo}
+                <span class="text-warn">Not a git checkout. Choose a repository for new worktrees.</span>
+              {:else if pathInfo?.isRepo}
+                Git checkout found.
+              {:else}
+                Choose a local Git checkout.
+              {/if}
             </span>
-          </div>
-          {/if}
-          {#if role !== "member"}
-          <AgentModelFields provider={d.agent} providerLabel="Agent" defaultProvider={defaults?.agent ?? "claude"}
-            rowClass={rowCls} labelClass={labelCls} onProviderChange={(value) => { d.agent = value; }} />
+          </span>
+        </div>
+        {/if}
+        {@render textRow(
+          "Label",
+          d.label,
+          (v) => {
+            d.label = v;
+            // While the id still tracks the label, every keystroke re-derives it,
+            // so one typed name yields a valid identity for free.
+            if (idAuto) d.name = slug(v);
+          },
+          "Storefront",
+          null,
+          false,
+          "The name shown in the app. Rename it any time.",
+        )}
+        {#if role !== "stack"}
+        {@render textRow(
+          "Repo",
+          d.repo,
+          (v) => { d.repo = v; repoAuto = false; },
+          "owner/name",
+          null,
+          false,
+          repoAuto
+            ? "Detected from the checkout. Check it if this is a fork."
+            : "Used for pull requests and CI. Empty turns both off.",
+        )}
+        <!-- Branch options come from the checkout; custom values are preserved. -->
+        <div class={rowCls}>
+          {@render cap("Default branch", null, "New worktrees start from this branch.")}
+          <span>
+            <PresetInput label="Default branch" value={d.defaultBranch}
+              options={branches.map((value) => ({ value, label: value }))}
+              onChange={(v) => { d.defaultBranch = v; branchAuto = false; }}
+              onFocus={() => void inspect(d.path)} placeholder="main" />
+          </span>
+        </div>
+        {/if}
+        {#if role === "stack"}
+          <p class="text-sm text-faint">Each session works across the member repositories in one folder.</p>
+          <!-- A stack session is ONE branch name across every member's
+               worktree, so the prefix is the stack's. -->
           <div class={rowCls}>
-            <span class={labelCls}>PR comments</span>
-            <Select aria-label="Automatically address PR comments"
-              value={d.inherits.autoPRComments ? "inherit" : d.autoPRComments ? "on" : "off"}
-              onchange={(e) => {
-                const value = e.currentTarget.value;
-                if (value === "inherit") revert("autoPRComments");
-                else { promote("autoPRComments"); d.autoPRComments = value === "on"; }
-              }}>
-              <option value="inherit">Use default ({defaults?.autoPRComments ? "on" : "off"})</option>
-              <option value="on">Automatically address and resolve</option>
-              <option value="off">Off</option>
-            </Select>
+            <span class={labelCls}>Branch prefix</span>
+            <PresetInput label="Branch prefix" value={d.branchPrefix} options={BRANCH_PREFIXES}
+              onChange={(v) => { d.branchPrefix = v; }} placeholder="lola/" />
           </div>
-          <p class="text-sm text-faint">When idle, the agent checks new review comments, pushes fixes and resolves only the threads it addressed. Findings from Lola’s own reviews are set up separately.</p>
-          {/if}
-          {#if role !== "stack"}<CommitInstructions bind:value={d.commitInstructions} inherited={defaults?.commitInstructions ?? ''}/>{/if}
-          <!-- [[project]].hub_chores: the team hub's opt-in. Not inheritable (an
-               inherited opt-in would enrol every project by accident), and
-               refused by Validate on a stack or without an owner/name repo, so
-               the box is disabled with the reason instead of failing the save. -->
-          {@const choresBlocked = role === "stack"
-            ? "A stack has no repository of its own. Turn it on in the member projects."
-            : !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test((d.repo ?? "").trim())
-              ? "Set the GitHub repository above to offer team chores."
-              : ""}
-          <div class="grid gap-1.5">
-            <label class="flex items-center gap-2 text-ink">
-              <Checkbox checked={!!d.hubChores} disabled={!!choresBlocked && !d.hubChores}
-                onchange={() => { d.hubChores = !d.hubChores; }} />
-              Team chores
-            </label>
-            <p class="text-sm text-faint">Let the team hub hand this project security and dependency chores.</p>
-            {#if choresBlocked}<p class="text-sm {d.hubChores ? 'text-warn' : 'text-faint'}">{choresBlocked}{d.hubChores ? " Turn this off to save." : ""}</p>{/if}
+        {/if}
+      {/snippet}
+      <EditorLayout sideLabel={role === "member" ? "Stack and team" : "Agent and team"}>
+        {@render section(role === "stack" ? "Stack" : "Repository", repository)}
+        <details class="project-identity">
+          <summary class="cursor-pointer text-faint"><Chevron class="disclosure-chevron" />Advanced identity</summary>
+          <div class="mt-3">
+            {@render textRow(
+              "ID",
+              d.name,
+              (v) => {
+                // slugTyping, not slug: trimming mid-typing would eat the hyphen the
+                // moment it is typed, making "nori-app" impossible to enter.
+                d.name = slugTyping(v);
+                idAuto = false;
+              },
+              "storefront",
+              null,
+              false,
+              renaming
+                ? `Renames ${origName} to ${slug(d.name)}. Needs no live sessions.`
+                : "Used in paths and tmux names. Changing it renames the project.",
+            )}
           </div>
-          {#if role === "stack"}
-            <!-- A stack session is ONE branch name across every member's
-                 worktree, so the prefix is the stack's. -->
-            <div class={rowCls}>
-              <span class={labelCls}>Branch prefix</span>
-              <PresetInput label="Branch prefix" value={d.branchPrefix} options={BRANCH_PREFIXES}
-                onChange={(v) => { d.branchPrefix = v; }} placeholder="lola/" />
-            </div>
-          {/if}
-        {/snippet}
-        {@render section(role === "stack" ? "Stack and agent" : role === "member" ? "Repository" : "Repository and agent", repository)}
+        </details>
         {#if d.isNew && role !== "member" && !d.linearDisabled}
           <!-- The short path for a new project: folder, then team, then the
                states to pick up, all on this first tab. Issue pickup has every
                other filter. -->
           {#snippet newPickup()}
-            <p class="text-sm text-faint">Choose a team to browse its Linear issues. Automatic pickup is optional.</p>
             {@render teamRow("Linear team")}
             {#if d.teamId}
               {@render boolRow("Automatic pickup", d.enabled, () => { d.enabled = !d.enabled; }, "Start a session for each matching Linear issue")}
@@ -1101,180 +1080,198 @@
           {/snippet}
           {@render section("Linear pickup", newPickup)}
         {/if}
-        {#if role === "stack"}
-          <p class="text-sm text-faint">
-            A stack has no checkout of its own: each session gets one worktree per member repository, side by side in
-            one folder, and the agent works across them.
-          </p>
-        {:else if role === "member"}
-          {@render stackNote()}
-        {/if}
-        <details class="pt-1">
-          <summary class="cursor-pointer text-faint"><Chevron class="disclosure-chevron" />Advanced identity</summary>
-          <div class="mt-3">
-        {@render textRow(
-          "ID",
-          d.name,
-          (v) => {
-            // slugTyping, not slug: trimming mid-typing would eat the hyphen the
-            // moment it is typed, making "nori-app" impossible to enter.
-            d.name = slugTyping(v);
-            idAuto = false;
-          },
-          "storefront",
-          null,
-          false,
-          renaming
-            ? `Renames ${origName} to ${slug(d.name)}. Needs no live sessions.`
-            : "Used in paths and tmux names. Changing it renames the project.",
-        )}
+        {#if role !== "stack"}<CommitInstructions bind:value={d.commitInstructions} inherited={defaults?.commitInstructions ?? ''}/>{/if}
+        {#snippet side()}
+          {#if role === "member"}
+            {@render stackNote()}
+          {:else}
+            {#snippet agentSettings()}
+              <AgentModelFields provider={d.agent} providerLabel="Agent" defaultProvider={defaults?.agent ?? "claude"}
+                rowClass={rowCls} labelClass={labelCls} onProviderChange={(value) => { d.agent = value; }} />
+              <div class={rowCls}>
+                <span class={labelCls}>PR comments</span>
+                <Select aria-label="Automatically address PR comments"
+                  value={d.inherits.autoPRComments ? "inherit" : d.autoPRComments ? "on" : "off"}
+                  onchange={(e) => {
+                    const value = e.currentTarget.value;
+                    if (value === "inherit") revert("autoPRComments");
+                    else { promote("autoPRComments"); d.autoPRComments = value === "on"; }
+                  }}>
+                  <option value="inherit">Use default ({defaults?.autoPRComments ? "on" : "off"})</option>
+                  <option value="on">Fix and resolve</option>
+                  <option value="off">Off</option>
+                </Select>
+              </div>
+              <p class="text-sm text-faint">When enabled, the idle agent pushes fixes and resolves the threads it addressed.</p>
+            {/snippet}
+            {@render section("Agent settings", agentSettings, "sparkles")}
+          {/if}
+          <!-- [[project]].hub_chores: the team hub's opt-in. Not inheritable (an
+               inherited opt-in would enrol every project by accident), and
+               refused by Validate on a stack or without an owner/name repo, so
+               the box is disabled with the reason instead of failing the save. -->
+          {@const choresBlocked = role === "stack"
+            ? "A stack has no repository of its own. Turn it on in the member projects."
+            : !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test((d.repo ?? "").trim())
+              ? "Set a GitHub repository to enable team chores."
+              : ""}
+          <div class="grid min-w-0 gap-1.5 border-t border-edge pt-4">
+            <label class="flex items-center gap-2 text-ink">
+              <Checkbox checked={!!d.hubChores} disabled={!!choresBlocked && !d.hubChores}
+                onchange={() => { d.hubChores = !d.hubChores; }} />
+              Team chores
+            </label>
+            {#if choresBlocked}
+              <p class="text-sm {d.hubChores ? 'text-warn' : 'text-faint'}">{choresBlocked}{d.hubChores ? " Turn this off to save." : ""}</p>
+            {:else}
+              <p class="text-sm text-faint">Accept security and dependency tasks from the team hub.</p>
+            {/if}
           </div>
-        </details>
-      </div>
+          {#if role !== "stack" && d.isNew && pathInfo?.isRepo && pathInfo.path === d.path.trim()}
+            {@render portOffer()}
+          {/if}
+        {/snippet}
+      </EditorLayout>
     {:else if shownTab === "execution"}
       {#if d.execution}
         {@const execution = d.execution}
-        <div class="space-y-5">
-          {#snippet isolation()}
-            <div class={rowCls}>
-              {@render cap("Run agents in", null)}
-              <Select aria-label="Run agents in" value={execution.sandbox === "docker" ? "docker" : "none"}
-                onchange={(event) => { execution.sandbox = event.currentTarget.value; }}>
-                <option value="none">Host workspace</option>
-                <option value="docker">Docker workspace</option>
-              </Select>
-            </div>
-            <p class="text-sm text-faint">Applies to new agent sessions for this {role === "stack" ? "stack" : "project"}. Existing sessions keep their workspace.</p>
-            {#if execution.sandbox === "docker" || execution.image}
-              {@render textRow("Container image", execution.image, (value) => { execution.image = value; }, sandboxDefaultImage || "Lola’s sandbox image")}
-              <p class="text-sm text-faint">Empty uses Lola’s image. <HelpText label="container image" detail="Lola’s image carries Claude Code, Codex, OpenCode, git, gh and Node, plus the toolchains below. A custom image needs the coding agent and git, and replaces the toolchains; Lola mounts its own binary. Clear this override when switching to Host workspace." /></p>
-            {/if}
-            {#if execution.sandbox === "docker" && !execution.image.trim()}
-              <SandboxToolchains path={d.path} toolchains={execution.toolchains ?? []} packages={execution.packages ?? []}
-                onChange={(t, p) => { execution.toolchains = t; execution.packages = p; }} />
-            {/if}
-            {#if execution.sandbox === "docker"}
-              <SandboxLoginPrompt />
-            {/if}
-          {/snippet}
+        {#snippet isolation()}
+          <div class={rowCls}>
+            {@render cap("Run agents in", null)}
+            <Select aria-label="Run agents in" value={execution.sandbox === "docker" ? "docker" : "none"}
+              onchange={(event) => { execution.sandbox = event.currentTarget.value; }}>
+              <option value="none">Host workspace</option>
+              <option value="docker">Docker workspace</option>
+            </Select>
+          </div>
+          <p class="text-sm text-faint">Only new sessions use this workspace.</p>
+          {#if execution.sandbox === "docker" || execution.image}
+            {@render textRow("Container image", execution.image, (value) => { execution.image = value; }, sandboxDefaultImage || "Lola’s sandbox image")}
+            <p class="text-sm text-faint">Empty uses Lola’s image. <HelpText label="container image" detail="Lola’s image carries Claude Code, Codex, OpenCode, git, gh and Node, plus the toolchains below. A custom image needs the coding agent and git, and replaces the toolchains; Lola mounts its own binary. Clear this override when switching to Host workspace." /></p>
+          {/if}
+          {#if execution.sandbox === "docker" && !execution.image.trim()}
+            <SandboxToolchains path={d.path} toolchains={execution.toolchains ?? []} packages={execution.packages ?? []}
+              onChange={(t, p) => { execution.toolchains = t; execution.packages = p; }} />
+          {/if}
+          {#if execution.sandbox === "docker"}
+            <SandboxLoginPrompt />
+          {/if}
+        {/snippet}
+        {#snippet goals()}
+          <label class="flex items-center gap-2 text-ink">
+            <Checkbox checked={execution.goalMode}
+              disabled={!execution.goalMode && (execution.sandbox !== "docker" || !!d.teamId !== !!d.projectId)}
+              onchange={(event) => { execution.goalMode = event.currentTarget.checked; }} />
+            Make autonomous goals available
+          </label>
+          <p class="text-sm text-faint">Each goal still needs a reviewed plan, limits and permission to run. A person merges the draft pull request.</p>
+          {#if execution.sandbox !== "docker"}
+            <p class="text-sm text-warn">Choose Docker workspace{execution.goalMode ? " or turn off goals before saving" : " to enable goals"}.</p>
+          {/if}
+          {#if !d.teamId && !d.projectId}
+            <p class="text-sm text-faint">Goals are tracked locally in Lola.</p>
+          {:else if !d.teamId || !d.projectId}
+            <p class="text-sm text-faint">Choose both a team and project, or clear both for local tracking.</p>
+            <Button size="sm" onclick={() => { tab = "filter"; }}>Choose Linear project</Button>
+          {/if}
+        {/snippet}
+        <EditorLayout sideLabel="Autonomous goals">
           {@render section("Workspace isolation", isolation)}
-          {#snippet goals()}
-            <label class="flex items-center gap-2 text-ink">
-              <Checkbox checked={execution.goalMode}
-                disabled={!execution.goalMode && (execution.sandbox !== "docker" || !!d.teamId !== !!d.projectId)}
-                onchange={(event) => { execution.goalMode = event.currentTarget.checked; }} />
-              Make autonomous goals available
-            </label>
-            <p class="text-sm text-faint">Each goal still needs a reviewed plan, limits and execution authorization. Work stays in isolated goal workspaces; delivery uses draft pull requests for human merge.</p>
-            {#if execution.sandbox !== "docker"}
-              <p class="text-sm text-warn">Choose Docker workspace above to enable goal mode{execution.goalMode ? ", or turn goal mode off before saving" : ""}.</p>
-            {/if}
-            {#if !d.teamId && !d.projectId}
-              <p class="text-sm text-faint">Goals are tracked locally in Lola.</p>
-            {:else if !d.teamId || !d.projectId}
-              <p class="text-sm text-faint">Choose both a team and project, or clear both for local tracking.</p>
-              <Button size="sm" onclick={() => { tab = "filter"; }}>Choose Linear project</Button>
-            {/if}
+          {#snippet side()}
+            {@render section("Autonomous goals", goals, "list-checks")}
           {/snippet}
-          {@render section("Autonomous goals", goals)}
-        </div>
+        </EditorLayout>
       {:else}
         <p class="text-sm text-faint">Update the daemon to edit execution settings here.</p>
       {/if}
     {:else if shownTab === "worktree"}
-      <div class="space-y-5">
-        {#snippet preparation()}
-          {#if role === "project"}
-          <div class={rowCls}>
-            <span class={labelCls}>Branch prefix</span>
-            <PresetInput label="Branch prefix" value={d.branchPrefix} options={BRANCH_PREFIXES}
-              onChange={(v) => { d.branchPrefix = v; }} placeholder="lola/" />
-          </div>
-          {/if}
-
-          {@render areaRow(
-            "Symlinks",
-            d.symlinks,
-            (v) => { d.symlinks = v; },
-            ".env\nnode_modules",
-            "One path per line, linked into each worktree.",
-            "symlinks",
-          )}
-          {@render areaRow(
-            "Post-create",
-            d.postCreate,
-            (v) => { d.postCreate = v; },
-            "npm install\nmake build",
-            "One command per line. Runs after the worktree is created.",
-            "postCreate",
-            commandVars,
-          )}
-          {@render areaRow(
-            "Pre-remove",
-            d.preRemove,
-            (v) => { d.preRemove = v; },
-            'dropdb --if-exists "$LOLA_DB_NAME"',
-            "One command per line. Runs in the worktree before Lola removes it, after a merge or a kill. Time-limited; failures are only logged.",
-            null,
-            commandVars,
-          )}
-          {@render areaRow("Env", d.env, (v) => { d.env = v; }, "KEY=value\nAPI_URL=http://localhost", "One KEY=value per line.", "env", envValueVars)}
-        {/snippet}
-        {@render section("Worktree preparation", preparation)}
-        {#snippet testing()}
-          {#if d.path.trim()}{@render portOffer()}{/if}
-          {@render areaRow(
-            "Dev commands",
-            d.devCommands,
-            (v) => { d.devCommands = v; },
-            "composer dev\nnpm run dev",
-            d.portRange
-              ? "One long-running command per line, each in its own terminal tab. Every session can run them at once, on its own $LOLA_PORT."
-              : "One long-running command per line, each in its own terminal tab. Only the active session of the project runs them.",
-            null,
-            commandVars,
-          )}
-          {@render boolRow(
-            "Automatic ports",
-            d.portRange.trim().toLowerCase() === "auto",
-            () => { d.portRange = d.portRange.trim().toLowerCase() === "auto" ? "" : "auto"; },
-            "Lola picks free ports for each session",
-          )}
-          {#if d.portRange.trim().toLowerCase() !== "auto"}
-          {@render textRow(
-            "Port range",
-            d.portRange,
-            (v) => { d.portRange = v; },
-            "4100-4999",
-            null,
-            false,
-            "Each session gets its own ports as LOLA_PORT and LOLA_PORT_1..N, so dev commands can run in several sessions at once. Empty allows one active session.",
-          )}
-          {/if}
-          {#if d.portRange}
-            <div class={rowCls}>
-              <span class={labelCls}>Ports per session</span>
-              <span>
-                <input type="number" min="1" max="20" step="1" class="{inputCls} num" aria-label="Ports per session"
-                  placeholder="1" value={d.portsPerSession || ""}
-                  oninput={(e) => { d.portsPerSession = Number(e.currentTarget.value) || 0; }} />
-                <span class={hintCls}>Available as LOLA_PORT_1..N. Empty means 1.</span>
-              </span>
-            </div>
-          {/if}
-        {/snippet}
-        {@render section("Local testing", testing)}
-      </div>
-    {:else if shownTab === "members"}
-      <div class="space-y-4">
-        <div class="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" size="sm" disabled={scanningMembers || addingMembers || saving || stackMembersList.length === 0}
-            onclick={() => void scanMembers(false)}>Rescan folders</Button>
-          <Button variant="secondary" size="sm" disabled={scanningMembers || addingMembers || saving}
-            onclick={() => void scanMembers(true)}><Icon name="folder" size={14} />Add parent folder…</Button>
-          {#if scanningMembers}<span role="status" class="text-sm text-faint">Scanning repositories…</span>{/if}
+      {#snippet preparation()}
+        {#if role === "project"}
+        <div class={rowCls}>
+          <span class={labelCls}>Branch prefix</span>
+          <PresetInput label="Branch prefix" value={d.branchPrefix} options={BRANCH_PREFIXES}
+            onChange={(v) => { d.branchPrefix = v; }} placeholder="lola/" />
         </div>
-        {#if memberScanErr}<p role="alert" class="text-sm text-bad">{memberScanErr}</p>{/if}
+        {/if}
+        {@render areaRow(
+          "Symlinks",
+          d.symlinks,
+          (v) => { d.symlinks = v; },
+          ".env\nnode_modules",
+          "One path per line, linked into each worktree.",
+          "symlinks",
+        )}
+        {@render areaRow(
+          "Post-create",
+          d.postCreate,
+          (v) => { d.postCreate = v; },
+          "npm install\nmake build",
+          "One command per line. Runs after the worktree is created.",
+          "postCreate",
+          commandVars,
+        )}
+        {@render areaRow(
+          "Pre-remove",
+          d.preRemove,
+          (v) => { d.preRemove = v; },
+          'dropdb --if-exists "$LOLA_DB_NAME"',
+          "One command per line. Runs in the worktree before Lola removes it, after a merge or a kill. Time-limited; failures are only logged.",
+          null,
+          commandVars,
+        )}
+        {@render areaRow("Env", d.env, (v) => { d.env = v; }, "KEY=value\nAPI_URL=http://localhost", "One KEY=value per line.", "env", envValueVars)}
+      {/snippet}
+      {#snippet testing()}
+        {@render areaRow(
+          "Dev commands",
+          d.devCommands,
+          (v) => { d.devCommands = v; },
+          "composer dev\nnpm run dev",
+          d.portRange
+            ? "One long-running command per line, each in its own terminal tab. Every session can run them at once, on its own $LOLA_PORT."
+            : "One long-running command per line, each in its own terminal tab. Only the active session of the project runs them.",
+          null,
+          commandVars,
+        )}
+        {@render boolRow(
+          "Automatic ports",
+          d.portRange.trim().toLowerCase() === "auto",
+          () => { d.portRange = d.portRange.trim().toLowerCase() === "auto" ? "" : "auto"; },
+          "Pick free ports for each session",
+        )}
+        {#if d.portRange.trim().toLowerCase() !== "auto"}
+        {@render textRow(
+          "Port range",
+          d.portRange,
+          (v) => { d.portRange = v; },
+          "4100-4999",
+          null,
+          false,
+          "Each session gets its own ports as LOLA_PORT and LOLA_PORT_1..N, so dev commands can run in several sessions at once. Empty allows one active session.",
+        )}
+        {/if}
+        {#if d.portRange}
+          <div class={rowCls}>
+            <span class={labelCls}>Ports per session</span>
+            <span>
+              <input type="number" min="1" max="20" step="1" class="{inputCls} num" aria-label="Ports per session"
+                placeholder="1" value={d.portsPerSession || ""}
+                oninput={(e) => { d.portsPerSession = Number(e.currentTarget.value) || 0; }} />
+              <span class={hintCls}>LOLA_PORT_1…N · Defaults to 1</span>
+            </span>
+          </div>
+        {/if}
+      {/snippet}
+      <EditorLayout sideLabel="Local testing">
+        {@render section("Worktree preparation", preparation)}
+        {#snippet side()}
+          {@render section("Local testing", testing, "square-terminal")}
+          {#if d.path.trim()}{@render portOffer()}{/if}
+        {/snippet}
+      </EditorLayout>
+    {:else if shownTab === "members"}
+      <EditorLayout sideLabel="Add repositories" balanced>
+        <h3 class="text-lg text-ink">Current members</h3>
         {#if stackMembersList.length === 0}
           <p class="rounded border border-dashed border-edge px-3 py-4 text-center text-sm text-faint">No members yet.</p>
         {:else}
@@ -1313,75 +1310,193 @@
             {/each}
           </ul>
         {/if}
-        {#if memberCandidates.length}
-          <section aria-label="Repositories to add" class="space-y-2">
-            <div class="flex items-center justify-between gap-3">
-              <h3 class="text-sm font-medium text-ink">Repositories to add</h3>
-              <div role="group" aria-label="Repository selection" class="flex items-center gap-1">
-                <Button size="xs" aria-label="Select all repositories"
-                  disabled={saving || scanningMembers || addingMembers || !memberCandidates.some((c) => !c.app.blocked && !c.include)}
-                  onclick={() => { for (const c of memberCandidates) c.include = !c.app.blocked; }}>All</Button>
-                <span aria-hidden="true" class="h-3 w-px bg-edge"></span>
-                <Button size="xs" aria-label="Deselect all repositories"
-                  disabled={saving || scanningMembers || addingMembers || pendingMembers.length === 0}
-                  onclick={() => { for (const c of memberCandidates) c.include = false; }}>None</Button>
+        {#snippet side()}
+          <h3 class="flex items-center gap-2 text-lg text-ink"><Icon name="folder" class="text-accent-ink" />Add repositories</h3>
+          <div class="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" disabled={scanningMembers || addingMembers || saving || stackMembersList.length === 0}
+              onclick={() => void scanMembers(false)}>Rescan folders</Button>
+            <Button variant="secondary" size="sm" disabled={scanningMembers || addingMembers || saving}
+              onclick={() => void scanMembers(true)}><Icon name="folder" size={14} />Add parent folder…</Button>
+            {#if scanningMembers}<span role="status" class="text-sm text-faint">Scanning repositories…</span>{/if}
+          </div>
+          {#if memberScanErr}<p role="alert" class="text-sm text-bad">{memberScanErr}</p>{/if}
+          {#if memberCandidates.length}
+            <section aria-label="Repositories to add" class="space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <h4 class="text-sm font-medium text-ink">Repositories to add</h4>
+                <div role="group" aria-label="Repository selection" class="flex items-center gap-1">
+                  <Button size="xs" aria-label="Select all repositories"
+                    disabled={saving || scanningMembers || addingMembers || !memberCandidates.some((c) => !c.app.blocked && !c.include)}
+                    onclick={() => { for (const c of memberCandidates) c.include = !c.app.blocked; }}>All</Button>
+                  <span aria-hidden="true" class="h-3 w-px bg-edge"></span>
+                  <Button size="xs" aria-label="Deselect all repositories"
+                    disabled={saving || scanningMembers || addingMembers || pendingMembers.length === 0}
+                    onclick={() => { for (const c of memberCandidates) c.include = false; }}>None</Button>
+                </div>
               </div>
-            </div>
-            <ul class="max-h-56 divide-y divide-edge overflow-auto rounded border border-edge" aria-label="Discovered repositories">
-              {#each memberCandidates as c (c.app.path)}
-                <li>
-                  <label class="flex items-start gap-3 px-3 py-2 {c.app.blocked ? '' : 'cursor-pointer'}">
-                    <span class="pt-0.5"><Checkbox bind:checked={c.include} disabled={!!c.app.blocked || saving || addingMembers}
-                      aria-label="Include {c.app.label}" /></span>
-                    <span class="min-w-0 flex-1">
-                      <span class="block truncate text-ink">{c.app.label}</span>
-                      <span class="block truncate text-sm text-faint" title={c.app.path}>{c.app.path}</span>
-                      {#if c.app.blocked}<span class="block text-sm text-warn">{c.app.blocked}</span>
-                      {:else if c.app.project}<span class="block text-sm text-faint">Existing project</span>{/if}
-                    </span>
-                  </label>
-                </li>
-              {/each}
-            </ul>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <p role="status" class="text-sm text-faint">{pendingMembers.length} {pendingMembers.length === 1 ? "repository" : "repositories"} selected</p>
-              <Button variant="secondary" size="sm" loading={addingMembers}
-                disabled={saving || scanningMembers || addingMembers || pendingMembers.length === 0}
-                onclick={() => void addSelectedMembers()}>Add selected</Button>
-            </div>
-          </section>
-        {:else if memberScanDone && !scanningMembers && !memberScanErr}
-          <p role="status" class="text-sm text-faint">No new repositories found. Try another parent folder.</p>
-        {/if}
-        {#if memberAddNote}<p role="status" class="text-sm text-good">{memberAddNote}</p>{/if}
-      </div>
+              <ul class="max-h-56 divide-y divide-edge overflow-auto rounded border border-edge" aria-label="Discovered repositories">
+                {#each memberCandidates as c (c.app.path)}
+                  <li>
+                    <label class="flex items-start gap-3 px-3 py-2 {c.app.blocked ? '' : 'cursor-pointer'}">
+                      <span class="pt-0.5"><Checkbox bind:checked={c.include} disabled={!!c.app.blocked || saving || addingMembers}
+                        aria-label="Include {c.app.label}" /></span>
+                      <span class="min-w-0 flex-1">
+                        <span class="block truncate text-ink">{c.app.label}</span>
+                        <span class="block truncate text-sm text-faint" title={c.app.path}>{c.app.path}</span>
+                        {#if c.app.blocked}<span class="block text-sm text-warn">{c.app.blocked}</span>
+                        {:else if c.app.project}<span class="block text-sm text-faint">Existing project</span>{/if}
+                      </span>
+                    </label>
+                  </li>
+                {/each}
+              </ul>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p role="status" class="text-sm text-faint">{pendingMembers.length} {pendingMembers.length === 1 ? "repository" : "repositories"} selected</p>
+                <Button variant="secondary" size="sm" loading={addingMembers}
+                  disabled={saving || scanningMembers || addingMembers || pendingMembers.length === 0}
+                  onclick={() => void addSelectedMembers()}>Add selected</Button>
+              </div>
+            </section>
+          {:else if memberScanDone && !scanningMembers && !memberScanErr}
+            <p role="status" class="text-sm text-faint">No new repositories found. Try another parent folder.</p>
+          {/if}
+          {#if memberAddNote}<p role="status" class="text-sm text-good">{memberAddNote}</p>{/if}
+        {/snippet}
+      </EditorLayout>
     {:else if shownTab === "stack"}
-      <div class="space-y-5">
-        {@render stackNote()}
-        {#snippet included()}
-          <div class={rowTopCls}>
-            {@render cap("Included for", null, "Checked out only for issues carrying one of these labels. Empty means every issue.")}
-            {#if meta?.labels}
-              {@const opts = meta.labels}
-              <span>
-                <CheckboxOptions label="Included for" options={opts}
-                  selected={labelIdsFor(d.labels, opts)} onChange={(v) => { d.labels = v; }} />
-                <span class={hintCls}>Checked out only for issues carrying one of these labels. Empty means every issue.</span>
-              </span>
-            {:else}
-              <span>
-                <textarea class="{inputCls} block resize-y font-mono" rows="2" spellcheck="false"
-                  aria-label="Included for" placeholder={"apps/website\nOne label name or UUID per line"}
-                  value={linesToText(d.labels)} oninput={(e) => { d.labels = splitLines(e.currentTarget.value); }}></textarea>
-                <span class={hintCls}>{metaTeam ? (metaLoading ? "Loading Linear labels…" : "Linear labels are unavailable. Type names, group/name or UUIDs.") : "The stack has no team yet. Type label names, group/name or UUIDs."} Empty means every issue.</span>
-              </span>
+      {#snippet included()}
+        <div class={rowTopCls}>
+          {@render cap("Included for", null, "Checked out only for issues carrying one of these labels. Empty means every issue.")}
+          {#if meta?.labels}
+            {@const opts = meta.labels}
+            <span>
+              <CheckboxOptions label="Included for" options={opts}
+                selected={labelIdsFor(d.labels, opts)} onChange={(v) => { d.labels = v; }} />
+              <span class={hintCls}>Checked out only for issues carrying one of these labels. Empty means every issue.</span>
+            </span>
+          {:else}
+            <span>
+              <textarea class="{inputCls} block resize-y font-mono" rows="2" spellcheck="false"
+                aria-label="Included for" placeholder={"apps/website\nOne label name or UUID per line"}
+                value={linesToText(d.labels)} oninput={(e) => { d.labels = splitLines(e.currentTarget.value); }}></textarea>
+              <span class={hintCls}>{metaTeam ? (metaLoading ? "Loading Linear labels…" : "Linear labels are unavailable. Type names, group/name or UUIDs.") : "The stack has no team yet. Type label names, group/name or UUIDs."} Empty means every issue.</span>
+            </span>
+          {/if}
+        </div>
+      {/snippet}
+      <EditorLayout sideLabel="Parent stack">
+        {#snippet side()}{@render stackNote()}{/snippet}
+        {@render section("Issues", included)}
+      </EditorLayout>
+    {:else if shownTab === "filter"}
+      {#snippet pickup()}
+        {#if d.linearDisabled}
+          <p class="text-sm text-faint">Connect Linear in Settings for automatic issue pickup. Local tickets don’t require Linear.</p>
+        {:else}
+          {@render boolRow("Enabled", d.enabled, () => { d.enabled = !d.enabled; }, "Start a session for each matching Linear issue")}
+        {/if}
+        <div class={rowCls}>
+          <span class={labelCls}>Concurrency cap</span>
+          <div class="space-y-2">
+            <Select aria-label="Concurrency" value={customCap ? "custom" : "default"}
+              onchange={(e) => {
+                customCap = e.currentTarget.value === "custom";
+                d.concurrencyCap = customCap ? Math.max(1, defaults?.concurrencyCap ?? 1) : 0;
+              }}>
+              <option value="default">Use default{defaults?.concurrencyCap ? ` (${defaults.concurrencyCap})` : ""}</option>
+              <option value="custom">Set project limit</option>
+            </Select>
+            {#if customCap}
+              <input type="number" min="1" step="1" class="{inputCls} num" aria-label="Concurrency cap" aria-invalid={!Number.isInteger(d.concurrencyCap) || !(d.concurrencyCap > 0)} aria-describedby={!Number.isInteger(d.concurrencyCap) || !(d.concurrencyCap > 0) ? `${formId}-cap-error` : undefined} bind:value={d.concurrencyCap} />
+              {#if !Number.isInteger(d.concurrencyCap) || !(d.concurrencyCap > 0)}
+                <span id={`${formId}-cap-error`} role="alert" class="text-sm text-warn">Enter a whole number of at least 1.</span>
+              {/if}
             {/if}
           </div>
-        {/snippet}
-        {@render section("Issues", included)}
-      </div>
-    {:else if shownTab === "filter"}
-      <div class="space-y-5">
+        </div>
+      {/snippet}
+      {#snippet planGate()}
+        {@render inheritBoolRow(
+          "Require plan",
+          "requirePlan",
+          !!d.requirePlan,
+          () => { d.requirePlan = !d.requirePlan; },
+          "Approve a plan before the agent edits files",
+          "The agent investigates in read-only mode. Approve the plan in Lola, with `lola plan-gate approve` or in the Linear agent session.",
+        )}
+      {/snippet}
+      {#snippet filters()}
+        {@render teamRow("Team")}
+        {#if metaLoading}
+          <p role="status" class="text-sm text-faint">Loading team options…</p>
+        {:else if metaErr}
+          <div role="alert" class="rounded border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn">
+            <p>Couldn’t load team options. Retry or enter IDs manually below.</p>
+            <HelpText label="team options error" detail={metaErr} />
+            <Button size="sm" onclick={() => void loadMeta(d.teamId)}>Retry team options</Button>
+          </div>
+        {/if}
+        {@render idRow("Project", d.projectId, meta?.projects ?? null, (v) => { d.projectId = v; }, "Any project")}
+        {@render idRow(
+          "Cycle mode",
+          d.cycleMode,
+          [
+            { id: "none", label: "All cycles" },
+            { id: "active", label: "Active cycle" },
+            { id: "pinned", label: "Choose a cycle" },
+          ],
+          (v) => { d.cycleMode = v; },
+        )}
+        {#if d.cycleMode === "pinned"}
+          {@render idRow("Cycle", d.cycleId, meta?.cycles ?? null, (v) => { d.cycleId = v; }, "Choose a cycle")}
+        {/if}
+        {@render multiRow("Workflow states", d.stateIds, meta?.states ?? null, (v) => { d.stateIds = v; })}
+        {@render unfilteredWarning()}
+        {@render idRow(
+          "Assignee",
+          d.assigneeMode,
+          [
+            { id: "anyone", label: "Anyone" },
+            { id: "me", label: "Me" },
+            { id: "user", label: "Choose a person" },
+          ],
+          (v) => { d.assigneeMode = v; },
+        )}
+        {#if d.assigneeMode === "user"}
+          {@render idRow("Assignee user", d.assigneeUserId, meta?.members ?? null, (v) => { d.assigneeUserId = v; }, "Choose a person")}
+        {/if}
+      {/snippet}
+      {#snippet labels()}
+        {@render multiRow("Match labels", d.matchLabels, meta?.labels ?? null, (v) => { d.matchLabels = v; }, "matchLabels")}
+        {@render idRow(
+          PICKUP_FIELDS.matchMode,
+          d.matchMode,
+          LABEL_MATCHING,
+          (v) => { d.matchMode = v; },
+          "",
+          "matchMode",
+        )}
+        {@render idRow(
+          PICKUP_FIELDS.dedupMode,
+          d.dedupMode,
+          REPEAT_PICKUP,
+          (v) => { d.dedupMode = v; },
+          "",
+          "dedupMode",
+        )}
+        {#if d.dedupMode === "label"}
+        {@render idRow(
+          PICKUP_FIELDS.onSentSetLabel,
+          d.onSentSetLabel,
+          meta?.labels ?? null,
+          (v) => { d.onSentSetLabel = v; },
+          "None",
+          "onSentSetLabel",
+        )}
+        {/if}
+        <HelpText label="team labels" summary="Labels follow the team." detail="Changing the team clears this project’s label overrides. Inherited workspace labels stay unchanged." />
+      {/snippet}
+      <EditorLayout sideLabel={d.linearDisabled ? "Plan approval" : "Automatic pickup"}>
         {#if teamsErr}
           <div role="alert" class="rounded border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn">
             <p>Couldn’t load Linear teams. Retry or enter team IDs manually below.</p>
@@ -1390,154 +1505,49 @@
           </div>
         {/if}
 
-        {#snippet pickup()}
-          {#if d.linearDisabled}
-            <p class="text-sm text-faint">Connect Linear in Settings to browse issues or enable automatic pickup. You can use local tickets without a connection.</p>
-          {:else}
-            {@render boolRow("Enabled", d.enabled, () => { d.enabled = !d.enabled; }, "Start a session for each matching Linear issue")}
-          {/if}
-
-          <div class={rowCls}>
-            <span class={labelCls}>Concurrency cap</span>
-            <div class="space-y-2">
-              <Select aria-label="Concurrency" value={customCap ? "custom" : "default"}
-                onchange={(e) => {
-                  customCap = e.currentTarget.value === "custom";
-                  d.concurrencyCap = customCap ? Math.max(1, defaults?.concurrencyCap ?? 1) : 0;
-                }}>
-                <option value="default">Use default{defaults?.concurrencyCap ? ` (${defaults.concurrencyCap})` : ""}</option>
-                <option value="custom">Set project limit</option>
-              </Select>
-              {#if customCap}
-                <input type="number" min="1" step="1" class="{inputCls} num" aria-label="Concurrency cap" aria-invalid={!Number.isInteger(d.concurrencyCap) || !(d.concurrencyCap > 0)} aria-describedby={!Number.isInteger(d.concurrencyCap) || !(d.concurrencyCap > 0) ? `${formId}-cap-error` : undefined} bind:value={d.concurrencyCap} />
-                {#if !Number.isInteger(d.concurrencyCap) || !(d.concurrencyCap > 0)}
-                  <span id={`${formId}-cap-error`} role="alert" class="text-sm text-warn">Enter a whole number of at least 1.</span>
-                {/if}
-              {/if}
-            </div>
-          </div>
-        {/snippet}
-        {@render section(d.linearDisabled ? "Session limits" : "Automatic pickup", pickup)}
-        {#snippet planGate()}
-          {@render inheritBoolRow(
-            "Require plan",
-            "requirePlan",
-            !!d.requirePlan,
-            () => { d.requirePlan = !d.requirePlan; },
-            "Approve a plan before the agent edits files",
-            "The agent investigates read-only and submits a plan; it may edit files only once a person approves it, in the app, with `lola plan-gate approve`, or in the Linear agent session.",
-          )}
-        {/snippet}
-        {@render section("Plan approval", planGate)}
-        {#snippet filters()}
-          {@render teamRow("Team")}
-
-          {#if metaLoading}
-            <p role="status" class="text-sm text-faint">Loading team options…</p>
-          {:else if metaErr}
-            <div role="alert" class="rounded border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn">
-              <p>Couldn’t load team options. Retry or enter IDs manually below.</p>
-              <HelpText label="team options error" detail={metaErr} />
-              <Button size="sm" onclick={() => void loadMeta(d.teamId)}>Retry team options</Button>
-            </div>
-          {/if}
-
-          {@render idRow("Project", d.projectId, meta?.projects ?? null, (v) => { d.projectId = v; }, "Any project")}
-          {@render idRow(
-            "Cycle mode",
-            d.cycleMode,
-            [
-              { id: "none", label: "All cycles" },
-              { id: "active", label: "Active cycle" },
-              { id: "pinned", label: "Choose a cycle" },
-            ],
-            (v) => { d.cycleMode = v; },
-          )}
-          {#if d.cycleMode === "pinned"}
-            {@render idRow("Cycle", d.cycleId, meta?.cycles ?? null, (v) => { d.cycleId = v; }, "Choose a cycle")}
-          {/if}
-
-          {@render multiRow("Workflow states", d.stateIds, meta?.states ?? null, (v) => { d.stateIds = v; })}
-          {@render unfilteredWarning()}
-
-          {@render idRow(
-            "Assignee",
-            d.assigneeMode,
-            [
-              { id: "anyone", label: "Anyone" },
-              { id: "me", label: "Me" },
-              { id: "user", label: "Choose a person" },
-            ],
-            (v) => { d.assigneeMode = v; },
-          )}
-          {#if d.assigneeMode === "user"}
-            {@render idRow("Assignee user", d.assigneeUserId, meta?.members ?? null, (v) => { d.assigneeUserId = v; }, "Choose a person")}
-          {/if}
-
-        {/snippet}
-        {#snippet labels()}
-          {@render multiRow("Match labels", d.matchLabels, meta?.labels ?? null, (v) => { d.matchLabels = v; }, "matchLabels")}
-          {@render idRow(
-            PICKUP_FIELDS.matchMode,
-            d.matchMode,
-            LABEL_MATCHING,
-            (v) => { d.matchMode = v; },
-            "",
-            "matchMode",
-          )}
-          {@render idRow(
-            PICKUP_FIELDS.dedupMode,
-            d.dedupMode,
-            REPEAT_PICKUP,
-            (v) => { d.dedupMode = v; },
-            "",
-            "dedupMode",
-          )}
-          {#if d.dedupMode === "label"}
-          {@render idRow(
-            PICKUP_FIELDS.onSentSetLabel,
-            d.onSentSetLabel,
-            meta?.labels ?? null,
-            (v) => { d.onSentSetLabel = v; },
-            "None",
-            "onSentSetLabel",
-          )}
-          {/if}
-          <HelpText label="team labels" summary="Labels follow the team." detail="Changing the team clears this project’s label overrides. Inherited workspace labels stay unchanged." />
-        {/snippet}
-        {#if !d.linearDisabled}
+        {#if d.linearDisabled}
+          {@render section("Session limits", pickup)}
+        {:else}
           {@render section("Issue filters", filters)}
           {@render section("Labels and repeat pickup", labels)}
         {/if}
-      </div>
+        {#snippet side()}
+          {#if !d.linearDisabled}
+            {@render section("Automatic pickup", pickup, "inbox")}
+          {/if}
+          {@render section("Plan approval", planGate, "shield-check")}
+        {/snippet}
+      </EditorLayout>
     {:else if shownTab === "writeback" && d.linearDisabled}
       <p class="text-sm text-faint">Linear write-back is off. Connect Linear in Settings to configure issue updates.</p>
     {:else if shownTab === "writeback"}
-      <p class="copy mb-4 text-sm text-faint">What Lola writes back to Linear. “None” leaves the issue as it is.</p>
-      <div class="space-y-5">
+      <p class="mb-4 text-sm text-faint">Choose “None” to leave the issue state or label unchanged.</p>
+      <div class="update-grid grid min-w-0 grid-cols-1 gap-5">
         {#snippet spawned()}
           {@render idRow("On-spawn state", d.onSpawnStateId, meta?.states ?? null, (v) => { d.onSpawnStateId = v; }, "None")}
           {@render boolRow("Comment on spawn", d.commentOnSpawn, () => { d.commentOnSpawn = !d.commentOnSpawn; })}
         {/snippet}
-        {@render section("Session starts", spawned)}
+        {@render section("Session starts", spawned, "play")}
         {#snippet pullRequest()}
           {@render idRow("On-PR state", d.onPrStateId, meta?.states ?? null, (v) => { d.onPrStateId = v; }, "None")}
           {@render boolRow("PR requires checks", d.prRequiresChecks, () => { d.prRequiresChecks = !d.prRequiresChecks; }, "Only after CI passes")}
           {@render boolRow("Comment on PR", d.commentOnPr, () => { d.commentOnPr = !d.commentOnPr; })}
         {/snippet}
-        {@render section("Pull request opens", pullRequest)}
+        {@render section("Pull request opens", pullRequest, "git-pull-request")}
         {#snippet merged()}
           {@render idRow("On-merged state", d.onMergedStateId, meta?.states ?? null, (v) => { d.onMergedStateId = v; }, "None")}
           {@render boolRow("Comment on merged", d.commentOnMerged, () => { d.commentOnMerged = !d.commentOnMerged; })}
         {/snippet}
-        {@render section("Pull request merges", merged)}
+        {@render section("Pull request merges", merged, "git-merge")}
         {#snippet blocked()}
           {@render idRow("Blocked label", d.blockedLabelId, meta?.labels ?? null, (v) => { d.blockedLabelId = v; }, "None", "blockedLabelId")}
           {@render boolRow("Comment on blocked", d.commentOnBlocked, () => { d.commentOnBlocked = !d.commentOnBlocked; })}
         {/snippet}
-        {@render section("Session is blocked", blocked)}
+        {@render section("Session is blocked", blocked, "circle-alert")}
       </div>
     {/if}
+    </div>
+    {/key}
   {/if}
 
   {#snippet footer()}
@@ -1576,7 +1586,16 @@
 {/if}
 
 <style>
-  @media (max-width: 540px) {
-    :global(.project-field) { grid-template-columns: minmax(0, 1fr); gap: 0.375rem; }
+  .project-pane { container: project / inline-size; }
+  .project-group, .project-identity { container: fields / inline-size; }
+  :global(.project-group) + .project-group { padding-top: 16px; border-top: 1px solid var(--color-edge); }
+  @container project (min-width: 680px) {
+    .update-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 32px; align-items: start; }
+    .update-grid .project-group:nth-child(2) { border-top: 0; padding-top: 0; }
+  }
+  .project-pane :global(.project-field > *) { min-width: 0; }
+  @container fields (max-width: 485px) {
+    .project-pane :global(.project-field) { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .project-caption { flex-direction: row; align-items: center; flex-wrap: wrap; }
   }
 </style>

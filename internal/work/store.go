@@ -12,22 +12,40 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/sushidev-team/lola/internal/research"
 )
 
+// Capabilities grant access to sources. Each report still opts in separately.
+// A nil pointer on older managers retains just their per-report opt-ins.
+type Capabilities struct {
+	Web        bool `json:"web"`
+	Dependabot bool `json:"dependabot"`
+}
+
 type Manager struct {
-	AvatarBrief   string       `json:"avatarBrief,omitempty"`
-	AvatarVariant string       `json:"avatarVariant,omitempty"`
-	Automations   []Automation `json:"automations,omitempty"`
-	WorkerUSD     float64      `json:"workerUSD,omitempty"`
-	Scene         *AvatarScene `json:"scene,omitempty"`
-	AvatarStatus  string       `json:"avatarStatus,omitempty"`
-	Avatar        int          `json:"avatar,omitempty"`
-	AutoPlan      bool         `json:"autoPlan,omitempty"`
-	Dependabot    bool         `json:"dependabot,omitempty"`
-	OnCI          bool         `json:"onCI,omitempty"`
-	OnAttention   bool         `json:"onAttention,omitempty"`
-	DailyRuns     int          `json:"dailyRuns,omitempty"`
-	WorkerCap     int          `json:"workerCap,omitempty"`
+	Capabilities    *Capabilities `json:"capabilities,omitempty"`
+	RoutineName     string        `json:"routineName,omitempty"`
+	RoutineDisabled bool          `json:"routineDisabled,omitempty"`
+	ReportDays      []int         `json:"reportDays,omitempty"` // Sunday = 0, like time.Weekday and JS Date.
+	MonthDay        int           `json:"monthDay,omitempty"`
+	Web             bool          `json:"web,omitempty"`
+	LegacyPages     string        `json:"pages,omitempty"` // Previous fixed watches require explicit reconfiguration.
+	Output          string        `json:"output,omitempty"`
+	Destination     Destination   `json:"destination,omitzero"`
+	AvatarBrief     string        `json:"avatarBrief,omitempty"`
+	AvatarVariant   string        `json:"avatarVariant,omitempty"`
+	Automations     []Automation  `json:"automations,omitempty"`
+	WorkerUSD       float64       `json:"workerUSD,omitempty"`
+	Scene           *AvatarScene  `json:"scene,omitempty"`
+	AvatarStatus    string        `json:"avatarStatus,omitempty"`
+	Avatar          int           `json:"avatar,omitempty"`
+	AutoPlan        bool          `json:"autoPlan,omitempty"`
+	Dependabot      bool          `json:"dependabot,omitempty"`
+	OnCI            bool          `json:"onCI,omitempty"`
+	OnAttention     bool          `json:"onAttention,omitempty"`
+	DailyRuns       int           `json:"dailyRuns,omitempty"`
+	WorkerCap       int           `json:"workerCap,omitempty"`
 	// Daemon-owned counters. Editing settings cannot refill the budget.
 	RunDay           string   `json:"runDay,omitempty"`
 	RunsUsed         int      `json:"runsUsed,omitempty"`
@@ -52,6 +70,7 @@ type Manager struct {
 }
 
 type Ticket struct {
+	Delivery   string   `json:"delivery,omitempty"` // daemon-written display only, never a grant
 	RetryOnce  bool     `json:"retryOnce,omitempty"`
 	Comparison bool     `json:"comparison,omitempty"`
 	Winner     string   `json:"winner,omitempty"`
@@ -79,23 +98,29 @@ type Ticket struct {
 }
 
 type Event struct {
-	Run     string `json:"run,omitempty"`
-	Outcome string `json:"outcome,omitempty"`
-	Peer    string `json:"peer,omitempty"`
-	ID      int    `json:"id"`
-	Manager string `json:"manager"`
-	Ticket  string `json:"ticket"`
-	Kind    string `json:"kind"`
-	Text    string `json:"text"`
-	At      string `json:"at"`
-	Session string `json:"session"`
+	Findings   []research.Finding `json:"findings,omitempty"`
+	ReportID   int                `json:"reportId,omitempty"`
+	ReportOnly bool               `json:"reportOnly,omitempty"`
+	ReportName string             `json:"reportName,omitempty"`
+	ProposalID int                `json:"proposalId,omitempty"`
+	Run        string             `json:"run,omitempty"`
+	Outcome    string             `json:"outcome,omitempty"`
+	Peer       string             `json:"peer,omitempty"`
+	ID         int                `json:"id"`
+	Manager    string             `json:"manager"`
+	Ticket     string             `json:"ticket"`
+	Kind       string             `json:"kind"`
+	Text       string             `json:"text"`
+	At         string             `json:"at"`
+	Session    string             `json:"session"`
 }
 
 type Snapshot struct {
-	Managers []*Manager `json:"managers"`
-	Tickets  []*Ticket  `json:"tickets"`
-	Events   []Event    `json:"events"`
-	Version  int        `json:"version"`
+	Proposals []*Proposal `json:"proposals,omitempty"`
+	Managers  []*Manager  `json:"managers"`
+	Tickets   []*Ticket   `json:"tickets"`
+	Events    []Event     `json:"events"`
+	Version   int         `json:"version"`
 }
 
 type Source struct {
@@ -103,6 +128,12 @@ type Source struct {
 }
 
 type Turn struct {
+	Preview                           string `json:",omitempty"` // manual rehearsal of the configured worker mode
+	Web                               bool
+	ReplyID                           int
+	Pages                             string
+	Output                            string
+	Destination                       Destination
 	Report                            string
 	WithAlerts                        bool
 	Sources                           [2]Source
@@ -127,6 +158,7 @@ type Image struct {
 	Queue       []Turn
 	Attempts    []Attempt
 	Grants      map[string]Project
+	Deliveries  map[string]Delivery `json:",omitempty"`
 	Observed    map[string]string
 	Accepted    map[string]string
 	LastEvent   int
@@ -155,6 +187,13 @@ func Open(path string) (*Store, error) {
 			if m == nil || m.ID == "" || m.Rev < 1 {
 				return nil, errors.New("invalid manager")
 			}
+		}
+		seen := map[int]bool{}
+		for _, p := range x.Proposals {
+			if p == nil || p.ID <= 0 || p.ID > x.LastEvent || seen[p.ID] || x.Manager(p.Manager) == nil || (p.IssueID == "") != (p.Review == "") {
+				return nil, errors.New("invalid proposal")
+			}
+			seen[p.ID] = true
 		}
 		for j, t := range x.Tickets {
 			if t == nil || t.ID != fmt.Sprintf("LOL-%d", j+1) || t.Rev < 1 || x.Manager(t.Manager) == nil {

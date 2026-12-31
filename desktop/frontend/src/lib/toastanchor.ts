@@ -21,7 +21,7 @@ const visible = (el: Element) => {
 };
 
 /** Null when there is nothing to measure: first run, and a windowed dialog, which leaves the top edge free. */
-export function measureToast(doc: Document, session: boolean): ToastAnchor | null {
+export function measureToast(doc: Document, session: boolean, manager = false): ToastAnchor | null {
   const viewport = doc.documentElement.clientWidth;
   const dialogs = [...doc.querySelectorAll<HTMLElement>("[aria-modal='true']")].filter(visible);
   const dialog = dialogs.at(-1);
@@ -30,6 +30,14 @@ export function measureToast(doc: Document, session: boolean): ToastAnchor | nul
     if (box.top > 1) return null;
     const header = dialog.querySelector("header");
     return placeToast(box, header && visible(header) ? header.getBoundingClientRect().bottom : box.top, viewport);
+  }
+  // A background manager update belongs to Work, even when the user is
+  // editing code. Keep the active pane clear whenever the sidebar is open.
+  const sidebar = manager && doc.querySelector("[data-sidebar-status]");
+  if (sidebar && visible(sidebar)) {
+    const pane = sidebar.getBoundingClientRect();
+    const { left, width } = placeToast(pane, pane.top, viewport);
+    return { left, width, bottom: Math.max(0, doc.documentElement.clientHeight - pane.top) + TOAST_GAP };
   }
   const main = doc.querySelector("main");
   if (!main || !visible(main)) return null;

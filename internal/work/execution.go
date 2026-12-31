@@ -18,6 +18,11 @@ func (x *Image) Eligibility(t *Ticket, c Context) string {
 	if m == nil || m.Paused {
 		return "Manager paused"
 	}
+	if t.Delivery != "" {
+		if _, ok := x.delivery(t, c.Projects[t.Projects[0]]); !ok {
+			return "Automatic work authorization changed. Review the ticket."
+		}
+	}
 	if t.Attempts > 0 && slices.ContainsFunc(t.Sessions, c.occupied) {
 		return "Waiting for earlier workers to stop"
 	}
@@ -27,7 +32,7 @@ func (x *Image) Eligibility(t *Ticket, c Context) string {
 			return "Waiting for worker usage data"
 		}
 		if spent >= m.WorkerUSD {
-			return fmt.Sprintf("Daily worker budget reached ($%.2f of $%.2f)", spent, m.WorkerUSD)
+			return fmt.Sprintf("Estimated daily worker cost limit reached ($%.2f of $%.2f)", spent, m.WorkerUSD)
 		}
 	}
 	if m.WorkerCap > 0 {
@@ -165,7 +170,7 @@ func (x *Image) Observe(c Context) error {
 		}
 	}
 	for _, t := range x.Tickets {
-		if len(t.Sessions) == 0 || t.State == "draft" || t.State == "ready" || t.State == "cancelled" || t.State == "failed" {
+		if x.DeliveryFinished(t) || len(t.Sessions) == 0 || t.State == "draft" || t.State == "ready" || t.State == "cancelled" || t.State == "failed" {
 			continue
 		}
 		m := x.Manager(t.Manager)
@@ -197,6 +202,9 @@ func (x *Image) Observe(c Context) error {
 				if !s.Live {
 					t.State = "blocked"
 					t.Reason = "Worker ended. Inspect its result."
+				}
+				if reason := x.deliveryReason(s); reason != "" {
+					t.Reason = reason
 				}
 				x.Touch(t, c.Now)
 			}
@@ -301,9 +309,6 @@ func (x *Image) watchChanges(c Context, write bool) bool {
 				} else {
 					x.Observed[ciKey] = s.CIFailure
 					m.signal("ci")
-					if m.OnCI {
-						m.AttentionPending = true
-					}
 				}
 			}
 			key := "watch:" + m.ID + ":" + s.ID
@@ -324,9 +329,6 @@ func (x *Image) watchChanges(c Context, write bool) bool {
 			}
 			x.Observed[key] = want
 			m.signal("attention")
-			if m.OnAttention {
-				m.AttentionPending = true
-			}
 			linked := slices.ContainsFunc(x.Tickets, func(t *Ticket) bool { return t.Manager == m.ID && slices.Contains(t.Sessions, s.ID) })
 			if m.Watch && !linked {
 				x.Add(c.Now, m.ID, "", "status", s.Project+" · "+s.Status, s.ID)

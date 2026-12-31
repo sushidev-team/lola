@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { WorkManager } from "$lib/work";
+  import ManagerPortrait from "./work/ManagerPortrait.svelte";
   import { work } from "$lib/work.svelte";
   import { openProject } from "$lib/workspacenav";
   import { onMount, onDestroy, tick } from "svelte";
@@ -26,7 +28,7 @@
   // selected entry's own actions live in the options panel (⌘L), as in a launcher.
   type Kind = "session" | "project" | "action";
   type Act = { id: string; label: string; search?: string; shortcut?: string; enabled: boolean; run: () => void };
-  type Result = { id: string; kind: Kind; icon: IconName; label: string; detail: string; shortcut?: string; search?: string; mark?: { glyph: string; label: string; cls: string }; project?: string; session?: string; primary?: boolean; run: () => void };
+  type Result = { manager?: WorkManager; id: string; kind: Kind; icon: IconName; label: string; detail: string; shortcut?: string; search?: string; mark?: { glyph: string; label: string; cls: string }; project?: string; session?: string; primary?: boolean; run: () => void };
   const HEADING: Record<Kind, string> = { session: "Sessions", project: "Projects", action: "Actions" };
   const IDLE_HEADING: Record<Kind, string> = { session: "Latest sessions", project: "Recent projects", action: "Actions" };
   const LIMIT: Record<Kind, number> = { session: 8, project: 8, action: 8 };
@@ -67,22 +69,25 @@
       ...(current ? [a("work-session", "list-checks", "Create follow-up ticket…", current.title || current.id, () => work.promote({
         title: current.title, projects: current.project ? [current.project] : [], link: "session:" + current.id,
       }))] : []),
-      ...work.data.managers.map(m => a("manager:" + m.id, "users", m.name, "Work · Manager", () => { nav.goWork(); work.go("chat", m.id); })),
-      ...work.data.tickets.map(t => a("ticket:" + t.id, "list-checks", t.id + " · " + t.title, "Work · " + t.state, () => { nav.goWork(); work.open(t); })),
-      a("git", "git-branch", nav.inGit ? "Back from Git" : "Open Git workspace", "", toggleGitWorkspace, true, "⌘⇧G"),
+      ...work.data.managers.map(m => ({
+        ...a("manager:" + m.id, "users", m.name, "Work · Manager", () => { nav.goWork(); work.visit("chat", m.id); }),
+        manager: m,
+      })),
+      ...work.data.tickets.map(t => a("ticket:" + t.id, "list-checks", t.id + " · " + t.title, "Work · " + t.state, () => { nav.goWork(); work.visit("ticket", t.manager, t.id); })),
+      a("git", "git-branch", nav.inGit ? "Back from Git" : "Open Git workspace", "", () => work.leave(toggleGitWorkspace), true, "⌘⇧G"),
       a("temporary", "square-terminal", "New temporary shell", "", () => { void openShell(); }, true, "⌘⇧N"),
       a("settings", "settings", "Settings", "", () => nav.openOverlay("settings"), true),
-      { search: "Team: Open", ...a("team-open", "users", "Open team", hub.needsCount ? `${hub.needsCount} ${hub.needsCount === 1 ? "chore needs" : "chores need"} you` : "Chores and Macs in the team hub", () => nav.goTeam(), true) },
+      { search: "Team: Open", ...a("team-open", "users", "Open team", hub.needsCount ? `${hub.needsCount} ${hub.needsCount === 1 ? "chore needs" : "chores need"} you` : "Chores and Macs in the team hub", () => work.leave(() => nav.goTeam()), true) },
       a("sidebar", "panel-right", "Toggle sidebar", "", () => nav.toggleSidebar(), false, "⌘B"),
-      a("focus-sessions", "list", "Focus sessions", "", () => nav.focusSessions(), false, "⌘⇧E"),
+      a("focus-sessions", "list", "Focus sessions", "", () => work.leave(() => nav.focusSessions()), false, "⌘⇧E"),
       a("shortcuts", "slash", "Keyboard shortcuts", "", () => nav.openOverlay("help"), false, "⌘/"),
       a("doctor", "shield-check", "Doctor", "Check tools, keys and the daemon", () => nav.openOverlay("doctor")),
       a("ssh", "server", "New SSH session…", "An agent and a terminal on a host", () => ssh.newSession(), false, "⌘⇧H"),
-      ...(current && current.location !== "ssh" ? [a("ssh-connect", "server", "Connect this session to a host…", current.title || current.id.slice(0, 8), () => { nav.openSession(current.id); ssh.connectHost(current.id); })] : []),
+      ...(current && current.location !== "ssh" ? [a("ssh-connect", "server", "Connect this session to a host…", current.title || current.id.slice(0, 8), () => work.leave(() => { nav.openSession(current.id); ssh.connectHost(current.id); }))] : []),
       ...(current && current.location !== "ssh" && current.prNumber > 0 ? [a("coderabbit-poll", "git-pull-request", "Poll CodeRabbit reviews", current.issue || current.title || current.id, () => { void store.coderabbit(current.id); })] : []),
       ...ssh.hosts.filter(h => !h.directRefused).map((h) => a(`ssh:${h.name}`, "server", `SSH to ${h.label || h.name}`, h.tier, () => ssh.newSession(h.name))),
       a("activity", "activity", "View all activity", "", () => nav.openOverlay("activity")),
-      ...(hub.joined ? hub.needs : []).slice(0, 5).map((n) => a(`team-needs:${n.id}`, "users", `Team: ${n.title}`, `Needs you · ${n.why}`, () => { hub.focus(n.id); nav.goTeam(); })),
+      ...(hub.joined ? hub.needs : []).slice(0, 5).map((n) => a(`team-needs:${n.id}`, "users", `Team: ${n.title}`, `Needs you · ${n.why}`, () => work.leave(() => { hub.focus(n.id); nav.goTeam(); }))),
       { search: "Team: Sync now", ...a("team-sync", "refresh-cw", "Sync team", "Ask the team hub for news", () => { void syncTeam(); }) },
     ];
   });
@@ -94,12 +99,12 @@
         return {
           id: `s:${s.id}`, kind: "session", icon: "terminal", label: s.title || s.branch || s.id, mark: rosterMark(s, nav.seenAt(s.id)),
           detail: [s.project ? store.displayNameFor(s.project) : "Temporary", place].filter(Boolean).join(" · "),
-          search: `${s.branch ?? ""} ${s.worktree ?? ""}`, session: s.id, run: () => openSession(s.id),
+          search: `${s.branch ?? ""} ${s.worktree ?? ""}`, session: s.id, run: () => work.leave(() => openSession(s.id)),
         };
       }),
   );
   const projectRows = $derived(
-    store.projects.map<Result>((p) => ({ id: `p:${p.name}`, kind: "project", icon: p.kind === "stack" ? "layers" : "circle", label: store.displayNameFor(p.name), detail: p.path || p.repo, project: p.name, run: () => openProject(p.name) })),
+    store.projects.map<Result>((p) => ({ id: `p:${p.name}`, kind: "project", icon: p.kind === "stack" ? "layers" : "circle", label: store.displayNameFor(p.name), detail: p.path || p.repo, project: p.name, run: () => work.leave(() => openProject(p.name)) })),
   );
   /** A label that starts with the query, then one with a word that does, then the rest in their own order. */
   function closeness(label: string): number {
@@ -137,7 +142,7 @@
       if (!s) return [];
       return [
         { id: "open", label: "Open session", shortcut: "↵", enabled: true, run: selected.run },
-        { id: "shell", label: "New shell in session", enabled: !!s.worktree, run: () => { nav.openSession(s.id); terms.newShell(s.id, s.worktree); } },
+        { id: "shell", label: "New shell in session", enabled: !!s.worktree, run: () => work.leave(() => { nav.openSession(s.id); terms.newShell(s.id, s.worktree); }) },
         { id: "pr", label: "Open pull request", enabled: !!s.prUrl, run: () => { if (s.prUrl) store.openURL(s.prUrl); } },
         { id: "kill", label: "Kill session…", enabled: true, run: () => store.askKill(s.id) },
       ];
@@ -235,6 +240,7 @@
             {@const match = searchMatch(query, r.label, r.detail, r.search)}
             <button id={`command-${i}`} role="option" tabindex="-1" aria-selected={selected?.id === r.id} class="flex h-9 w-full min-w-0 items-center gap-2.5 rounded-md px-2.5 text-left {selected?.id === r.id ? 'bg-sel' : ''}" data-palette-index={i} onclick={() => run(r.run)}>
               {#if r.mark}<span class="shrink-0" role="img" aria-label={r.mark.label} title={r.mark.label}><StateGlyph glyph={r.mark.glyph} label={r.mark.label} cls={r.mark.cls} /></span>
+              {:else if r.manager}<span class="-mx-1.5 flex shrink-0"><ManagerPortrait manager={r.manager} size={28}/></span>
               {:else}<Icon name={r.icon} size={16} class="shrink-0 text-faint" />{/if}
               <span class="min-w-0 truncate text-ink"><SearchHighlight text={r.label} indices={match?.[0]} /></span>
               {#if r.detail}<span class="min-w-28 flex-1 truncate text-sm {selected?.id === r.id ? 'text-ink-2' : 'text-faint'}" title={r.detail}><SearchHighlight text={r.detail} indices={match?.[1]} /></span>{/if}

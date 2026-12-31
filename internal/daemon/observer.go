@@ -561,7 +561,11 @@ func (d *Daemon) observeNative(ctx context.Context) {
 			// merged-cleanup drops the session, so a failed cleanup retries
 			// without re-commenting.
 			d.writeBack(ctx, updated)
-			d.react(ctx, updated)
+			// A merged reaction may remove the session and its checkout in
+			// this same pass. Persist the Work receipt before cleanup.
+			if d.recordWorkMerge(updated) {
+				d.react(ctx, updated)
+			}
 			// Agent fallback (SUSHI-585): a quota-limited pane maps to
 			// waiting_input/quota_limited on the agent axis; the engine notifies
 			// once per episode or auto-switches per the configured chain.
@@ -610,9 +614,8 @@ func (d *Daemon) observeNative(ctx context.Context) {
 		return
 	}
 	// Cross-session passes, AFTER every record carries this cycle's facts.
-	// Overlap detection is local git only and display-only; the merge queue is
-	// off unless [merge_queue].enabled, and then judges each repository's head
-	// against the PR facts just fetched (it persists its own guards).
+	// Overlap detection is local git only and display-only. The merge queue
+	// uses either the global setting or an explicit Work delivery grant.
 	d.reconcileOverlaps(ctx)
 	d.runMergeQueue(ctx)
 	if d.sessions.PruneOlderThan(sessionRetention) == 0 && !touched {

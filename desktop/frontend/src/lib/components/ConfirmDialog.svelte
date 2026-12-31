@@ -32,7 +32,7 @@
 </script>
 
 {#if req}
-  <Modal title={req.title} onClose={() => confirm.cancel()} width="480px" describedBy={descriptionId}>
+  <Modal title={req.title} onClose={() => confirm.cancel()} width={req.review?.width ?? (req.choices?.required ? "540px" : "480px")} headerContent={req.review?.header} describedBy={descriptionId}>
     <div id={descriptionId} class="confirmation-copy" data-confirm>
       {#each req.fileGroups ?? [] as group, groupIndex (groupIndex)}
         <section class="confirmation-section">
@@ -57,6 +57,7 @@
       {/each}
       {#if req.subject}<p class="selectable confirmation-subject" class:code={code(req.subject)}>{req.subject}</p>{/if}
       {#if req.body}<p class="copy confirmation-body">{req.body}</p>{/if}
+      {@render req.review?.content()}
       {#if req.lost || req.kept}
         <dl class="confirmation-outcome">
           {#if req.lost}<div><dt>Lost</dt><dd>{req.lost}</dd></div>{/if}
@@ -73,12 +74,19 @@
       {/if}
     </div>
     {#if req.choices?.items.length}
-      <ul class="mt-3 max-h-56 overflow-auto rounded border border-edge" aria-label={req.choices.label}>
+      <ul class="mt-3 overflow-auto rounded-lg border border-edge {req.choices.required ? 'max-h-[45vh]' : 'max-h-56'}" aria-label={req.choices.label}>
         {#each req.choices.items as item (item.id)}
           <li class="border-b border-edge last:border-b-0">
             <label class="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-ink">
               <Checkbox bind:checked={item.checked} aria-label={`${req.choices.label}: ${item.label}`} />
-              <span class="min-w-0 truncate">{item.label}</span>
+              {#if item.description}
+                <span class="grid min-w-0 gap-1 py-1 [overflow-wrap:anywhere]">
+                  <span>{item.label}</span>
+                  <span class="text-sm text-ink-2">{item.description}</span>
+                </span>
+              {:else}
+                <span class="min-w-0 truncate">{item.label}</span>
+              {/if}
             </label>
           </li>
         {/each}
@@ -90,7 +98,7 @@
         {#if req.alternative}
           <Button variant="secondary" size="md" onclick={() => confirm.acceptAlternative()}>{req.alternative.label}</Button>
         {/if}
-        <Button variant={req.confirmVariant ?? "danger-solid"} size="md" data-confirm-ok onclick={() => confirm.accept()}>{req.confirmLabel}</Button>
+        <Button variant={req.confirmVariant ?? "danger-solid"} size="md" disabled={confirm.incomplete} data-confirm-ok onclick={() => confirm.accept()}>{req.confirmLabel}</Button>
       </div>
     {/snippet}
   </Modal>

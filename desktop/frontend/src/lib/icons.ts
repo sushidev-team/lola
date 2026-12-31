@@ -1,3 +1,8 @@
+import Bold from '@lucide/svelte/icons/bold';
+import Italic from '@lucide/svelte/icons/italic';
+import ListOrdered from '@lucide/svelte/icons/list-ordered';
+import Heading2 from '@lucide/svelte/icons/heading-2';
+import TextQuote from '@lucide/svelte/icons/text-quote';
 import House from '@lucide/svelte/icons/house';
 import Archive from '@lucide/svelte/icons/archive';
 import ArchiveRestore from '@lucide/svelte/icons/archive-restore';
@@ -50,6 +55,7 @@ import GitMerge from '@lucide/svelte/icons/git-merge';
 import Image from '@lucide/svelte/icons/image';
 import Info from '@lucide/svelte/icons/info';
 import Layers from '@lucide/svelte/icons/layers';
+import Kanban from '@lucide/svelte/icons/kanban';
 import List from '@lucide/svelte/icons/list';
 import ListFilter from '@lucide/svelte/icons/list-filter';
 import LoadingRing from './components/LoadingRing.svelte';
@@ -122,6 +128,11 @@ import ChevronsDown from '@lucide/svelte/icons/chevrons-down';
 import MessageSquare from '@lucide/svelte/icons/message-square';
 
 export const icons = {
+  'bold': Bold,
+  'italic': Italic,
+  'list-ordered': ListOrdered,
+  'heading-2': Heading2,
+  'text-quote': TextQuote,
   'braces': Braces,
   house: House,
   'archive': Archive,
@@ -172,6 +183,7 @@ export const icons = {
   'image': Image,
   'info': Info,
   'layers': Layers,
+  'kanban': Kanban,
   'list': List,
   'list-filter': ListFilter,
   'lock': Lock,

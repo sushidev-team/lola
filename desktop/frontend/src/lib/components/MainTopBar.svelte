@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { work } from "$lib/work.svelte";
   import { openProject } from "$lib/workspacenav";
   import GlyphIcon from "$lib/components/GlyphIcon.svelte";
   import Icon from "$lib/components/Icon.svelte";
@@ -37,8 +38,6 @@
 
   const crumbs = $derived.by<Crumb[]>(() => {
     switch (nav.view) {
-      case "work":
-        return [{ text: "Work" }];
       case "home":
         return [{ text: "Projects" }];
       case "team":
@@ -121,19 +120,20 @@
     <SessionBar sessionId={nav.focusedTerm} {compact} />
   {/if}
 
-  {#if nav.view !== "cockpit"}
-    <Button
-      icon
-      size="xs"
-      title="Back to sessions (Esc)"
-      aria-label="Back to sessions"
-      onclick={() => nav.view === "work" ? nav.returnToCode() : nav.goCockpit(nav.scoped ? nav.project : "")}
-    >
+  {#if nav.view === "work"}
+    <Button size="xs" class="min-w-0 max-w-[50%]" title="Back to {work.backName} (Esc)"
+      aria-label="Back to {work.backName}" disabled={!!work.saving} onclick={() => work.back()}>
+      <Icon name="chevron-left" class="size-3.5" />
+      <span class="truncate">Back to {work.backName}</span>
+    </Button>
+  {:else if nav.view !== "cockpit"}
+    <Button icon size="xs" title="Back to sessions (Esc)" aria-label="Back to sessions"
+      onclick={() => nav.goCockpit(nav.scoped ? nav.project : "")}>
       <Icon name="chevron-left" class="size-3.5" />
     </Button>
   {/if}
 
-  {#if !inSession}
+  {#if !inSession && nav.view !== "work"}
   <nav class="flex min-w-0 items-center gap-2 text-sm font-normal" aria-label="Breadcrumb">
     {#each crumbs as c, i (c.text + i)}
       {#if i > 0}

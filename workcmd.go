@@ -37,10 +37,18 @@ func workCmd() *cobra.Command {
 
 	manager := &cobra.Command{Use: "manager", Short: "Configure a project manager"}
 	var m work.Manager
+	var grants work.Capabilities
+	var propose bool
 	create := &cobra.Command{Use: "create <name>", Short: "Create a manager for selected projects or all projects", Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			m.Name = args[0]
-			return changeWork(c, work.Change{Op: "manager", Manager: m})
+			m.Capabilities = &grants
+			hasRoutine := strings.TrimSpace(m.Routine) != ""
+			m.Web, m.Dependabot = hasRoutine && grants.Web, hasRoutine && grants.Dependabot
+			if propose {
+				m.Output = "review"
+			}
+			return changeWork(c, work.Change{Op: "saveManager", Manager: m})
 		}}
 	create.Flags().StringSliceVar(&m.Projects, "project", nil, "project IDs (repeat or comma-separate)")
 	create.Flags().BoolVar(&m.All, "all", false, "include all current and future projects")
@@ -48,12 +56,15 @@ func workCmd() *cobra.Command {
 	create.Flags().StringVar(&m.Agent, "agent", "", "manager provider (claude or codex)")
 	create.Flags().StringVar(&m.Instructions, "instructions", "", "standing instructions")
 	create.Flags().StringVar(&m.Memory, "memory", "", "shared notes")
-	create.Flags().BoolVar(&m.Watch, "watch", false, "report session attention changes without model calls")
+	create.Flags().BoolVar(&m.Watch, "watch", false, "show session alerts in manager chat without calling the agent")
+	create.Flags().BoolVar(&grants.Dependabot, "dependabot", false, "read dependency alerts from GitHub Dependabot and include them when --routine is set")
+	create.Flags().BoolVar(&propose, "propose", false, "offer report follow-ups for human review")
+	create.Flags().BoolVar(&grants.Web, "web", false, "allow web search and use --routine for searches when set")
 	create.Flags().BoolVar(&m.AutoPlan, "auto-plan", false, "propose draft steps on new routed Linear issues (requires --daily-runs)")
-	create.Flags().BoolVar(&m.OnCI, "on-ci", false, "report CI failures on tracked PRs (requires --daily-runs and --watch)")
-	create.Flags().BoolVar(&m.OnAttention, "on-attention", false, "run the routine on attention changes (requires --daily-runs and --watch)")
+	create.Flags().BoolVar(&m.OnCI, "on-ci", false, "report CI failures on tracked PRs (requires --daily-runs)")
+	create.Flags().BoolVar(&m.OnAttention, "on-attention", false, "run the routine on attention changes (requires --daily-runs)")
 	create.Flags().IntVar(&m.DailyRuns, "daily-runs", 0, "maximum automated routine runs per UTC day (0 disables this limit)")
-	create.Flags().Float64Var(&m.WorkerUSD, "worker-usd", 0, "hold new Work launches after this much recorded daily worker spend in USD")
+	create.Flags().Float64Var(&m.WorkerUSD, "worker-usd", 0, "hold new workers at a daily USD estimate (excludes Codex and manager calls, 0 turns it off)")
 	create.Flags().IntVar(&m.WorkerCap, "worker-cap", 0, "concurrent Work launches and active workers (0 uses existing limits)")
 	create.Flags().StringVar(&m.Routine, "routine", "", "recurring manager prompt")
 	create.Flags().StringSliceVar(&m.ReportTimes, "report-at", nil, "local report times, e.g. 06:00,16:00 (instead of --interval)")
@@ -65,12 +76,14 @@ func workCmd() *cobra.Command {
 	create.MarkFlagsOneRequired("project", "all")
 	manager.AddCommand(create)
 	root.AddCommand(manager)
-	for _, op := range []string{"chat", "plan", "split"} {
+	for _, op := range []string{"chat", "plan", "split", "propose"} {
 		var ticket, repository, compare string
 		var files, compareFiles []string
 		short := "Queue a message and read the reply later with show"
 		if op == "split" {
 			short = "Split an existing draft into subtasks with --ticket"
+		} else if op == "propose" {
+			short = "Offer tasks for review in Needs you before creating any tickets"
 		} else if op == "plan" {
 			short = "Ask for draft tickets and dependencies without starting workers"
 		}
@@ -294,6 +307,7 @@ func showWork(c *cobra.Command, id string) error {
 		if m == nil && t == nil {
 			return fmt.Errorf("unknown manager or ticket %q", id)
 		}
+		x.Proposals = slices.DeleteFunc(x.Proposals, func(p *work.Proposal) bool { return p.Manager != id })
 		x.Managers = slices.DeleteFunc(x.Managers, func(v *work.Manager) bool { return v.ID != id })
 		x.Tickets = slices.DeleteFunc(x.Tickets, func(v *work.Ticket) bool {
 			return v.Manager != id && v.ID != id && v.Parent != id
@@ -352,6 +366,9 @@ func printWork(c *cobra.Command, snap work.Snapshot, detail bool) error {
 			state = "busy"
 		}
 		fmt.Fprintf(out, "%s  rev %d  %s  %q  %s\n", m.ID, m.Rev, state, m.Name, scope)
+	}
+	for _, p := range snap.Proposals {
+		fmt.Fprintf(out, "Proposal %d  %q  %s  %s  (review in Needs you)\n", p.ID, p.Title, p.Manager, p.Project)
 	}
 	for _, t := range snap.Tickets {
 		parent := ""

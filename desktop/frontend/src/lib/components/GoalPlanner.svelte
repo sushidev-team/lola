@@ -7,6 +7,8 @@
   import Select from "./Select.svelte";
   import Checkbox from "./Checkbox.svelte";
   import Disclosure from "./Disclosure.svelte";
+  import EditorLayout from "./EditorLayout.svelte";
+  import Icon from "./Icon.svelte";
   import GoalPlanEditor from "./GoalPlanEditor.svelte";
   import GoalPlanTasks from "./GoalPlanTasks.svelte";
 
@@ -113,71 +115,95 @@
   <div class={lead && !open ? "flex justify-center" : ""}><Button variant={lead && !open ? "primary" : open ? "ghost" : "secondary"} size={lead && !open ? "md" : "sm"} aria-expanded={open} disabled={editing} onclick={() => { if (!open) void show(); else open = false; }}>{open ? "Hide goal planner" : "Plan a goal"}</Button></div>
   {#if open}
     <section aria-label="Goal planner" class="mt-3 space-y-4">
-      <div>
-        <h3 class="font-medium text-ink">Plan a goal</h3>
-        <p class="mt-1 max-w-prose text-sm text-faint">Describe the outcome. The coordinator proposes tasks using committed repository files and relevant workspace lessons. You review the result before creating a goal.</p>
-      </div>
       {#if ticket}
-        <p class="text-sm text-faint">Accepting the proposal transfers {ticket.id} to a local Goal in {project}. Its ticket will be unavailable for other workers. Starting execution requires separate authorization.</p>
+        <p class="text-sm text-ink-2">Accepting transfers {ticket.id} to a local goal in {project} and blocks other workers from taking the ticket. Execution requires separate approval.</p>
       {:else}
-      <div class="flex flex-wrap items-end gap-2">
-        <label class="min-w-0 flex-1 text-sm text-faint">Saved proposals
-          <Select class="mt-1" bind:value={selected} disabled={busy || editing} onchange={(e) => void inspect(e.currentTarget.value)}>
-            <option value="">Choose a proposal…</option>
-            {#each summaries as item (item.id)}<option value={item.id}>{item.title} · {item.state}</option>{/each}
-          </Select>
-        </label>
-        <Button size="sm" disabled={busy || editing} onclick={() => void list()}>Refresh proposals</Button>
-      </div>
+        <div class="flex items-end gap-2">
+          <label class="min-w-0 flex-1 text-sm text-ink-2">Saved proposals
+            <Select class="mt-1" bind:value={selected} disabled={busy || editing} onchange={(e) => void inspect(e.currentTarget.value)}>
+              <option value="">Choose a proposal…</option>
+              {#each summaries as item (item.id)}<option value={item.id}>{item.title} · {item.state}</option>{/each}
+            </Select>
+          </label>
+          <Button icon aria-label="Refresh proposals" title="Refresh proposals" disabled={busy || editing} onclick={() => void list()}><Icon name="refresh-cw" size={14}/></Button>
+        </div>
       {/if}
       {#if error}<p role="alert" class="selectable whitespace-pre-wrap break-words text-sm text-bad">{error}</p>{/if}
       {#if requestID}
-        <div class="space-y-2 text-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
           <p class="selectable break-all text-faint">Proposal ID: {requestID}</p>
-          {#if busy}<p role="status" class="text-ink">Waiting for the current operation… You can return to this proposal later.</p>{/if}
           <div class="flex flex-wrap gap-2">
             <Button size="sm" disabled={busy || editing} onclick={() => void inspect(requestID)}>Refresh result</Button>
             <Button size="sm" disabled={busy || editing} onclick={() => void newBrief()}>New proposal brief</Button>
           </div>
+          {#if busy}<p role="status" class="basis-full text-ink">Waiting for Lola… You can return to this proposal later.</p>{/if}
         </div>
       {:else}
         <form class="space-y-3" onsubmit={(e) => { e.preventDefault(); void propose(); }}>
-          <fieldset disabled={busy || editing} class="min-w-0 space-y-3">
-            <label class="block text-sm text-faint">Title<input bind:this={titleField} class={`${field} mt-1`} bind:value={title} required maxlength="240" /></label>
-            <label class="block text-sm text-faint">Desired outcome<textarea class={`${field} mt-1`} bind:value={outcome} rows="3" required maxlength="12000"></textarea></label>
-            <label class="block text-sm text-faint">Acceptance criteria<textarea class={`${field} mt-1`} bind:value={acceptance} rows="3" required></textarea></label>
-            <p class="text-sm text-faint">One observable result per line. These criteria remain yours; the coordinator only proposes tasks to meet them.</p>
-            <label class="block text-sm text-faint">Outside this goal (optional)<textarea class={`${field} mt-1`} bind:value={nonGoals} rows="2"></textarea></label>
-            {#if connected}
-              <label class="flex items-center gap-2 text-sm text-ink"><Checkbox bind:checked={local} />Keep this goal local</label>
-              <p class="text-sm text-faint">{local ? "Lola tracks the tasks. No Linear publication is required." : "Publish the accepted plan to Linear before authorizing workers."}</p>
-            {/if}
-            <Disclosure label={local ? "Planning limits" : "Planning limits and Linear milestone"}>
-              <div class="mt-3 grid gap-3 sm:grid-cols-2">
-                <label class="text-sm text-faint">Maximum tasks<input class={`${field} mt-1`} type="number" min="1" max="50" required bind:value={maxTasks} /></label>
-                <label class="text-sm text-faint">Planning timeout (seconds)<input class={`${field} mt-1`} type="number" min="30" max="240" required bind:value={timeout} /></label>
-                <label class="text-sm text-faint">Planning model (optional)<input class={`${field} mt-1`} bind:value={model} maxlength="200" placeholder="Agent default" /></label>
-                {#if !local}<label class="text-sm text-faint">New milestone name (optional)<input class={`${field} mt-1`} bind:value={milestone} maxlength="240" /></label>{/if}
-              </div>
-              {#if !local}<p class="mt-2 text-sm text-faint">A milestone is created in the existing Linear project only when you publish the accepted goal. Leave blank to use just the goal parent issue and its tasks.</p>{/if}
-            </Disclosure>
-            <p class="max-w-prose text-sm text-faint">Requesting a proposal makes one paid model call, bounded to {timeout} seconds and {maxTasks} tasks. It requires goal mode and Docker setup for this project or stack. No coding workers start during planning.</p>
-            <Button type="submit" variant="primary" disabled={!valid || busy}>Request task proposal</Button>
+          <fieldset disabled={busy || editing} class="min-w-0 space-y-4">
+            <EditorLayout sideLabel="Planning options">
+              <h3 class="font-semibold text-ink">Goal brief</h3>
+              <label>Title<input bind:this={titleField} class={`${field} mt-1`} bind:value={title} required maxlength="240" /></label>
+              <label>Desired outcome<textarea class={`${field} mt-1`} bind:value={outcome} rows="3" required maxlength="12000"></textarea></label>
+              <label>Acceptance criteria<textarea class={`${field} mt-1`} bind:value={acceptance} rows="3" required placeholder="One observable result per line"></textarea></label>
+              <label>Outside this goal (optional)<textarea class={`${field} mt-1`} bind:value={nonGoals} rows="2"></textarea></label>
+              {#snippet side()}
+                <h4 class="flex items-center gap-2 font-semibold"><Icon name="settings" size={16} class="text-accent-ink"/>Planning</h4>
+                <label>Model<input class={`${field} mt-1`} bind:value={model} maxlength="200" placeholder="Agent default" /></label>
+                <div class="grid grid-cols-2 gap-3">
+                  <label>Max tasks<input class={`${field} mt-1 num`} type="number" min="1" max="50" required bind:value={maxTasks} /></label>
+                  <label>Timeout (s)<input class={`${field} mt-1 num`} type="number" min="30" max="240" required bind:value={timeout} /></label>
+                </div>
+                <div class="grid gap-2 border-t border-edge pt-3">
+                  <h4 class="font-medium">Tracking</h4>
+                  {#if connected}
+                    <label class="flex items-center gap-2"><Checkbox bind:checked={local} />Keep this goal local</label>
+                  {/if}
+                  {#if local}
+                    <p class="text-sm text-ink-2">Lola tracks the tasks locally.</p>
+                  {:else}
+                    <label>Linear milestone<input class={`${field} mt-1`} bind:value={milestone} maxlength="240" placeholder="Optional new milestone" /></label>
+                    <p class="text-sm text-ink-2">Publish the accepted plan to Linear before starting workers. Publication creates the milestone if named.</p>
+                  {/if}
+                </div>
+              {/snippet}
+            </EditorLayout>
+            <div class="flex flex-wrap items-center gap-3 border-t border-edge pt-3">
+              <Button type="submit" variant="primary" disabled={!valid || busy}>Request task proposal</Button>
+              <p class="min-w-[min(100%,208px)] flex-1 text-sm text-faint">One paid model call uses committed files and workspace lessons. Requires goal mode and Docker. No workers start.</p>
+            </div>
           </fieldset>
         </form>
       {/if}
       {#if proposal}
-        <div class="space-y-3 border-t border-edge pt-3">
-          <div class="flex flex-wrap items-baseline justify-between gap-2"><h4 class="font-medium text-ink">{proposal.input.request.title}</h4><span class="text-sm text-faint">{proposal.input.request.tracker === "local" ? "Local" : "Linear"} · {proposal.state} · revision {proposal.revision}</span></div>
-          <p class="selectable whitespace-pre-wrap break-words text-sm text-ink">{proposal.input.request.outcome}</p>
-          <ol class="list-decimal space-y-1 pl-5 text-sm text-faint">{#each proposal.input.request.acceptance as item}<li class="selectable break-words">{item}</li>{/each}</ol>
-          {#if proposal.input.request.non_goals?.length}<p class="text-sm text-ink">Outside this goal</p><ul class="list-disc pl-5 text-sm text-faint">{#each proposal.input.request.non_goals as item}<li class="break-words">{item}</li>{/each}</ul>{/if}
-          {#if proposal.input.request.ticket_id}<p class="text-sm text-warn">Accepting hands {proposal.input.request.ticket_id} (revision {proposal.input.request.ticket_revision}) to this Goal and disables native dispatch for that ticket.</p>{/if}
+        {@const brief = proposal.input.request}
+        {#snippet criteria()}
+          <div class="space-y-2 text-sm">
+            <h5 class="flex items-center gap-2 font-semibold"><Icon name="list-checks" size={16} class="text-accent-ink"/>Acceptance criteria</h5>
+            <ol class="list-decimal space-y-1 pl-5 text-ink-2">{#each brief.acceptance as item}<li class="selectable">{item}</li>{/each}</ol>
+          </div>
+          {#if brief.non_goals?.length}
+            <div class="space-y-2 text-sm">
+              <h5 class="font-medium">Outside this goal</h5>
+              <ul class="list-disc space-y-1 pl-5 text-ink-2">{#each brief.non_goals as item}<li class="selectable">{item}</li>{/each}</ul>
+            </div>
+          {/if}
+        {/snippet}
+        <div class="space-y-3 border-t border-edge pt-3 [overflow-wrap:anywhere]">
+          <div class="flex flex-wrap items-baseline justify-between gap-2"><h4 class="font-medium text-ink">{brief.title}</h4><span class="text-sm text-faint">{brief.tracker === "local" ? "Local" : "Linear"} · {proposal.state} · revision {proposal.revision}</span></div>
+          <p class="selectable whitespace-pre-wrap text-sm text-ink">{brief.outcome}</p>
+          {#if brief.ticket_id}<p class="text-sm text-warn">Accepting transfers {brief.ticket_id} (revision {brief.ticket_revision}) to this goal and stops separate dispatch for that ticket.</p>{/if}
           {#if proposal.error}<p class="selectable whitespace-pre-wrap break-words text-sm text-warn">{proposal.error}</p>{/if}
-          {#if editing}
-            {#key `${proposal.id}:${proposal.revision}`}<GoalPlanEditor {proposal} onupdated={edited} oncancel={() => editing = false} />{/key}
-          {:else if proposal.output}
-            <GoalPlanTasks output={proposal.output} labels={proposal.input.labels} />
+          {#if proposal.output && !editing}
+            <EditorLayout sideLabel="Goal criteria">
+              <GoalPlanTasks output={proposal.output} labels={proposal.input.labels} />
+              {#snippet side()}{@render criteria()}{/snippet}
+            </EditorLayout>
+          {:else}
+            {@render criteria()}
+            {#if editing}
+              {#key `${proposal.id}:${proposal.revision}`}<GoalPlanEditor {proposal} onupdated={edited} oncancel={() => editing = false} />{/key}
+            {/if}
           {/if}
           <Disclosure label="Sources and planning record">
             <div class="mt-3 space-y-2 text-sm">

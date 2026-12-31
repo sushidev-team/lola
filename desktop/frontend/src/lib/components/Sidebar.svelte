@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from "$lib/components/Icon.svelte";
   import { nav } from "$lib/nav.svelte";
+  import { work as workNav } from "$lib/work.svelte";
   import { updates } from "$lib/update.svelte";
   import { reflowGridRows } from "$lib/reflow";
   import LolaLogo from "./LolaLogo.svelte";
@@ -15,6 +16,7 @@
   import { toggleGitWorkspace } from "$lib/workspacenav";
   import { SIDEBAR_DEFAULT, SESSIONS_MIN, SPLIT_MIN, PROJECTS_MIN, PROJECTS_GIT_MIN } from "$lib/sidebarwidth";
   import ProjectsResize from "./ProjectsResize.svelte";
+  import WorkModeIcon from "./work/WorkModeIcon.svelte";
   import WorkSidebar from "./work/WorkSidebar.svelte";
   import Tabs from "./Tabs.svelte";
 
@@ -47,6 +49,10 @@
   let selection = 0;
   function pickMode(id: string) {
     if (id === (git ? "git" : work ? "work" : "code")) return;
+    if (work) workNav.leave(() => selectMode(id));
+    else selectMode(id);
+  }
+  function selectMode(id: string) {
     if (id === "work") {
       selection++;
       clearTimeout(settle);
@@ -128,7 +134,13 @@
           aria-pressed={m.id === (git ? "git" : work ? "work" : "code")}
           class="mode-btn" data-tooltip-placement="bottom" data-tooltip-compact
           title={m.id === "work" ? "Managers and tickets" : m.id === "git" ? "Git workspace (⌘⇧G)" : "Sessions and code"}
-          onclick={() => pickMode(m.id)}><Icon name={m.id === "work" ? "layers" : m.id === "git" ? "git-branch" : "code"} size={13} /><span>{m.label}</span></button
+          onclick={() => pickMode(m.id)}>
+          {#if m.id === "work" && !work}
+            <WorkModeIcon />
+          {:else}
+            <Icon name={m.id === "work" ? "layers" : m.id === "git" ? "git-branch" : "code"} size={13} />
+          {/if}
+          <span>{m.label}</span></button
         >
       {/each}
     </div>

@@ -1,112 +1,123 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import AutomationResults from "./AutomationResults.svelte";
+  import WorkHeader from "./WorkHeader.svelte";
+  import { onMount, untrack, type Snippet } from "svelte";
   import { calendar, dayStart, when } from "./calendar";
   import { work, scopeOf } from "$lib/work.svelte";
-  import { reportSchedule } from "$lib/work";
+  import { managerCapabilities } from "$lib/work";
+  import { reportsFor } from "./automations";
+  import AutomationRows from "./AutomationRows.svelte";
+  import AutomationTemplates from "./AutomationTemplates.svelte";
   import Button from "../Button.svelte";
   import Icon from "../Icon.svelte";
   import Select from "../Select.svelte";
+  import ManagerPortrait, { sharePortraits } from "./ManagerPortrait.svelte";
   import LolaSprite from "./LolaSprite.svelte";
 
-  const choices = [
-    {id:"schedule", icon:"clock", label:"On a schedule", hint:"Check daily, on weekdays or at a set interval."},
-    {id:"ci", icon:"git-pull-request", label:"When CI fails", hint:"Summarize failures on tracked pull requests."},
-    {id:"linear", icon:"inbox", label:"When an issue arrives", hint:"Plan new Linear issues routed here."},
-    {id:"security", icon:"shield-check", label:"Review Dependabot alerts", hint:"Check open GitHub alerts every weekday morning."},
-  ] as const;
-  const configured = $derived(work.data.managers.filter(m => m.automations?.length || m.watch || m.autoPlan || m.interval || m.reportTimes?.length || m.dependabot));
-  let tab = $state("List");
-  let offset = $state(0);
+  let {menuButton}:{menuButton:Snippet}=$props();
+  let pane:HTMLDivElement;
+  const configured = $derived(work.data.managers.filter(m => m.automations?.length || m.routine || m.pages || m.autoPlan));
   let now = $state(new Date());
   onMount(() => {
     const timer=setInterval(()=>now=new Date(),30000);
     return ()=>clearInterval(timer);
   });
-  const start = $derived(dayStart(now,offset));
-  const upcoming = $derived(calendar(configured,offset ? start : now,dayStart(start,8)));
+  const start = $derived(dayStart(now,work.calendarOffset));
+  const upcoming = $derived(calendar(configured,work.calendarOffset ? start : now,dayStart(start,work.automationTab==="List" ? 33 : 8),work.automationTab==="List" ? 1 : Infinity));
+  const managers = $derived(new Map(work.data.managers.map(m=>[m.id,m])));
   const history = $derived(work.data.events.filter(e=>e.run || e.kind==="routine").reverse());
-  let owner = $state("");
+  sharePortraits();
+  let owner = $state(untrack(()=>work.data.managers.some(m=>m.id==="lola" && !m.paused) ? "lola" : ""));
   let adding = $state(false);
+  $effect(() => {
+    if (adding) return work.onBack("Automations", () => { adding=false; });
+    if (work.automationTab!=="List") return work.onBack("automations list", () => {
+      work.automationTab="List";
+      work.calendarOffset=0;
+      pane.scrollTop=0;
+    });
+  });
+  const ownerInfo=$derived(managers.get(owner));
 </script>
 
-<div class="overflow-y-auto p-4">
-  <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-    <div class="flex items-center gap-1 rounded-lg border border-edge bg-panel p-1">
-      {#each ["List","Week","Day","History"] as name}
-        <Button variant="bare" class={tab===name ? "" : "text-faint! hover:text-ink!"} selected={tab===name} aria-pressed={tab===name} onclick={()=>{tab=name;offset=0;adding=false;}}>{name}</Button>
+<div class="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]">
+  <WorkHeader {menuButton} title="Automations" wrap>
+    <div role="group" aria-label="Automation views" class="flex max-w-full flex-wrap items-center gap-1 rounded-lg border border-edge bg-panel p-1 @max-[680px]:order-last @max-[680px]:w-full">
+      {#each ["List","Results","Week","Day","History"] as name}
+        <Button variant="bare" class={work.automationTab===name ? "" : "text-faint! hover:text-ink!"} selected={work.automationTab===name} aria-pressed={work.automationTab===name} onclick={()=>{work.automationTab=name;work.calendarOffset=0;adding=false;pane.scrollTop=0;}}>{name}</Button>
       {/each}
     </div>
     {#if configured.length}
-      <Button variant="primary" onclick={() => {tab="List";offset=0;adding = !adding;}}><Icon name={adding ? "chevron-up" : "plus"}/>{adding ? "Close" : "New automation"}</Button>
+      <Button variant="primary" onclick={() => {work.automationTab="List";work.calendarOffset=0;adding = !adding;pane.scrollTop=0;}}><Icon name={adding ? "chevron-up" : "plus"}/>{adding ? "Close" : "New automation"}</Button>
+    {/if}
+  </WorkHeader>
+  <div bind:this={pane} class="min-h-0 min-w-0 overflow-y-auto p-4">
+    {#if work.automationTab==="Results"}
+      <AutomationResults/>
+    {:else if work.automationTab==="History"}
+      {#each history as e (e.id)}
+        {@const manager = managers.get(e.manager)}
+        <Button block variant="bare" class="h-auto! min-w-0 gap-3! border-b border-edge py-3! text-left enabled:hover:bg-sel" disabled={!manager} onclick={()=>work.openConversation(e.manager, e.id)}>
+          <ManagerPortrait {manager} fallback="clock"/>
+          <span class="min-w-0 flex-1"><span class="block truncate font-medium">{manager?.name || "Former manager"} · {e.run || "Report"}</span>
+            <span class="block truncate text-sm text-faint">{e.text}</span></span>
+          <span class="text-sm">{e.outcome || "Recorded"}</span>
+          <time class="text-sm text-faint">{when(new Date(e.at))}</time>
+        </Button>
+      {:else}<p class="text-ink-2">Report runs and automatic Linear plans will appear here.</p>{/each}
+    {:else if work.automationTab!=="List"}
+      {@const count = work.automationTab==="Week" ? 7 : 1}
+      <div class="flex flex-wrap items-center gap-2">
+        <Button disabled={!work.calendarOffset} onclick={()=>work.calendarOffset=Math.max(0,work.calendarOffset-count)}>Previous</Button>
+        <Button onclick={()=>work.calendarOffset=0}>Today</Button>
+        <Button onclick={()=>work.calendarOffset+=count}>Next</Button>
+        <span class="text-sm text-faint">Estimated local checks. Event triggers and budget holds can change these times.</span>
+      </div>
+      {#each Array(count) as _,i}
+        {@const date = dayStart(start,i)}
+        <section class="mt-4 border-t border-edge py-2">
+          <h3 class="font-medium">{date.toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"})}</h3>
+          {#each upcoming.filter(row=>row.date>=date && row.date<dayStart(date,1)) as row}
+            <Button block onclick={()=>work.openConversation(row.id)}><span class="num text-accent-ink">{row.date.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})}</span><span class="min-w-0 truncate">{row.name}</span></Button>
+          {:else}<p class="mt-1 text-sm text-faint">No upcoming checks</p>{/each}
+        </section>
+      {/each}
+    {:else}
+      {#if adding || !configured.length}
+        <section class="mb-6 grid gap-5">
+          <label class="grid max-w-xs gap-2">Manager
+            <Select bind:value={owner}>
+              {#if !work.data.managers.some(m=>m.id==="lola")}
+                <option value="lola">Lola · Set up workspace manager</option>
+              {/if}
+              <option value="">Create a new manager</option>
+              {#each work.data.managers as m}<option value={m.id}>{m.name}</option>{/each}
+            </Select>
+          </label>
+          <AutomationTemplates choose={kind=>{work.go("settings",owner); work.automation=kind;}}
+            plans={!!ownerInfo?.autoPlan} full={reportsFor(ownerInfo).length>=9}/>
+        </section>
+      {/if}
+      {#each configured as m (m.id)}
+        {@const next = upcoming.find(row=>row.id===m.id)}
+        <section class="mb-6 grid min-w-0 gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <LolaSprite name={m.name} manager={m} instructions={m.instructions} avatar={m.avatar} size={40}/>
+            <div class="min-w-0 flex-1 basis-36">
+              <Button variant="bare" class="h-auto! max-w-full px-0! font-semibold enabled:hover:text-accent-ink" onclick={()=>work.openConversation(m.id)}><span class="truncate">{m.name}</span></Button>
+              <p class="truncate text-sm text-faint">{scopeOf(m)}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-2 @max-[660px]:order-last @max-[660px]:basis-full @max-[660px]:pl-12">
+              {#if m.paused}Paused{:else if m.busy}Busy{:else if next}<span>Next check · {when(next.date)}</span>{/if}
+              {#if m.dailyRuns}<span title="Resets at midnight UTC">{m.runDay===new Date().toISOString().slice(0,10) ? m.runsUsed ?? 0 : 0} of {m.dailyRuns} runs today</span>{/if}
+            </div>
+            <Button variant="secondary" onclick={()=>work.editAutomation(m.id)}>Manage</Button>
+          </div>
+          <AutomationRows reports={reportsFor(m)} grants={managerCapabilities(m)} plans={!!m.autoPlan} paused={m.paused}
+            manager={m} edit={a=>work.editAutomation(m.id,a.primary ? "" : a.name)}
+            intake={()=>{work.go("settings",m.id);work.automation="linear";}}/>
+        </section>
+      {/each}
     {/if}
   </div>
-  {#if tab==="History"}
-    {#each history as e (e.id)}
-      <button class="flex w-full items-center gap-3 border-b border-edge py-3 text-left hover:bg-sel" onclick={()=>work.go("chat",e.manager)}>
-        <span class="min-w-0 flex-1"><span class="font-medium">{work.data.managers.find(m=>m.id===e.manager)?.name} · {e.run || "Report"}</span>
-          <span class="block truncate text-sm text-faint">{e.text}</span></span>
-        <span class="text-sm">{e.outcome || "Recorded"}</span>
-        <time class="text-sm text-faint">{when(new Date(e.at))}</time>
-      </button>
-    {:else}<p class="text-ink-2">Report runs and automatic Linear plans will appear here.</p>{/each}
-  {:else if tab!=="List"}
-    {@const count = tab==="Week" ? 7 : 1}
-    <div class="flex flex-wrap items-center gap-2">
-      <Button disabled={!offset} onclick={()=>offset=Math.max(0,offset-count)}>Previous</Button>
-      <Button onclick={()=>offset=0}>Today</Button>
-      <Button onclick={()=>offset+=count}>Next</Button>
-      <span class="text-sm text-faint">Estimated local checks. Event triggers and budget holds can change these times.</span>
-    </div>
-    {#each Array(count) as _,i}
-      {@const date = dayStart(start,i)}
-      <section class="mt-4 border-t border-edge py-2">
-        <h3 class="font-medium">{date.toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"})}</h3>
-        {#each upcoming.filter(row=>row.date>=date && row.date<dayStart(date,1)) as row}
-          <Button block onclick={()=>work.go("chat",row.id)}><span class="num text-accent-ink">{row.date.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})}</span>{row.name}</Button>
-        {:else}<p class="mt-1 text-sm text-faint">No upcoming checks</p>{/each}
-      </section>
-    {/each}
-  {:else}
-  {#if adding || !configured.length}
-    <section class="@container mb-6 rounded-xl border border-edge bg-panel p-6">
-      <h2 class="text-xl font-semibold">What should Lola watch for?</h2>
-      <p class="mt-2 mb-5 text-ink-2">Choose a trigger to preview the automation. Workers need separate approval.</p>
-      <label class="grid max-w-xs gap-2">Manager
-        <Select bind:value={owner}>
-          <option value="">Create a new manager</option>
-          {#each work.data.managers as m}<option value={m.id}>{m.name}</option>{/each}
-        </Select>
-      </label>
-      <div class="mt-6 grid gap-4 grid-cols-1 @min-[410px]:grid-cols-2 @min-[890px]:grid-cols-4">
-        {#each choices as item}
-          <button type="button" class="grid content-start gap-1.5 rounded-lg border border-edge bg-canvas p-4 text-left hover:border-accent hover:bg-sel"
-            onclick={() => { work.go("settings",owner); work.automation = item.id; }}>
-            <Icon name={item.icon} size={22} class="mb-1.5 text-accent-ink"/>
-            <span class="font-medium">{item.label}</span>
-            <span class="text-sm text-ink-2">{item.hint}</span>
-          </button>
-        {/each}
-      </div>
-    </section>
-  {/if}
-  {#each configured as m (m.id)}
-    {@const next = upcoming.find(row=>row.id===m.id)}
-    <div class="flex flex-wrap items-center gap-3 border-b border-edge py-3">
-      <LolaSprite name={m.name} manager={m} instructions={m.instructions} avatar={m.avatar} size={48}/>
-      <div class="min-w-0 flex-1 basis-40">
-        <button class="font-medium hover:text-accent-ink" onclick={() => work.go("chat",m.id)}>{m.name}</button>
-        <p class="truncate text-sm text-faint">{scopeOf(m)}</p>
-      </div>
-      <div class="min-w-0 flex-2 basis-56">
-        <p>{[reportSchedule(m),m.onCI ? "CI failures" : m.onAttention ? "Attention alerts" : m.watch && "Local watch",m.autoPlan && "Linear intake",m.dependabot && "Dependabot"].filter(Boolean).join(" · ")}</p>
-        {#each m.automations ?? [] as a}
-          <p>{a.name} · {a.disabled ? "Disabled" : a.pending ? "Pending" : a.trigger + (a.trigger==="daily" || a.trigger==="weekdays" ? " "+a.at : "")}</p>
-        {/each}
-        {#if next}<p class="text-sm text-accent-ink">Next check · {when(next.date)}</p>{/if}
-        <p class="text-sm text-faint">{m.paused ? "Paused" : m.busy ? "Busy" : m.attentionPending ? "Report pending" : "Enabled"}{m.dailyRuns ? " · " + (m.runDay === new Date().toISOString().slice(0,10) ? m.runsUsed ?? 0 : 0) + " of " + m.dailyRuns + " runs today (UTC)" : ""}</p>
-      </div>
-      <Button variant="secondary" onclick={() => { work.go("settings",m.id); work.automation="edit"; }}>Edit</Button>
-    </div>
-  {/each}
-  {/if}
 </div>

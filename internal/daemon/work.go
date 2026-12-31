@@ -16,6 +16,7 @@ import (
 	"github.com/sushidev-team/lola/internal/gitrepo"
 	"github.com/sushidev-team/lola/internal/goalcheck"
 	"github.com/sushidev-team/lola/internal/protocol"
+	"github.com/sushidev-team/lola/internal/research"
 	"github.com/sushidev-team/lola/internal/runtime"
 	"github.com/sushidev-team/lola/internal/state"
 	"github.com/sushidev-team/lola/internal/usage"
@@ -54,6 +55,21 @@ func (d *Daemon) handleWork(ctx context.Context, req protocol.Request) protocol.
 			}
 			return dataResponse(scene)
 		}
+		if a.Op == "dismissProposal" && a.Issue != "" {
+			if _, loaded := d.workPublishing.LoadOrStore(a.ProposalID, true); loaded {
+				return protocol.Response{Error: "wait for Linear creation to finish"}
+			}
+			defer d.workPublishing.Delete(a.ProposalID)
+		}
+		if a.Op == "previewWorker" {
+			return d.previewWorker(a.Task.Project)
+		}
+		if a.Op == "previewDestination" {
+			return d.previewDestination(ctx, a.Task.Project)
+		}
+		if a.Op == "previewProposal" || a.Op == "publishProposal" {
+			return d.linearProposal(ctx, a, nil)
+		}
 		if a.Op == "sync" {
 			v, err := d.syncWork(ctx, a)
 			if err != nil {
@@ -74,6 +90,13 @@ func (d *Daemon) handleWork(ctx context.Context, req protocol.Request) protocol.
 		if err := d.pinManagerContext(ctx, a, &c); err != nil {
 			return protocol.Response{Error: err.Error()}
 		}
+		if d.realNative && a.Op == "startTickets" && len(a.Tickets) <= 4 {
+			for _, ref := range a.Tickets {
+				if err := d.pinWork(ctx, work.Change{Request: a.Request, TicketID: ref.ID, Rev: ref.Rev}, c); err != nil {
+					return protocol.Response{Error: err.Error()}
+				}
+			}
+		}
 		if d.realNative && (a.Op == "start" || a.Op == "retry") {
 			if err := d.pinWork(ctx, a, c); err != nil {
 				return protocol.Response{Error: err.Error()}
@@ -86,7 +109,9 @@ func (d *Daemon) handleWork(ctx context.Context, req protocol.Request) protocol.
 				c.AcceptedGoals = map[string]bool{id: ok && g.State == "accepted"}
 			}
 		}
+		d.workDeliveryMu.Lock()
 		err := d.workStore.Update(func(x *work.Image) error { return x.Apply(a, c) })
+		d.workDeliveryMu.Unlock()
 		if err != nil && !errors.Is(err, work.Unchanged) {
 			return protocol.Response{Error: err.Error()}
 		}
@@ -257,7 +282,7 @@ func (d *Daemon) workPass(ctx context.Context) {
 	// Quiet checks are local. No model or GitHub request is made by this pass.
 	observe := snap.WatchChanged(c)
 	for _, t := range snap.Tickets {
-		if len(t.Sessions) == 0 || t.State == "draft" || t.State == "cancelled" || t.State == "failed" || t.State == "ready" {
+		if snap.DeliveryFinished(t) || len(t.Sessions) == 0 || t.State == "draft" || t.State == "cancelled" || t.State == "failed" || t.State == "ready" {
 			continue
 		}
 		id := t.Sessions[len(t.Sessions)-1]
@@ -362,7 +387,11 @@ func (d *Daemon) startTurn(ctx context.Context, q work.Turn, c work.Context) {
 	if err := d.workStore.Update(func(x *work.Image) error { return x.BeginTurn(q) }); err != nil {
 		return
 	}
-	turn, cancel := context.WithTimeout(ctx, planTimeout)
+	timeout := planTimeout
+	if q.Web {
+		timeout += planTimeout
+	}
+	turn, cancel := context.WithTimeout(ctx, timeout)
 	d.workTurns.Store(q.Manager, cancel)
 	d.wg.Add(1)
 	go func() {
@@ -372,16 +401,18 @@ func (d *Daemon) startTurn(ctx context.Context, q work.Turn, c work.Context) {
 		defer cancel()
 		snapshot := d.workStore.View()
 		m := snapshot.Manager(q.Manager)
-		var err error
+		// Check the complete report before either input. Losing web access
+		// must also stop a requested Dependabot read, and vice versa.
+		err := q.CheckReport(m)
 		c.Evidence = map[string]map[string]string{}
 		for _, src := range q.Sources {
+			if err != nil {
+				break
+			}
 			if src.Project == "" {
 				continue
 			}
 			c.Evidence[src.Project], err = d.managerEvidence(turn, q, src, c, m)
-			if err != nil {
-				break
-			}
 		}
 		if d.goals != nil && m != nil {
 			c.GoalStates = map[string]string{}
@@ -394,8 +425,21 @@ func (d *Daemon) startTurn(ctx context.Context, q work.Turn, c work.Context) {
 				}
 			}
 		}
-		if m != nil && q.UsesAlerts(m) && !m.Paused && m.Rev == q.Rev {
+		if err == nil && (work.Publishes(q.Preview) || work.Publishes(q.Output)) {
+			c.Patch, c.Dependabot, err = d.dependencyPatch(turn, q, snapshot, c)
+		} else if err == nil && q.UsesAlerts(m) {
 			c.Dependabot = d.workAlerts(turn, m, c)
+		}
+		if err == nil && q.Web {
+			if why := d.dispatchHold(turn, "", time.Now()); why != "" {
+				err = errors.New(why)
+			} else {
+				request := snapshot.ResearchRequest(q, c.Now)
+				c.Findings, err = d.researchWork(turn, m.Agent, request)
+				for i, f := range c.Findings {
+					c.Findings[i].New = len(request.PreviouslySeen) > 0 && !slices.ContainsFunc(request.PreviouslySeen, func(name string) bool { return strings.EqualFold(name, f.Name) })
+				}
+			}
 		}
 		var instruction, input string
 		if err == nil {
@@ -407,28 +451,77 @@ func (d *Daemon) startTurn(ctx context.Context, q work.Turn, c work.Context) {
 				err = errors.New(why)
 			} else {
 				out, err = d.managerComplete(turn, m.Agent, "plan", instruction, input)
-				if err != nil {
+				if errors.Is(err, brain.ErrOutputTooLarge) {
+					err = errors.New("The manager’s response exceeded 1 MiB. No tasks were created. Ask for a shorter response or split the request.")
+				} else if err != nil {
 					err = errors.New("Manager turn failed. Check the selected agent, authentication and usage limits before retrying.")
 				}
 			}
 		}
 		now := d.workContext(ctx, false)
+		now.Findings = c.Findings
 		for id, p := range c.Projects {
 			if p != now.Projects[id] && m != nil && m.Allows(p) {
 				err = errors.New("Project scope changed. Submit the request again.")
 				break
 			}
 		}
+		now.Patch = c.Patch
+		if err == nil && work.WorkerOutput(q.Output) {
+			// Pin once, outside the store lock, and only after checking that
+			// the effective project has not changed during the report.
+			err = d.pinWorker(turn, q, now)
+		}
+		var publish []work.Proposal
 		finish := func(failed error) error {
-			return d.workStore.Update(func(x *work.Image) error { return x.FinishTurn(q, now, out, failed) })
+			return d.workStore.Update(func(x *work.Image) error {
+				last := x.LastEvent
+				if e := x.FinishTurn(q, now, out, failed); e != nil {
+					return e
+				}
+				// Collect only this turn's tasks. Never sweep the review inbox,
+				// including after a crash or a change to the manager's settings.
+				if failed == nil && q.Op == "run" && q.Output == "linear" {
+					for _, p := range x.Proposals {
+						if p.ID > last && p.Manager == q.Manager {
+							p.Publishing = true
+							publish = append(publish, *p)
+						}
+					}
+				}
+				return nil
+			})
 		}
 		// An invalid proposal rolls back the entire graph, then records just the failure.
-		if e := finish(err); e != nil && !errors.Is(e, work.Unchanged) {
+		if e := finish(err); e == nil {
+			d.createReportIssues(turn, q, publish)
+		} else if !errors.Is(e, work.Unchanged) {
 			if e = finish(e); e != nil && !errors.Is(e, work.Unchanged) {
 				d.logf("", "Work turn failed to save: %v", e)
 			}
 		}
 	}()
+}
+
+// Keep the research tool surface separate from the manager's private inputs.
+func (d *Daemon) researchWork(ctx context.Context, kind string, request research.Request) ([]research.Finding, error) {
+	ctx, cancel := context.WithTimeout(ctx, planTimeout)
+	defer cancel()
+	if d.workResearch != nil {
+		return d.workResearch(ctx, request)
+	}
+	d.mu.Lock()
+	if kind == "" {
+		kind = d.cfg.AgentForProject("")
+	}
+	profile, enabled := d.cfg.AIProfile(kind, "plan")
+	omit := d.cfg.LinearCredentialNames()
+	d.mu.Unlock()
+	client := research.Client{Kind: agent.Kind(kind), Dir: helperWorkDir(), OmitEnv: omit}
+	if enabled {
+		client.Model, client.Effort = profile.Model, profile.Effort
+	}
+	return client.Search(ctx, request)
 }
 
 func (d *Daemon) managerComplete(ctx context.Context, kind, action, instruction, input string) (string, error) {
@@ -549,6 +642,9 @@ func (d *Daemon) tryWorkLaunch(ctx context.Context, t *work.Ticket, c work.Conte
 		return err.Error()
 	}
 	prompt := fmt.Sprintf("Work on local Lola ticket %s. Keep the patch local for review. Do not publish, push, merge, or modify any tracker. Report tests and unresolved questions. Use lola report blocked for blockers. If an independent follow-up needs a decision, propose it with lola report note and wait for approval. Do not start another worker.\n\n%s\n\n%s\n\nAcceptance criteria\n%s", t.ID, t.Title, t.Brief, t.Criteria) + d.workStore.View().Prerequisites(t)
+	if work.Publishes(t.Delivery) {
+		prompt = dependencyPrompt(t, project.Repo, branch, project.DefaultBranch)
+	}
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()

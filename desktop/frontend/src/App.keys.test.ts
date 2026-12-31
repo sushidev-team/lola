@@ -224,6 +224,48 @@ describe("project workspace toolbar", () => {
     expect(nav.gitSearchRequest).toBe(initial + 1);
     nav.closeOverlay();
   });
+  it("uses the Work entry point for both the title bar and Escape, protecting edits", async () => {
+    const {work, parseWork} = await import("$lib/work.svelte");
+    const {confirm} = await import("$lib/confirm.svelte");
+    const raw = JSON.stringify({version:1,managers:[{id:"lola",name:"Lola",all:true,avatar:1,rev:1}]});
+    const refresh = vi.spyOn(work,"refresh").mockResolvedValue();
+    try {
+      await mount([]);
+      work.reset();
+      work.data=parseWork(raw);
+      work.loaded=true;
+      nav.goWork();
+      work.go("chat","lola");
+      await fireEvent.click(await screen.findByRole("button",{name:"Manager settings"}));
+      await fireEvent.click(screen.getByRole("button",{name:"Back to Lola"}));
+      expect(nav.view).toBe("work");
+      expect(work.page).toBe("chat");
+      await fireEvent.click(screen.getByRole("button",{name:"Overview"}));
+      await fireEvent.click(screen.getByRole("button",{name:"Manager settings"}));
+      expect(screen.getByRole("button",{name:"Back to manager overview"})).toHaveAttribute("title","Back to manager overview (Esc)");
+      const memory = screen.getByLabelText("Memory");
+      memory.focus();
+      await fireEvent.input(memory,{target:{value:"Keep this setting"}});
+      await fireEvent.click(within(screen.getByRole("group",{name:"Workspace"})).getByRole("button",{name:"Code"}));
+      expect(confirm.request?.title).toBe("Discard manager changes?");
+      expect(nav.view).toBe("work");
+      await press("Escape");
+      await fireEvent.keyDown(memory,{key:"Escape",isComposing:true});
+      expect(confirm.request).toBeFalsy();
+      await fireEvent.keyDown(memory,{key:"Escape"});
+      expect(confirm.request?.title).toBe("Discard manager changes?");
+      await press("Escape");
+      expect(screen.getByLabelText("Memory")).toHaveValue("Keep this setting");
+      await press("Escape");
+      confirm.accept();
+      await tick();
+      expect(work.page).toBe("overview");
+      await press("Escape");
+      expect(work.page).toBe("chat");
+      await press("Escape");
+      expect(nav.view).toBe("cockpit");
+    } finally {refresh.mockRestore(); work.reset(); confirm.cancel();}
+  });
   it("replaces the shared header and restores navigation for a missing project", async () => {
     await mount([]);
     store.projects = [{ name: "workspace", label: "Workspace", path: "/repo", agentOk: true }] as typeof store.projects;
@@ -327,6 +369,30 @@ describe("in a session", () => {
     expect(nav.asideOpen).toBe(!before);
     chord("toggle-right-sidebar");
     expect(nav.asideOpen).toBe(before);
+  });
+  it("⌘B formats the focused ticket body and returns to the layout shortcut on blur", async () => {
+    await mount([plain(A)]);
+    const {work}=await import("$lib/work.svelte");
+    nav.view="work";
+    const field=document.createElement("div");
+    field.tabIndex=0;
+    document.body.append(field);
+    const bold=vi.fn();
+    const before=nav.sidebarOpen;
+    try {
+      work.boldInEditor.set(field,bold);
+      field.focus();
+      chord("toggle-sidebar");
+      expect(bold).toHaveBeenCalledTimes(1);
+      expect(nav.sidebarOpen).toBe(before);
+      field.blur();
+      chord("toggle-sidebar");
+      expect(nav.sidebarOpen).toBe(!before);
+    } finally {
+      work.boldInEditor.delete(field);
+      field.remove();
+      nav.sidebarOpen=before;
+    }
   });
   it("⌘B toggles the left sidebar behind an open overlay", async () => {
     await mount([plain(A)]);

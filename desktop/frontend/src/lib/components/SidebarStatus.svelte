@@ -55,7 +55,7 @@
   );
 </script>
 
-<div class="group/status flex h-11 items-center gap-1 border-t border-edge px-3 text-sm">
+<div data-sidebar-status class="group/status flex h-11 items-center gap-1 border-t border-edge px-3 text-sm">
   <Button class="min-w-0 shrink! px-1! {healthOk && store.alive ? '' : 'text-ink!'}" title="{health}. Open the health check (d)" onclick={() => nav.openOverlay("doctor")}>
     <span class={markCls} aria-hidden="true"><GlyphIcon glyph={degraded ? "▲" : store.alive ? "●" : "○"} /></span>
     <span class="truncate">{daemonText}</span>

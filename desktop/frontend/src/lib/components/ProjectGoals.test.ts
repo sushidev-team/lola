@@ -73,8 +73,11 @@ describe("ProjectGoals", () => {
     expect(api.GoalOverview).not.toHaveBeenCalled();
     await open();
     expect(api.GoalOverview).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/Missing usage is not zero/)).toBeInTheDocument();
-    expect(screen.getByText(/120 \/ 100,000 tokens/)).toBeInTheDocument();
+    const details = within(screen.getByRole("complementary",{name:"Goal details"}));
+    expect(details.getByText(/Missing usage is not zero/)).toBeInTheDocument();
+    expect(details.getByText(/120 \/ 100,000 tokens/)).toBeInTheDocument();
+    expect(details.getByText("2 / 20 calls")).toBeInTheDocument();
+    expect(details.getByRole("button",{name:"Open NOR-42 in Linear"})).toBeInTheDocument();
   });
   it("keeps the reviewed revision and exposes a stale-control rejection without retry",async () => {
     api.GoalControl.mockRejectedValue(new Error("goal changed; reload before steering"));

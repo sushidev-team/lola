@@ -84,13 +84,35 @@ class Nav {
   // remember the visible session independently of Git's existing return target.
   private coveredSession = "";
   fromWork = $state("");
+  private workOrigin = $state<{view: View; project: string}>({view: "cockpit", project: ""});
+  get workOriginName() {
+    const labels: Record<View,string> = {
+      cockpit: "Code", detail: "Git", home: "Projects", team: "Team",
+      prpicker: "Pull requests", ticketpicker: "Start a ticket", work: "Work",
+    };
+    return labels[this.workOrigin.view];
+  }
   goWork() {
     this.pendingMode = null;
+    const origin = { view: this.view, project: this.project };
     if (this.inGit) this.returnFromGit();
     if (this.view === "work") return;
+    this.workOrigin = origin;
     this.coveredSession = this.view === "cockpit" ? this.focusedTerm : "";
     this.view = "work";
     this.dropFocus();
+  }
+  // Back restores the workspace that opened Work. The explicit Code switch
+  // always returns to Code, regardless of where Work was opened.
+  backFromWork() {
+    if (this.view !== "work") return;
+    const {view, project} = this.workOrigin;
+    this.returnToCode();
+    if (view === "detail") this.goGit(project);
+    else if (view !== "cockpit") {
+      this.view = view;
+      this.project = project;
+    }
   }
   returnToCode() {
     if (this.inGit) this.returnFromGit();

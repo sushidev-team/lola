@@ -38,6 +38,31 @@ describe("gitTargetProject", () => {
   });
 });
 
+describe("Back from Work", () => {
+  it("returns to the Git repo that opened Work, with the original session still behind Git", () => {
+    nav.goCockpit("");
+    nav.openSession("lola-1");
+    nav.goGit("nori");
+    nav.goWork();
+    expect(nav.workOriginName).toBe("Git");
+    nav.backFromWork();
+    expect(nav.view).toBe("detail");
+    expect(nav.project).toBe("nori");
+    nav.returnFromGit();
+    expect(nav.focusedTerm).toBe("lola-1");
+  });
+
+  it("keeps an explicit switch to Code distinct from Back", () => {
+    nav.goCockpit("");
+    nav.openSession("lola-1");
+    nav.goGit("nori");
+    nav.goWork();
+    nav.returnToCode();
+    expect(nav.view).toBe("cockpit");
+    expect(nav.focusedTerm).toBe("lola-1");
+  });
+});
+
 describe("openProject", () => {
   it("opens a repository directly in Git and returns to the open session", () => {
     store.projects = [repo("nori")] as typeof store.projects;

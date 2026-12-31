@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import GoalPlanEditor from "./GoalPlanEditor.svelte";
 import type { Record as Proposal } from "@bindings/internal/goalplan";
 const api = vi.hoisted(() => ({ GoalEditPlan: vi.fn(), GoalProposal: vi.fn() }));
@@ -19,6 +19,17 @@ async function save() {
   await fireEvent.click(screen.getByRole("button", { name: "Save proposal revision" }));
 }
 describe("GoalPlanEditor", () => {
+  it("opens a new task with its own repository scope and keeps existing paths intact", async () => {
+    render(GoalPlanEditor, { proposal: sample(), onupdated: vi.fn(), oncancel: vi.fn() });
+    await fireEvent.click(screen.getByRole("button", { name: "Add task" }));
+    expect(screen.getByLabelText("Task 2 title")).toBeVisible();
+    const second = within(screen.getByRole("complementary", { name: "Task 2 scope" }));
+    await fireEvent.click(second.getByRole("checkbox", { name: "api" }));
+    expect(second.getByLabelText("Writable paths in api")).toHaveValue("");
+    const first = within(screen.getByRole("complementary", { name: "Task 1 scope" }));
+    expect(first.getByLabelText("Writable paths in api")).toHaveValue("src/invitations");
+    expect(api.GoalEditPlan).not.toHaveBeenCalled();
+  });
   it("freezes a reviewed, identified revision before sending it once", async () => {
     const updated = vi.fn(); render(GoalPlanEditor, { proposal: sample(), onupdated: updated, oncancel: vi.fn() });
     await edit();

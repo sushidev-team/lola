@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import GoalPlanner from "./GoalPlanner.svelte";
 import WorkGoal from "./work/WorkGoal.svelte";
 import type { WorkTicket } from "$lib/work";
@@ -30,12 +30,24 @@ async function fill() {
  await fireEvent.input(screen.getByLabelText("Acceptance criteria"),{target:{value:"Recipient accepts\n  Expired links fail "}});
 }
 describe("GoalPlanner",()=>{
+ it("keeps planning limits and Linear placement together while editing the brief",async()=>{
+  config.GetProject.mockResolvedValue({teamId:"team",projectId:"project"});
+  render(GoalPlanner,{project:"nori",onaccepted:vi.fn()});
+  await open(); await fill();
+  const options=within(screen.getByRole("complementary",{name:"Planning options"}));
+  await fireEvent.input(options.getByLabelText("Max tasks"),{target:{value:"4"}});
+  await fireEvent.input(options.getByLabelText("Timeout (s)"),{target:{value:"90"}});
+  await fireEvent.input(options.getByLabelText("Model"),{target:{value:"test-model"}});
+  await fireEvent.input(options.getByLabelText("Linear milestone"),{target:{value:"First release"}});
+  await fireEvent.click(screen.getByRole("button",{name:"Request task proposal"}));
+  expect(api.GoalPropose.mock.calls[0][0]).toMatchObject({title:"Invitations",tracker:"linear",max_tasks:4,timeout_seconds:90,model:"test-model",milestone_name:"First release"});
+ });
  it("shows a connected project its tracker choice and omits the milestone when local",async()=>{
   config.GetProject.mockResolvedValue({teamId:"team",projectId:"project"});
   render(GoalPlanner,{project:"nori",onaccepted:vi.fn()});
   await open(); await fill();
   await fireEvent.click(screen.getByRole("checkbox",{name:"Keep this goal local"}));
-  expect(screen.queryByText("New milestone name (optional)")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Linear milestone")).not.toBeInTheDocument();
   await fireEvent.click(screen.getByRole("button",{name:"Request task proposal"}));
   expect(api.GoalPropose.mock.calls[0][0]).toMatchObject({tracker:"local",milestone_name:""});
  });
@@ -67,6 +79,9 @@ describe("GoalPlanner",()=>{
   expect(api.GoalProposals).not.toHaveBeenCalled();await open();await fill();
   await fireEvent.click(screen.getByRole("button",{name:"Request task proposal"}));
   await screen.findByText("Which mail provider is configured?");
+  const criteria=within(screen.getByRole("complementary",{name:"Goal criteria"}));
+  expect(criteria.getByText("Recipient accepts")).toBeInTheDocument();
+  expect(criteria.getByText("Billing")).toBeInTheDocument();
   expect(api.GoalPropose).toHaveBeenCalledTimes(1);
   expect(api.GoalPropose.mock.calls[0][0]).toMatchObject({project:"nori",max_tasks:10,timeout_seconds:180,acceptance:["Recipient accepts","Expired links fail"]});
   expect(api.GoalPropose.mock.calls[0][0].id).toMatch(/^[a-f0-9-]{36}$/);

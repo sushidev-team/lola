@@ -16,6 +16,14 @@
       ["⌘J / ⌘⇧J", "Next / previous waiting session"],
       ["⌘/", "Keyboard shortcuts"],
     ] },
+    { title: "Ticket editor", keys: [
+      ["⌘B", "Bold selected text"],
+      ["⌘I", "Italicize selected text"],
+      ["⌘E", "Format as inline code"],
+      ["⌘⇧7 / ⌘⇧8", "Numbered / bulleted list"],
+      ["⌘↵", "Save ticket changes"],
+      ["Esc", "Discard unsaved ticket text"],
+    ] },
     { title: "Session", keys: [
       ["C", "New session"],
       ["⌘⇧N", "New temporary shell"],

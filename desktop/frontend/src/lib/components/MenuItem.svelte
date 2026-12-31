@@ -23,6 +23,8 @@
   let {
     variant = "default",
     iconName,
+    /** A custom leading icon, status or portrait replaces the glyph column. */
+    leading,
     /** Legacy leading glyph. The column is reserved even when this is empty. */
     icon = "",
     /** Trailing affordance (↗ for "leaves the app", ⌘-chords, …). */
@@ -32,6 +34,7 @@
   }: {
     variant?: MenuItemVariant;
     iconName?: IconName;
+    leading?: Snippet;
     icon?: string;
     trailing?: string;
     children: Snippet;
@@ -46,9 +49,13 @@
     variant
   ]}"
 >
-  <span class="w-3.5 shrink-0 text-center text-sm" class:text-faint={variant !== "danger"} class:text-bad={variant === "danger" && !rest.disabled} aria-hidden="true">
-    {#if iconName}<Icon name={iconName} size={14} />{:else}<GlyphIcon glyph={icon} />{/if}
-  </span>
+  {#if leading}
+    {@render leading()}
+  {:else}
+    <span class="w-3.5 shrink-0 text-center text-sm" class:text-faint={variant !== "danger"} class:text-bad={variant === "danger" && !rest.disabled} aria-hidden="true">
+      {#if iconName}<Icon name={iconName} size={14} />{:else}<GlyphIcon glyph={icon} />{/if}
+    </span>
+  {/if}
   <span class="min-w-0 flex-1 truncate">{@render children()}</span>
   {#if trailing}<span class="shrink-0 text-sm text-faint" aria-hidden="true"><GlyphIcon glyph={trailing} /></span>{/if}
 </button>

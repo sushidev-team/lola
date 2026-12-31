@@ -206,11 +206,13 @@ it("draws a shortcut as one key per cap and reads it as one chord", () => {
 
 it("finds a manager on first open without first visiting Work", async () => {
   vi.mocked(work.refresh).mockImplementationOnce(async () => {
-    work.data = parseWork(JSON.stringify({version:1, managers:[{id:"manager-1",name:"Orchestration"}]}));
+    work.data = parseWork(JSON.stringify({version:1, managers:[{id:"manager-1",name:"Orchestration",avatar:4}]}));
   });
   render(CommandPalette);
   await fireEvent.input(screen.getByRole("combobox"),{target:{value:"Orchestration"}});
-  await fireEvent.click(await screen.findByRole("option", {name:/Orchestration/}));
+  const option = await screen.findByRole("option", {name:/Orchestration/});
+  expect(option.querySelector('[data-outfit="Quality"]')).toBeTruthy();
+  await fireEvent.click(option);
   expect(nav.view).toBe("work");
   expect(work.managerID).toBe("manager-1");
 });

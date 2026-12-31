@@ -12,7 +12,7 @@
 
   import type { AvatarScene } from "$lib/work";
   import { propTransform, resolveGear, sceneFrame } from "./scene";
-  let { scene, row, pose, paused = false, sample, design }: { scene?:AvatarScene; design?:Character; row:number; pose:Pose; paused?:boolean; sample?:number } = $props();
+  let { scene, row, pose, paused = false, sample, design, stillId }: { scene?:AvatarScene; design?:Character; row:number; pose:Pose; paused?:boolean; sample?:number; stillId?:string } = $props();
   // Neck anchors in the original atlas. Preserve the hair, hats and faces.
   const heads = [[159,120],[145,371],[148,618],[149,866],[144,1132],[141,1380]];
   // Extend the long hairstyles below the neckline, keeping the original
@@ -72,7 +72,7 @@
   const target = $derived(grip(mechanic ? wrench.hand : drafting ? drawing.hand : card.hand,joints.spine));
   let svg = $state<SVGSVGElement>();
   $effect(() => {
-    if (!svg || typeof IntersectionObserver === "undefined") return;
+    if (!svg || sample !== undefined || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(([entry]) => visible = entry.isIntersecting);
     observer.observe(svg);
     return () => observer.disconnect();
@@ -82,7 +82,7 @@
     if (animation) elapsed=0;
     const body = {...untrack(() => joints)};
     if (sample !== undefined) {
-      // Fixed seconds for the dev-only baseline gallery.
+      // Fixed seconds for shared list portraits and the baseline gallery.
       elapsed = sample;
       joints = posture(role,action,sample,animation);
       return;
@@ -297,7 +297,7 @@
   </g>
 {/snippet}
 
-<svg data-form={gear?.form} bind:this={svg} {viewBox} width="100%" height="100%" fill="none" stroke={ink} stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<svg id={stillId} data-form={gear?.form} bind:this={svg} {viewBox} width="100%" height="100%" fill="none" stroke={ink} stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
   <g class:sampled={sample!==undefined} data-joint="pelvis" transform="translate({scene ? 114 : row===0 ? 145 : 128-28*joints.desk} {floor})">
     {#if row === 0 && pose === "working"}
       <g stroke="#90dff7" stroke-width="5" opacity=".8">

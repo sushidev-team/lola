@@ -8,6 +8,7 @@
   import { nav } from "$lib/nav.svelte";
   import Button from "./Button.svelte";
   import EmptyState from "./EmptyState.svelte";
+  import EditorLayout from "./EditorLayout.svelte";
   import Icon from "./Icon.svelte";
   import Skeleton from "./Skeleton.svelte";
   import Select from "./Select.svelte";
@@ -123,95 +124,106 @@
 
 <section aria-label="Project goals">
   {#if !panel}<button bind:this={toggle} disabled={recoveryOpen} class="flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left enabled:hover:bg-sel/50 disabled:cursor-not-allowed" aria-expanded={expanded} onclick={() => (expanded = !expanded)}>
-    <span><span class="block font-medium text-ink">Goals</span><span class="block text-sm text-faint">Autonomous work, verified progress and controls</span></span>
+    <span><span class="block font-medium text-ink">Goals</span><span class="block text-sm text-faint">Plans, progress and controls</span></span>
     <span class="text-sm text-faint">{expanded ? "Hide" : "Show"}</span>
   </button>{/if}
   {#if expanded}
-    <div class="flex flex-col gap-4">
+    <div class="flex min-w-0 flex-col gap-4 [overflow-wrap:anywhere]">
       <div class="flex items-center justify-between gap-2">
-        <p class="text-ink-2">Agents work through a plan on their own branches. You merge the final pull requests.</p>
+        {#if goals.length > 0}
+          <label class="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 text-ink-2">Goal
+            <Select class="min-w-0" bind:value={selected} onchange={(e) => selections.set(project, e.currentTarget.value)} disabled={busy || !!pending || recoveryOpen}>
+              {#each goals as g (g.id)}<option value={g.id}>{g.title} · {stateLabel(g.state)}</option>{/each}
+            </Select>
+          </label>
+        {:else}
+          <p class="text-ink-2">Review the plan before starting workers.</p>
+        {/if}
         <Button icon aria-label="Refresh" title="Refresh" disabled={loading || busy || !!pending || recoveryOpen} onclick={() => void refresh()}><Icon name="refresh-cw" size={14} /></Button>
       </div>
       {#if error}<p role="alert" class="selectable text-sm text-bad">{error}</p>{/if}
       {#if !loaded && loading}<div role="status" aria-label="Loading goals" class="grid gap-3 border-t border-edge pt-4"><Skeleton width="40%" /><Skeleton width="72%" /><Skeleton width="56%" /></div>{/if}
       {#if loaded && goals.length === 0}
-        <div class="border-t border-edge"><EmptyState icon="layers" title="No goals in this project yet" body="Describe an outcome. Lola proposes the tasks, and nothing starts until you accept them." /></div>
+        <div class="border-t border-edge"><EmptyState icon="layers" title="No goals in this project yet" body="Describe an outcome and Lola will propose the tasks." /></div>
       {/if}
       {#if !recoveryOpen}{#key project}<GoalPlanner {project} lead={loaded && goals.length === 0} onaccepted={(id) => { selections.set(project, id); selected = id; void refresh(); }} />{/key}{/if}
-      {#if goals.length > 0}
-        <label class="flex flex-col gap-1 text-sm text-faint">Goal
-          <Select class="min-w-0" bind:value={selected} onchange={(e) => selections.set(project, e.currentTarget.value)} disabled={busy || !!pending || recoveryOpen}>
-            {#each goals as g (g.id)}<option value={g.id}>{g.title} · {stateLabel(g.state)}</option>{/each}
-          </Select>
-        </label>
-      {/if}
       {#if current}
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="min-w-0 break-words text-lg text-ink">{current.title}</h3>
-          <span class="text-sm text-ink-2">{stateLabel(current.state)}{current.stopping ? " · workers stopping or stopped" : ""}</span>
-        </div>
-        <p class="selectable max-w-prose whitespace-pre-wrap break-words text-sm text-ink">{current.outcome}</p>
-        {#if current.syncError}<p role="status" class="selectable text-sm text-warn">{current.tracker === "local" ? "Project needs review" : "Linear needs reconciliation"}: {current.syncError}</p>{/if}
-        {#if current.reason && !current.humanAcceptance}<p class="selectable whitespace-pre-wrap break-words text-sm text-warn">{current.reason}</p>{/if}
-        <div class="flex flex-wrap items-center gap-2 text-sm">
-          {#if current.parent.confirmed}
-            <Button size="sm" variant="secondary" onclick={() => store.openURL(`https://linear.app/issue/${current.parent.id}`)}>Open {current.parent.identifier || "goal"} in Linear</Button>
+        <EditorLayout sideLabel="Goal details">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="min-w-0 break-words text-lg text-ink">{current.title}</h3>
+            <span class="text-sm text-ink-2">{stateLabel(current.state)}{current.stopping ? " · workers stopping or stopped" : ""}</span>
+          </div>
+          <p class="selectable max-w-prose whitespace-pre-wrap break-words text-sm text-ink">{current.outcome}</p>
+          {#if current.syncError}<p role="status" class="selectable text-sm text-warn">{current.tracker === "local" ? "Project needs review" : "Linear needs reconciliation"} · {current.syncError}</p>{/if}
+          {#if current.reason && !current.humanAcceptance}<p class="selectable whitespace-pre-wrap break-words text-sm text-warn">{current.reason}</p>{/if}
+          <details class="text-sm">
+            <summary class="cursor-pointer text-ink"><Chevron class="disclosure-chevron" />Acceptance criteria</summary>
+            <ul class="mt-2 list-disc space-y-1 pl-5 text-faint">{#each current.acceptance as criterion}<li class="selectable break-words">{criterion}</li>{/each}</ul>
+            {#if current.nonGoals?.length}<p class="mt-3 text-ink">Outside this goal</p><ul class="mt-1 list-disc space-y-1 pl-5 text-faint">{#each current.nonGoals as nonGoal}<li class="selectable break-words">{nonGoal}</li>{/each}</ul>{/if}
+          </details>
+          <div>
+            <h4 class="mb-1 font-medium text-ink">Tasks · {current.tasks?.length ?? 0}</h4>
+            <ol class="divide-y divide-edge">
+              {#each current.tasks as task, i (task.id)}
+                <li class="py-2">
+                  <details>
+                    <summary class="cursor-pointer text-sm"><Chevron class="disclosure-chevron" /><span class="text-ink">{i + 1}. {task.title}</span> <span class="ml-1 text-faint">{stateLabel(task.state)}{task.replacedBy?.length ? " · decomposed" : ""}</span></summary>
+                    <div class="mt-2 flex flex-col gap-2 pl-3 text-sm">
+                      {#if task.apps?.length}<p class="text-faint">Repositories: {task.apps.join(", ")}</p>{/if}
+                      {#if task.blockedBy?.length}<p class="text-faint">Depends on tasks {task.blockedBy.join(", ")}</p>{/if}
+                      <ul class="list-disc space-y-1 pl-4 text-faint">{#each task.acceptance as criterion}<li class="selectable break-words">{criterion}</li>{/each}</ul>
+                      {#if task.issue.confirmed}<Button size="sm" class="self-start" onclick={() => store.openURL(`https://linear.app/issue/${task.issue.id}`)}>Open {task.issue.identifier || "task"} in Linear</Button>{/if}
+                      {#each task.attempts as attempt, n (attempt.id)}
+                        <div class="border-t border-edge pt-2">
+                          <div class="flex flex-wrap items-center gap-2"><span class="text-ink">Attempt {n + 1} · {stateLabel(attempt.state)}</span>{#if attempt.sessionId}<Button size="sm" onclick={() => openSession(attempt.sessionId)}>View session</Button>{/if}</div>
+                          {#if attempt.error}<p class="selectable whitespace-pre-wrap break-words text-warn">{attempt.error}</p>{/if}
+                          {#if attempt.summary}<p class="selectable whitespace-pre-wrap break-words text-faint">{attempt.summary}</p>{/if}
+                        </div>
+                      {/each}
+                    </div>
+                  </details>
+                </li>
+              {/each}
+            </ol>
+          </div>
+          {#if current.members?.length}
+            <div class="border-t border-edge pt-3">
+              <h4 class="font-medium text-ink">{current.verified ? "Verified deliverable" : "Integrated revisions"}</h4>
+              {#each current.members as member (member.id)}
+                <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                  <span class="break-all text-ink">{member.repo || member.id}</span><span class="text-faint">to {member.target}</span>
+                  <code class="selectable text-faint" title={member.commit}>{member.commit?.slice(0, 12) || "Not initialized"}</code>
+                  {#if member.prUrl}<Button size="sm" variant="secondary" onclick={() => store.openURL(member.prUrl)}>#{member.prNumber} · {stateLabel(member.deliveryState)}</Button>{/if}
+                </div>
+              {/each}
+            </div>
           {/if}
-          {#if current.milestoneName}<span class="text-faint">Milestone: {current.milestoneName}</span>{/if}
-          <span class="num text-faint">Revision {current.revision}</span>
-          {#if current.tracker === "local"}<span class="text-faint">Local{current.ticketId ? " · " + current.ticketId : ""}</span>{/if}
-        </div>
-        <details class="text-sm">
-          <summary class="cursor-pointer text-ink"><Chevron class="disclosure-chevron" />Acceptance criteria</summary>
-          <ul class="mt-2 list-disc space-y-1 pl-5 text-faint">{#each current.acceptance as criterion}<li class="selectable break-words">{criterion}</li>{/each}</ul>
-          {#if current.nonGoals?.length}<p class="mt-3 text-ink">Outside this goal</p><ul class="mt-1 list-disc space-y-1 pl-5 text-faint">{#each current.nonGoals as nonGoal}<li class="selectable break-words">{nonGoal}</li>{/each}</ul>{/if}
-        </details>
-        {#if current.authorized}
-          <div class="border-y border-edge py-3 text-sm">
-            <h4 class="font-medium text-ink">Observed usage</h4>
-            <p class="num mt-1 text-ink">{number(current.tokens)} / {number(current.tokenLimit)} tokens · {current.coverage.runs} / {current.runLimit} calls</p>
-            <p class="num text-faint">${current.spendUSD.toFixed(2)} reported estimate{current.spendLimitUSD > 0 ? ` / $${current.spendLimitUSD.toFixed(2)} limit` : ""}</p>
-            <p class="mt-1 text-faint">{current.coverage.partial} partial · {current.coverage.missing} missing usage · {current.coverage.cost_unavailable} without dollar cost. Missing usage is not zero.</p>
-            <p class="mt-1 text-faint">Deadline: {new Date(current.deadline).toLocaleString()}</p>
-          </div>
-        {:else}<p class="text-sm text-faint">Execution has not been authorized.</p>{/if}
-        <div>
-          <h4 class="mb-1 font-medium text-ink">Tasks</h4>
-          <ol class="divide-y divide-edge">
-            {#each current.tasks as task, i (task.id)}
-              <li class="py-2">
-                <details>
-                  <summary class="cursor-pointer text-sm"><Chevron class="disclosure-chevron" /><span class="text-ink">{i + 1}. {task.title}</span> <span class="ml-1 text-faint">{stateLabel(task.state)}{task.replacedBy?.length ? " · decomposed" : ""}</span></summary>
-                  <div class="mt-2 flex flex-col gap-2 pl-3 text-sm">
-                    {#if task.apps?.length}<p class="text-faint">Repositories: {task.apps.join(", ")}</p>{/if}
-                    {#if task.blockedBy?.length}<p class="text-faint">Depends on tasks {task.blockedBy.join(", ")}</p>{/if}
-                    <ul class="list-disc space-y-1 pl-4 text-faint">{#each task.acceptance as criterion}<li class="selectable break-words">{criterion}</li>{/each}</ul>
-                    {#if task.issue.confirmed}<Button size="sm" class="self-start" onclick={() => store.openURL(`https://linear.app/issue/${task.issue.id}`)}>Open {task.issue.identifier || "task"} in Linear</Button>{/if}
-                    {#each task.attempts as attempt, n (attempt.id)}
-                      <div class="border-t border-edge pt-2">
-                        <div class="flex flex-wrap items-center gap-2"><span class="text-ink">Attempt {n + 1} · {stateLabel(attempt.state)}</span>{#if attempt.sessionId}<Button size="sm" onclick={() => openSession(attempt.sessionId)}>View session</Button>{/if}</div>
-                        {#if attempt.error}<p class="selectable whitespace-pre-wrap break-words text-warn">{attempt.error}</p>{/if}
-                        {#if attempt.summary}<p class="selectable whitespace-pre-wrap break-words text-faint">{attempt.summary}</p>{/if}
-                      </div>
-                    {/each}
-                  </div>
-                </details>
-              </li>
-            {/each}
-          </ol>
-        </div>
-        {#if current.members?.length}
-          <div class="border-t border-edge pt-3">
-            <h4 class="font-medium text-ink">{current.verified ? "Verified deliverable" : "Integrated revisions"}</h4>
-            {#each current.members as member (member.id)}
-              <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                <span class="break-all text-ink">{member.repo || member.id}</span><span class="text-faint">to {member.target}</span>
-                <code class="selectable text-faint" title={member.commit}>{member.commit?.slice(0, 12) || "Not initialized"}</code>
-                {#if member.prUrl}<Button size="sm" variant="secondary" onclick={() => store.openURL(member.prUrl)}>#{member.prNumber} · {stateLabel(member.deliveryState)}</Button>{/if}
+          {#snippet side()}
+            <div class="grid min-w-0 gap-2 text-sm [overflow-wrap:anywhere]">
+              <h4 class="flex items-center gap-2 font-semibold text-ink"><Icon name="layers" size={16} class="text-accent-ink"/>Tracking</h4>
+              <p class="text-ink-2">{current.tracker === "local" ? "Local" : "Linear"}{current.ticketId ? " · " + current.ticketId : ""} · Revision {current.revision}</p>
+              {#if current.parent.confirmed}
+                <Button size="sm" class="justify-self-start" variant="secondary" onclick={() => store.openURL(`https://linear.app/issue/${current.parent.id}`)}>Open {current.parent.identifier || "goal"} in Linear</Button>
+              {/if}
+              {#if current.milestoneName}<p class="text-ink-2">Milestone · {current.milestoneName}</p>{/if}
+            </div>
+            {#if current.authorized}
+              <div class="grid gap-2 border-t border-edge pt-3 text-sm">
+                <h4 class="flex items-center gap-2 font-semibold text-ink"><Icon name="activity" size={16} class="text-accent-ink"/>Observed usage</h4>
+                <p class="num text-ink">{number(current.tokens)} / {number(current.tokenLimit)} tokens</p>
+                <p class="num text-ink">{current.coverage.runs} / {current.runLimit} calls</p>
+                <p class="num text-ink">${current.spendUSD.toFixed(2)} estimate{current.spendLimitUSD > 0 ? ` / $${current.spendLimitUSD.toFixed(2)} limit` : ""}</p>
+                <p class="text-faint">{current.coverage.partial} partial · {current.coverage.missing} missing usage · {current.coverage.cost_unavailable} without cost. Missing usage is not zero.</p>
               </div>
-            {/each}
-          </div>
-        {/if}
+              <div class="grid gap-1 border-t border-edge pt-3 text-sm">
+                <h4 class="font-medium text-ink">Deadline</h4>
+                <time datetime={current.deadline} class="text-ink-2">{new Date(current.deadline).toLocaleString()}</time>
+              </div>
+            {:else}
+              <p class="border-t border-edge pt-3 text-sm text-faint">Execution has not been authorized.</p>
+            {/if}
+          {/snippet}
+        </EditorLayout>
         {#if !recoveryOpen && !current.authorized && current.state === "planned"}
           {#key current.id}<GoalAuthorization goalID={current.id} onstarted={() => void refresh()} />{/key}
         {/if}

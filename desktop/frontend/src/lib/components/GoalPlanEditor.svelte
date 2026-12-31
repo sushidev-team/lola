@@ -6,11 +6,17 @@
   import { graphProblems, moveTask, removeTask, splitLines, outputSignature } from "../goalplanedit";
   import Button from "./Button.svelte";
   import Checkbox from "./Checkbox.svelte";
+  import EditorLayout from "./EditorLayout.svelte";
+  import Icon from "./Icon.svelte";
   import GoalPlanTasks from "./GoalPlanTasks.svelte";
 
   let { proposal, onupdated, oncancel }: { proposal: Proposal; onupdated: (record: Proposal) => void; oncancel: () => void } = $props();
-  type TaskForm = ProposedTask & { key: string; acceptanceText: string; pathText: { [id: string]: string } };
-  const formTask = (task: ProposedTask): TaskForm => ({ ...task, key: crypto.randomUUID(), acceptanceText: (task.acceptance ?? []).join("\n"), pathText: Object.fromEntries(Object.entries(task.paths ?? {}).map(([id, paths]) => [id, (paths ?? []).join("\n")])) });
+  type TaskForm = ProposedTask & { key: string; open: boolean; acceptanceText: string; pathText: { [id: string]: string } };
+  const formTask = (task: ProposedTask, index = 0): TaskForm => ({
+    ...task, key: crypto.randomUUID(), open: index === 0,
+    acceptanceText: (task.acceptance ?? []).join("\n"),
+    pathText: Object.fromEntries(Object.entries(task.paths ?? {}).map(([id, paths]) => [id, (paths ?? []).join("\n")])),
+  });
   // The enclosing planner keys this editor by proposal identity and revision.
   let tasks = $state<TaskForm[]>([]);
   let unknowns = $state("");
@@ -68,7 +74,7 @@
 <section aria-label="Edit task proposal" class="space-y-4 border-t border-edge pt-4">
   <div>
     <h4 bind:this={heading} tabindex="-1" class="font-medium text-ink">{reviewed ? "Review proposal revision" : "Edit task proposal"}</h4>
-    <p class="mt-1 max-w-prose text-sm text-faint">{reviewed ? `Review the complete replacement for revision ${reviewed.revision}. Saving preserves the original model proposal and your reason for this change.` : "Revise the tasks, scope and dependencies. Your goal criteria above stay fixed. Each task needs an observable result and at least one writable path."}</p>
+    <p class="mt-1 max-w-prose text-sm text-faint">{reviewed ? `Review the complete replacement for revision ${reviewed.revision}. Lola keeps the original proposal and your reason.` : "Goal criteria stay fixed. Each task needs an observable result and a writable path."}</p>
   </div>
   {#if error}<p role="alert" class="selectable whitespace-pre-wrap break-words text-sm text-bad">{error}</p>{/if}
   {#if reviewed}
@@ -78,11 +84,11 @@
     <details class="text-sm"><summary class="cursor-pointer text-ink"><Chevron class="disclosure-chevron" />Compare with saved revision {proposal.revision}</summary><div class="mt-3">{#if proposal.output}<GoalPlanTasks output={proposal.output} labels={proposal.input.labels} />{/if}</div></details>
     {#if busy}<p role="status" class="text-sm text-ink">Waiting for the saved proposal…</p>{/if}
     {#if uncertain}
-      <p class="max-w-prose text-sm text-faint">Refresh returns to the current saved revision, including any confirmed edit. It does not resend this change. If it was not saved, you can edit that revision again.</p>
+      <p class="max-w-prose text-sm text-faint">Refresh reads the saved revision without resending your edit.</p>
       <Button disabled={busy} onclick={() => void refresh()}>Refresh saved proposal</Button>
     {:else}
       <label class="flex items-start gap-2 text-sm text-ink"><Checkbox bind:checked={acknowledged} disabled={busy} />I reviewed this revision, including dependencies, repository scope and acceptance coverage.</label>
-      <p class="max-w-prose text-sm text-faint">Saving rechecks repository routing. It makes no model call, creates no issues and starts no workers. Accepting the saved revision as a goal is a separate step.</p>
+      <p class="max-w-prose text-sm text-faint">Saving checks repository routing without calling a model, creating issues or starting workers. Accept the goal separately.</p>
       <div class="flex flex-wrap gap-2">
         <Button variant="primary" disabled={!acknowledged || busy} onclick={() => void save()}>Save proposal revision</Button>
         <Button disabled={busy} onclick={() => { reviewed = null; acknowledged = false; void focusHeading(); }}>Back to editing</Button>
@@ -92,48 +98,74 @@
     <form class="space-y-4" onsubmit={(e) => { e.preventDefault(); review(); }}>
       <div class="divide-y divide-edge">
         {#each tasks as task, i (task.key)}
-          <details open={i === 0} class="py-3">
+          <details bind:open={task.open} class="py-3">
             <summary class="cursor-pointer break-words text-sm font-medium text-ink"><Chevron class="disclosure-chevron" />Task {i + 1}: {task.title || "Untitled task"}</summary>
-            <div class="mt-3 space-y-3">
-              <div class="flex flex-wrap gap-2">
-                <Button size="sm" disabled={!moveTask(tasks, i, -1)} onclick={() => { tasks = moveTask(tasks, i, -1) ?? tasks; }}>Move earlier</Button>
-                <Button size="sm" disabled={!moveTask(tasks, i, 1)} onclick={() => { tasks = moveTask(tasks, i, 1) ?? tasks; }}>Move later</Button>
-                <Button size="sm" variant="danger" disabled={!removeTask(tasks, i)} onclick={() => { tasks = removeTask(tasks, i) ?? tasks; }}>Remove task</Button>
-              </div>
-              <p class="text-sm text-faint">Dependencies stay attached when tasks move. Remove references to this task before removing it.</p>
-              <label class="block text-sm text-faint">Task {i + 1} title<input class={field} bind:value={task.title} required maxlength="240" /></label>
-              <label class="block text-sm text-faint">Task {i + 1} description<textarea class={field} bind:value={task.description} rows="3" maxlength="16000"></textarea></label>
-              <label class="block text-sm text-faint">Task {i + 1} acceptance criteria<textarea class={field} bind:value={task.acceptanceText} rows="3" required></textarea></label>
-              <p class="text-sm text-faint">One observable result per line.</p>
-              <fieldset class="space-y-2 text-sm"><legend class="mb-2 text-faint">Covers goal criteria</legend>
-                {#each proposal.input.request.acceptance ?? [] as criterion, n}<label class="flex items-start gap-2 break-words text-ink"><Checkbox checked={task.covers?.includes(n + 1)} onchange={(e) => task.covers = toggle(task.covers, n + 1, e.currentTarget.checked)} />{n + 1}. {criterion}</label>{/each}
-              </fieldset>
-              <fieldset class="space-y-2 text-sm"><legend class="mb-2 text-faint">Depends on earlier tasks</legend>
-                {#each tasks.slice(0, i) as earlier, n}<label class="flex items-start gap-2 break-words text-ink"><Checkbox checked={task.blocked_by?.includes(n + 1)} onchange={(e) => task.blocked_by = toggle(task.blocked_by, n + 1, e.currentTarget.checked)} />{n + 1}. {earlier.title || "Untitled task"}</label>{:else}<p class="text-faint">The first task has no dependencies.</p>{/each}
-              </fieldset>
-              <fieldset class="space-y-3 text-sm"><legend class="mb-2 text-faint">Repository scope</legend>
-                {#each proposal.input.members ?? [] as member}
-                  <div class="space-y-2">
-                    <label class="flex items-start gap-2 break-words text-ink"><Checkbox checked={task.apps?.includes(member.id)} onchange={(e) => task.apps = toggle(task.apps, member.id, e.currentTarget.checked)} />{member.id}</label>
-                    {#if task.apps?.includes(member.id)}<label class="block text-faint">Writable paths in {member.id}<textarea class={field} value={task.pathText[member.id] ?? ""} oninput={(e) => task.pathText[member.id] = e.currentTarget.value} rows="2"></textarea></label>{/if}
-                    {#if proposal.input.stack}<p class="break-words text-faint">Routing labels: {member.routing_labels?.join(", ") || "Always included"}</p>{/if}
-                  </div>
-                {/each}
-                <p class="max-w-prose text-faint">One repository-relative file or folder per line. Leave a selected repository's paths empty for read-only context. Shared write paths require dependency ordering.</p>
-              </fieldset>
-              {#if proposal.input.labels?.length}<fieldset class="space-y-2 text-sm"><legend class="mb-2 text-faint">Linear labels</legend>
-                {#each proposal.input.labels as label}<label class="flex items-start gap-2 break-words text-ink"><Checkbox checked={task.label_ids?.includes(label.id)} onchange={(e) => task.label_ids = toggle(task.label_ids, label.id, e.currentTarget.checked)} />{label.group ? `${label.group}/` : ""}{label.name}</label>{/each}
-                {#if proposal.input.stack}<p class="text-faint">Select labels that route to exactly the repositories selected above.</p>{/if}
-              </fieldset>{/if}
+            <div class="mt-3 [overflow-wrap:anywhere]">
+              <EditorLayout sideLabel={`Task ${i+1} scope`}>
+                <label>Task {i + 1} title<input class={field} bind:value={task.title} required maxlength="240" /></label>
+                <label>Task {i + 1} description<textarea class={field} bind:value={task.description} rows="3" maxlength="16000"></textarea></label>
+                <label>Task {i + 1} acceptance criteria<textarea class={field} bind:value={task.acceptanceText} rows="3" required placeholder="One observable result per line"></textarea></label>
+                <fieldset class="min-w-0 space-y-2 text-sm">
+                  <legend class="mb-2 font-medium">Covers goal criteria</legend>
+                  {#each proposal.input.request.acceptance ?? [] as criterion, n}
+                    <label class="flex items-start gap-2"><Checkbox checked={task.covers?.includes(n + 1)} onchange={(e) => task.covers = toggle(task.covers, n + 1, e.currentTarget.checked)} />{n + 1}. {criterion}</label>
+                  {/each}
+                </fieldset>
+                {#if i > 0}
+                  <fieldset class="min-w-0 space-y-2 text-sm">
+                    <legend class="mb-2 font-medium">Depends on earlier tasks</legend>
+                    {#each tasks.slice(0, i) as earlier, n}
+                      <label class="flex items-start gap-2"><Checkbox checked={task.blocked_by?.includes(n + 1)} onchange={(e) => task.blocked_by = toggle(task.blocked_by, n + 1, e.currentTarget.checked)} />{n + 1}. {earlier.title || "Untitled task"}</label>
+                    {/each}
+                  </fieldset>
+                {/if}
+                {#snippet side()}
+                  <fieldset class="min-w-0 space-y-3 text-sm">
+                    <legend class="mb-3 flex items-center gap-2 font-semibold text-ink"><Icon name="folder" size={16} class="text-accent-ink"/>Repository scope</legend>
+                    {#each proposal.input.members ?? [] as member}
+                      <div class="space-y-2">
+                        <label class="flex items-start gap-2"><Checkbox checked={task.apps?.includes(member.id)} onchange={(e) => task.apps = toggle(task.apps, member.id, e.currentTarget.checked)} />{member.id}</label>
+                        {#if task.apps?.includes(member.id)}
+                          <label class="block text-ink-2">Writable paths in {member.id}<textarea class={field} value={task.pathText[member.id] ?? ""} oninput={(e) => task.pathText[member.id] = e.currentTarget.value} rows="2" placeholder="Leave blank for read-only"></textarea></label>
+                        {/if}
+                        {#if proposal.input.stack}<p class="text-faint">{member.routing_labels?.length ? "Routed by " + member.routing_labels.join(", ") : "Always included"}</p>{/if}
+                      </div>
+                    {/each}
+                    <p class="text-faint">One relative path per line. Leave blank for read-only access. Order shared writes with dependencies.</p>
+                  </fieldset>
+                  {#if proposal.input.labels?.length}
+                    <div class="border-t border-edge pt-3">
+                      <fieldset class="min-w-0 space-y-2 text-sm">
+                        <legend class="mb-2 font-medium">Linear labels</legend>
+                        {#each proposal.input.labels as label}
+                          <label class="flex items-start gap-2"><Checkbox checked={task.label_ids?.includes(label.id)} onchange={(e) => task.label_ids = toggle(task.label_ids, label.id, e.currentTarget.checked)} />{label.group ? `${label.group}/` : ""}{label.name}</label>
+                        {/each}
+                        {#if proposal.input.stack}<p class="text-faint">Labels must route to exactly the selected repositories.</p>{/if}
+                      </fieldset>
+                    </div>
+                  {/if}
+                {/snippet}
+              </EditorLayout>
+              {#if tasks.length > 1}
+                <div class="mt-3 flex flex-wrap items-center gap-2">
+                  <Button size="sm" disabled={!moveTask(tasks, i, -1)} onclick={() => { tasks = moveTask(tasks, i, -1) ?? tasks; }}>Move earlier</Button>
+                  <Button size="sm" disabled={!moveTask(tasks, i, 1)} onclick={() => { tasks = moveTask(tasks, i, 1) ?? tasks; }}>Move later</Button>
+                  <Button size="sm" variant="danger" disabled={!removeTask(tasks, i)} onclick={() => { tasks = removeTask(tasks, i) ?? tasks; }}>Remove task</Button>
+                  {#if tasks.some(t => t.blocked_by?.includes(i + 1))}
+                    <p class="text-sm text-faint">Remove dependencies on this task first.</p>
+                  {/if}
+                </div>
+              {/if}
             </div>
           </details>
         {/each}
       </div>
-      <Button disabled={tasks.length >= proposal.input.request.max_tasks} onclick={() => { tasks = [...tasks, formTask({ title: "", description: "", acceptance: [], covers: [], apps: [], paths: {} })]; }}>Add task</Button>
-      <label class="block text-sm text-faint">Open questions<textarea class={field} bind:value={unknowns} rows="3"></textarea></label>
-      <p class="text-sm text-faint">One question per line, up to 20. Keep unresolved decisions visible.</p>
-      <label class="block text-sm text-faint">Reason for this revision<textarea class={field} bind:value={reason} rows="2" required minlength="8" maxlength="2000"></textarea></label>
-      {#if problems.length}<div class="text-sm text-warn"><p>Before reviewing:</p><ul class="mt-1 list-disc pl-5">{#each problems as problem}<li>{problem}</li>{/each}</ul></div>{/if}
+      <Button variant="secondary" disabled={tasks.length >= proposal.input.request.max_tasks} onclick={() => { tasks = [...tasks, formTask({ title: "", description: "", acceptance: [], covers: [], apps: [], paths: {} })]; }}><Icon name="plus" size={14} />Add task</Button>
+      <div class="grid gap-4 border-t border-edge pt-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))]">
+        <label>Open questions<textarea class={field} bind:value={unknowns} rows="3" placeholder="One per line, up to 20"></textarea></label>
+        <label>Reason for this revision<textarea class={field} bind:value={reason} rows="3" required minlength="8" maxlength="2000" placeholder="At least 8 characters"></textarea></label>
+      </div>
+      {#if problems.length}<div class="text-sm text-warn"><p>Resolve before review</p><ul class="mt-1 list-disc pl-5">{#each problems as problem}<li>{problem}</li>{/each}</ul></div>{/if}
       {#if discard}
         <p class="text-sm text-warn">Discard your unsaved task changes?</p>
         <div class="flex flex-wrap gap-2"><Button variant="danger" onclick={oncancel}>Discard changes</Button><Button onclick={() => discard = false}>Keep editing</Button></div>

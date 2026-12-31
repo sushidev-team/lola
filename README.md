@@ -73,8 +73,12 @@ The Makefile sets a repo-local `GOCACHE` so builds work in sandboxed shells.
    checkout. In the desktop app, **Start Lola** opens the folder chooser.
    Save the project without a Linear team.
 
-4. Open [**Work**](docs/work.md) in the app to create a manager and draft tickets. From the
-   terminal, use `lola work --help` and press **W** in the TUI to inspect
+4. Open [**Work**](docs/work.md) and choose [**Lola**](docs/work.md#workspace-manager)
+   for on-demand help across projects, or create a manager for a specific job.
+   Use [**Automations**](docs/work.md#recurring-checks) to follow dependency alerts,
+   software releases or newly discovered competitors. Review suggestions in
+   **Needs you** or opt into automatic Lola drafts or Linear issues per automation.
+   From the terminal, use `lola work --help` and press **W** in the TUI to inspect
    managers, conversations, tickets and worker sessions.
 
 5. To keep the daemon running outside the TUI, install the LaunchAgent

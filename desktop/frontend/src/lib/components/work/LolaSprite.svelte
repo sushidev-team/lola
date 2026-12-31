@@ -5,10 +5,10 @@
   import { prefersReducedMotion } from "svelte/motion";
   import { work } from "$lib/work.svelte";
   import type { AvatarScene, WorkManager } from "$lib/work";
-  import { activity, completion, outfit, outfits, poses } from "./lola";
+  import { activity, completion, outfit, outfits, poses, type Pose } from "./lola";
 
-  let { name, instructions = "", avatar = 0, size = 40, manager, source, variant, draftScene, pending=false, preview = false, loading = $bindable(false) }:
-    {name:string; instructions?:string; avatar?:number; size?:number; manager?: WorkManager; source?: WorkManager; variant?:string; draftScene?:AvatarScene; pending?:boolean; preview?:boolean; loading?:boolean} = $props();
+  let { name, instructions = "", avatar = 0, size = 40, manager, source, variant, draftScene, pending=false, preview = false, reaction, stillId, loading = $bindable(false) }:
+    {name:string; instructions?:string; avatar?:number; size?:number; manager?: WorkManager; source?: WorkManager; variant?:string; draftScene?:AvatarScene; pending?:boolean; preview?:boolean | "work"; reaction?:Pose; stillId?:string; loading?:boolean} = $props();
   const origin = $derived(source ?? manager);
   const recipe = $derived(variant ?? origin?.avatarVariant ?? "");
   const key = $derived(customKey(name,instructions,avatar,recipe));
@@ -19,6 +19,9 @@
   const generating = $derived(!!key && (pending || !design || saved?.avatarStatus==="running" || (saved?.avatarStatus==="queued" && !saved.paused)));
   $effect(()=>{ loading=generating; });
   const row = $derived(scene ? 6 : design?.row ?? (key ? 0 : outfit(name,instructions,avatar)));
+  // Keep the draft in the sidebar on the editor’s debounce, while saved
+  // portraits can start loading immediately.
+  const drafting = $derived(!!preview && (!manager || work.previewOutfit?.id === manager.id));
   $effect(()=>{
     const request=key;
     if (!request || cachedCharacter(request)) return;
@@ -26,9 +29,10 @@
     const timer=setTimeout(async()=>{
       const result=await createCharacter(request);
       if (!cancelled) ready={key:request,design:result};
-    },preview ? 450 : 0);
+    },drafting ? 450 : 0);
     return ()=>{cancelled=true; clearTimeout(timer);};
   });
+  const paused = $derived(!!manager?.paused);
   const currentPose = $derived(manager ? activity(manager,work.data) : "idle");
   const finished = $derived(manager && !manager.paused && !manager.busy ? completion(manager.id,work.data) : 0);
   let celebrating = $state(false);
@@ -41,42 +45,52 @@
     }
   });
   let element = $state<HTMLSpanElement>();
-  let frame = $state(0);
-  const pose = $derived(preview ? poses[frame] : celebrating ? "done" : currentPose);
-  // A single greeting on hover or keyboard focus. Stop and settle on exit.
+  let previewPose = $state<Pose>();
+  const pose = $derived(paused || stillId ? "idle" : reaction ?? (celebrating ? "done" : previewPose ?? currentPose));
+  // The sidebar previews just the work itself. Only the avatar editor and
+  // template picker play the full greeting, including the celebration.
   $effect(() => {
     const button = element?.closest("button");
-    if (!button || !preview || prefersReducedMotion.current) return;
+    if (!button || !preview || paused || prefersReducedMotion.current) return;
     let timers: ReturnType<typeof setTimeout>[] = [];
     function reset() {
       timers.forEach(clearTimeout);
       timers = [];
-      frame = 0;
+      previewPose = undefined;
     }
-    function greet() {
+    function greet(event:PointerEvent | FocusEvent) {
+      if (preview === "work") {
+        if ("pointerType" in event && event.pointerType === "touch") return;
+        if (event.type === "focus" && !button?.matches(":focus-visible")) return;
+        reset();
+        timers = [setTimeout(() => previewPose = "working", 100)];
+        return;
+      }
       reset();
       const end = row === 1 || row === 5 || scene ? 3250 : 1050;
-      timers = [100, end, end+1100, end+2450].map((ms,i) => setTimeout(() => frame = (i+1)%4,ms));
+      timers = [100, end, end+1100, end+2450].map((ms,i) => setTimeout(() => previewPose = poses[(i+1)%4],ms));
     }
     button.addEventListener("pointerenter", greet);
     button.addEventListener("pointerleave", reset);
+    button.addEventListener("pointercancel", reset);
     button.addEventListener("focus", greet);
     button.addEventListener("blur", reset);
     return () => {
       reset();
       button.removeEventListener("pointerenter", greet);
       button.removeEventListener("pointerleave", reset);
+      button.removeEventListener("pointercancel", reset);
       button.removeEventListener("focus", greet);
       button.removeEventListener("blur", reset);
     };
   });
 </script>
 
-<span bind:this={element} class="lola" class:paused={manager?.paused} aria-hidden="true"
+<span bind:this={element} class="lola" class:paused aria-hidden="true"
   data-outfit={row===6 ? "Custom" : design?.mechanic ? "Mechanic" : outfits[row]} data-generated={!!design} data-pose={pose}
   style:width={size+"px"} style:height={size+"px"}>
-  <LolaRig {scene} {row} {pose} {design} paused={manager?.paused}/>
-  {#if generating}<span class="loading"></span>{/if}
+  <LolaRig {scene} {row} {pose} {design} {paused} {stillId} sample={stillId ? 0 : undefined}/>
+  {#if generating && !stillId}<span class="loading"></span>{/if}
 </span>
 
 

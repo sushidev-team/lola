@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ConfigService } from "@bindings/desktop";
   import type { WorkTicket } from "$lib/work";
+  import { work } from "$lib/work.svelte";
   import GoalPlanner from "../GoalPlanner.svelte";
 
   let { ticket, onaccepted }: { ticket: WorkTicket; onaccepted: (id: string) => void } = $props();
@@ -23,7 +24,9 @@
 </script>
 
 {#if eligible}
-  {#key ticket.id + ":" + ticket.rev}
-    <GoalPlanner project={ticket.projects[0]} {ticket} {onaccepted} />
-  {/key}
+  <div inert={!!work.ticketEdits[ticket.id]} class:opacity-50={!!work.ticketEdits[ticket.id]}>
+    {#key ticket.id + ":" + ticket.rev}
+      <GoalPlanner project={ticket.projects[0]} {ticket} {onaccepted} />
+    {/key}
+  </div>
 {/if}

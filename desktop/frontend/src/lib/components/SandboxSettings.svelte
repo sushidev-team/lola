@@ -11,6 +11,7 @@
   import Icon from "$lib/components/Icon.svelte";
   import Checkbox from "$lib/components/Checkbox.svelte";
   import HelpText from "$lib/components/HelpText.svelte";
+  import EditorLayout from "$lib/components/EditorLayout.svelte";
   import SettingsGroup from "$lib/components/SettingsGroup.svelte";
   import SetupTokenRunner from "$lib/components/SetupTokenRunner.svelte";
   import { confirm } from "$lib/confirm.svelte";
@@ -226,112 +227,115 @@
   });
 </script>
 
-<SettingsGroup title="Status">
-  {#snippet aside()}
-    <Button size="sm" loading={checking} disabled={checking} onclick={() => void load()}>Check again</Button>
-  {/snippet}
-  {#if loadErr}
-    <p role="alert" class="text-sm text-bad">{loadErr}</p>
-  {:else if !status}
-    <p class="text-sm text-faint" role="status">Checking the sandbox…</p>
-  {:else}
-    <ul class="grid gap-2.5 text-sm" aria-label="Sandbox status">
-      {#each rows as r (r.id)}
-        {@const l = look[r.state]}
-        <li class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-1.5 gap-y-0.5" data-sandbox-row={r.id} data-state={r.state}>
-          <span class="pt-0.5 {l.cls}" title={l.word}><Icon name={l.icon} size={14} /></span>
-          <span class="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <span class="text-ink">{r.label}</span>
-            {#if r.term}<span class="min-w-0 truncate font-mono text-faint">{r.term}</span>{/if}
-          </span>
-          {#if r.hint}<span class="col-start-2 text-faint">{r.hint}</span>{/if}
-        </li>
-      {/each}
-    </ul>
-  {/if}
-</SettingsGroup>
-
-<SettingsGroup title="Image" help="Empty uses Lola’s image. Any image with sh, git and the coding agent works; a project can set its own.">
-  <div class={rowCls}>
-    <label for={`${formId}-image`} class="text-ink">Default image</label>
-    <input
-      id={`${formId}-image`}
-      class="{inputCls} font-mono"
-      autocomplete="off"
-      spellcheck="false"
-      placeholder={status?.defaultImage ?? ""}
-      bind:value={image}
-      disabled={imageBusy}
-      oninput={() => (imageMsg = "")}
-    />
-  </div>
-  <div class={rowCls}>
-    <span></span>
-    <span class="flex flex-wrap items-center gap-2">
-      <Button variant="secondary" disabled={image.trim() === savedImage || imageBusy} loading={imageBusy} onclick={saveImage}>Save image</Button>
-      <span role="status" class="text-sm {msgCls[imageMsgKind]}">{imageMsg}</span>
-    </span>
-  </div>
-</SettingsGroup>
-
-<SettingsGroup title="Claude login" help="A container cannot read your keychain, so sandboxed agents log in with a Claude token. Lola keeps it in the macOS keychain and never shows it again.">
-  {#if loggedIn && !replacing && status}
-    <div class="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-edge px-3 py-2.5" data-claude-login="ok">
-      <span class="text-good"><Icon name="circle-check" size={18} /></span>
-      <span class="grid min-w-0 flex-1">
-        <span class="text-ink">Logged in</span>
-        <span class="truncate text-sm text-faint">{status.tokenStored ? "Token in the macOS keychain" : `From ${status.claudeSource}`}</span>
-      </span>
-      <Button size="sm" variant="secondary" disabled={tokenBusy} onclick={() => (replacing = true)}>Replace…</Button>
-      {#if status.tokenStored}
-        <Button size="sm" icon aria-label="Remove token" title="Remove token" disabled={tokenBusy} loading={tokenBusy} onclick={askClearToken}><Icon name="x" size={14} /></Button>
-      {/if}
+<EditorLayout sideLabel="Sandbox checks">
+  <SettingsGroup title="Image" help="Empty uses Lola’s image. Projects can override it. The image needs sh, git and the coding agent.">
+    <div class={rowCls}>
+      <label for={`${formId}-image`} class="text-ink">Default image</label>
+      <input
+        id={`${formId}-image`}
+        class="{inputCls} font-mono"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder={status?.defaultImage ?? ""}
+        bind:value={image}
+        disabled={imageBusy}
+        oninput={() => (imageMsg = "")}
+      />
     </div>
-  {:else}
-    <div class="grid gap-3">
+    <div class={rowCls}>
+      <span></span>
       <span class="flex flex-wrap items-center gap-2">
-        <SetupTokenRunner onStored={stored} onFailed={loginFailed} />
+        <Button variant="secondary" disabled={image.trim() === savedImage || imageBusy} loading={imageBusy} onclick={saveImage}>Save image</Button>
+        <span role="status" class="text-sm {msgCls[imageMsgKind]}">{imageMsg}</span>
       </span>
-      {#if !manual}
-        <span class="flex flex-wrap items-center gap-2">
-          <Button size="xs" onclick={() => (manual = true)}>Paste a token instead</Button>
-          {#if replacing}<Button size="xs" onclick={() => { replacing = manual = false; token = ""; }}>Cancel</Button>{/if}
+    </div>
+  </SettingsGroup>
+
+  <SettingsGroup title="Claude login" help="A container cannot read your keychain, so sandboxed agents log in with a Claude token. Lola keeps it in the macOS keychain and never shows it again.">
+    {#if loggedIn && !replacing && status}
+      <div class="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-edge px-3 py-2.5" data-claude-login="ok">
+        <span class="text-good"><Icon name="circle-check" size={18} /></span>
+        <span class="grid min-w-0 flex-1">
+          <span class="text-ink">Logged in</span>
+          <span class="truncate text-sm text-faint">{status.tokenStored ? "Token in the macOS keychain" : `From ${status.claudeSource}`}</span>
         </span>
-      {:else}
-        <span class="flex min-w-0 flex-wrap items-center gap-2">
-          <input
-            id={`${formId}-token`}
-            class="{inputCls} min-w-[16rem] flex-1 font-mono"
-            type="password"
-            autocomplete="off"
-            aria-label="Token"
-            placeholder="Token from claude setup-token"
-            bind:value={token}
-            disabled={tokenBusy}
-            oninput={() => (tokenMsg = "")}
-            onkeydown={(e) => { if (e.key === "Enter") void saveToken(); }}
-          />
-          <Button variant="secondary" disabled={!token.trim() || tokenBusy} loading={tokenBusy} onclick={saveToken}>Save token</Button>
-          <Button onclick={() => { manual = false; token = ""; if (replacing) replacing = false; }}>Cancel</Button>
+        <Button size="sm" variant="secondary" disabled={tokenBusy} onclick={() => (replacing = true)}>Replace…</Button>
+        {#if status.tokenStored}
+          <Button size="sm" icon aria-label="Remove token" title="Remove token" disabled={tokenBusy} loading={tokenBusy} onclick={askClearToken}><Icon name="x" size={14} /></Button>
+        {/if}
+      </div>
+    {:else}
+      <div class="grid gap-3">
+        <span class="flex flex-wrap items-center gap-2">
+          <SetupTokenRunner onStored={stored} onFailed={loginFailed} />
+        </span>
+        {#if !manual}
+          <span class="flex flex-wrap items-center gap-2">
+            <Button size="xs" onclick={() => (manual = true)}>Paste a token instead</Button>
+            {#if replacing}<Button size="xs" onclick={() => { replacing = manual = false; token = ""; }}>Cancel</Button>{/if}
+          </span>
+        {:else}
+          <span class="flex min-w-0 flex-wrap items-center gap-2">
+            <input
+              id={`${formId}-token`}
+              class="{inputCls} min-w-[min(100%,16rem)] flex-1 font-mono"
+              type="password"
+              autocomplete="off"
+              aria-label="Token"
+              placeholder="Token from claude setup-token"
+              bind:value={token}
+              disabled={tokenBusy}
+              oninput={() => (tokenMsg = "")}
+              onkeydown={(e) => { if (e.key === "Enter") void saveToken(); }}
+            />
+            <Button variant="secondary" disabled={!token.trim() || tokenBusy} loading={tokenBusy} onclick={saveToken}>Save token</Button>
+            <Button onclick={() => { manual = false; token = ""; if (replacing) replacing = false; }}>Cancel</Button>
+          </span>
+        {/if}
+      </div>
+    {/if}
+    {#if tokenMsg}<p role="status" class="text-sm {msgCls[tokenMsgKind]}">{tokenMsg}</p>{/if}
+    <div class="grid gap-1">
+      <span class="flex items-center gap-2 text-sm text-ink">
+        <label class="flex min-w-0 flex-wrap items-center gap-2">
+          <Checkbox bind:checked={apiOn} disabled={apiBusy || !status} onchange={toggleApiKey} />
+          Use an API key instead
+          <span class="font-mono text-sm text-faint">ANTHROPIC_API_KEY</span>
+        </label>
+        <HelpText label="API key" detail="Sandboxed agents get ANTHROPIC_API_KEY from the daemon's environment instead of your Claude plan, billed per token." />
+      </span>
+      {#if status?.useApiKey}
+        <span class="text-sm {status.apiKeySet ? 'text-warn' : 'text-faint'}">
+          {status.apiKeySet ? "Billed per token to the key's account." : "No ANTHROPIC_API_KEY found, so nothing is passed."}
         </span>
       {/if}
+      {#if apiErr}<span role="alert" class="text-sm text-bad">{apiErr}</span>{/if}
     </div>
-  {/if}
-  {#if tokenMsg}<p role="status" class="text-sm {msgCls[tokenMsgKind]}">{tokenMsg}</p>{/if}
-  <div class="grid gap-1">
-    <span class="flex items-center gap-2 text-sm text-ink">
-      <label class="flex items-center gap-2">
-        <Checkbox bind:checked={apiOn} disabled={apiBusy || !status} onchange={toggleApiKey} />
-        Use an API key instead
-        <span class="font-mono text-sm text-faint">ANTHROPIC_API_KEY</span>
-      </label>
-      <HelpText label="API key" detail="Sandboxed agents get ANTHROPIC_API_KEY from the daemon's environment instead of your Claude plan, billed per token." />
-    </span>
-    {#if status?.useApiKey}
-      <span class="text-sm {status.apiKeySet ? 'text-warn' : 'text-faint'}">
-        {status.apiKeySet ? "Billed per token to the key's account." : "No ANTHROPIC_API_KEY found, so nothing is passed."}
-      </span>
-    {/if}
-    {#if apiErr}<span role="alert" class="text-sm text-bad">{apiErr}</span>{/if}
-  </div>
-</SettingsGroup>
+  </SettingsGroup>
+  {#snippet side()}
+    <SettingsGroup title="Status">
+      {#snippet aside()}
+        <Button size="sm" loading={checking} disabled={checking} onclick={() => void load()}>Check again</Button>
+      {/snippet}
+      {#if loadErr}
+        <p role="alert" class="text-sm text-bad">{loadErr}</p>
+      {:else if !status}
+        <p class="text-sm text-faint" role="status">Checking the sandbox…</p>
+      {:else}
+        <ul class="grid gap-2.5 text-sm" aria-label="Sandbox status">
+          {#each rows as r (r.id)}
+            {@const l = look[r.state]}
+            <li class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-1.5 gap-y-0.5" data-sandbox-row={r.id} data-state={r.state}>
+              <span class="pt-0.5 {l.cls}" title={l.word}><Icon name={l.icon} size={14} /></span>
+              <span class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                <span class="text-ink">{r.label}</span>
+                {#if r.term}<span class="min-w-0 truncate font-mono text-faint">{r.term}</span>{/if}
+              </span>
+              {#if r.hint}<span class="col-start-2 text-faint">{r.hint}</span>{/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </SettingsGroup>
+  {/snippet}
+</EditorLayout>

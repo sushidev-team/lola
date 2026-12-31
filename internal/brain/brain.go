@@ -1,7 +1,5 @@
-// Package brain is Lola's bounded, opt-in, headless summarizer (PLAN
-// P5.25). It exists to turn one attacker-influenceable blob of context (a PR
-// diff, failing CI logs, a tmux pane tail) into a short human-facing SUMMARY
-// at a single decision point, and nothing else.
+// Package brain runs Lola's bounded, opt-in headless summaries and structured
+// completions.
 //
 // Hard contract — read before wiring this anywhere:
 //
@@ -15,9 +13,10 @@
 //     retries: on any error or timeout the caller falls back to its generic
 //     template. Callers use one-shot guards or content caches so polling
 //     does not repeatedly summarize unchanged context.
-//   - UNTRUSTED OUTPUT. The context fed to claude is attacker-influenceable,
-//     so the returned string is untrusted text fit only for a notification or
-//     a Linear comment shown to a human. It must NEVER be fed back into the
+//   - Complete requires the entire input and output and refuses overflow.
+//     Callers must validate the structured result before acting on it.
+//   - UNTRUSTED OUTPUT. The context fed to claude is attacker-influenceable.
+//     A summary is for human display. It must NEVER be fed back into the
 //     worker agent (tmux send-keys) — that would be prompt-injection straight
 //     into the control path.
 //
@@ -30,6 +29,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -50,9 +50,10 @@ const (
 	// is truncated with truncMarker so a runaway diff/log can never blow the
 	// prompt (or memory) up.
 	maxContextBytes = 12 * 1024
-	// maxOutputBytes bounds how much of claude's stdout we retain. A summary
-	// is a handful of lines; anything past this is discarded, not buffered.
+	// maxOutputBytes bounds the prefix retained for a short summary.
 	maxOutputBytes = 8 * 1024
+	// A full report can include four tasks and JSON-escaped Unicode text.
+	maxCompleteBytes = 1 << 20
 	// maxStderrBytes bounds retained stderr surfaced in error messages.
 	maxStderrBytes = 4 * 1024
 	// truncMarker terminates a truncated context so the human (and claude)
@@ -69,6 +70,8 @@ var (
 	ErrTimeout = errors.New("brain: summarize timed out")
 	// ErrNonZeroExit: claude ran but exited nonzero.
 	ErrNonZeroExit = errors.New("brain: claude exited nonzero")
+	// ErrOutputTooLarge means Complete discarded an oversized response.
+	ErrOutputTooLarge = errors.New("brain: AI output exceeds 1 MiB")
 )
 
 // Client runs bounded headless claude summaries. The zero value is usable and
@@ -125,42 +128,45 @@ func (c *Client) Available() bool {
 // ErrNotFound / ErrTimeout / ErrNonZeroExit on failure. It makes exactly one
 // attempt with a hard timeout; it never retries.
 func (c *Client) Summarize(ctx context.Context, instruction, contextText string) (string, error) {
-	return c.complete(ctx, instruction, capContext(contextText, maxContextBytes))
+	stdout := &cappedBuffer{cap: maxOutputBytes}
+	if err := c.complete(ctx, instruction, capContext(contextText, maxContextBytes), stdout); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(stdout.String()), nil
 }
 
-// Complete is for structured, validated helper results that require the entire
-// input. Unlike a summary it refuses oversized input instead of truncating it.
-// It retains the same tool-free invocation and bounded output as Summarize.
+// Complete uses the same tool-free invocation as Summarize. It rejects inputs
+// over 128 KiB and outputs over 1 MiB so callers never parse a partial result.
 func (c *Client) Complete(ctx context.Context, instruction, contextText string) (string, error) {
 	if len(contextText) > 128*1024 {
 		return "", errors.New("AI input exceeds 128 KiB; split the changes into a smaller batch")
 	}
-	return c.complete(ctx, instruction, contextText)
-}
-
-func (c *Client) complete(ctx context.Context, instruction, contextText string) (string, error) {
-	var out string
-	var err error
-	if (c.Agent == "" || c.Agent == agent.Claude) && c.Effort == "" && len(c.OmitEnv) == 0 {
-		out, err = runClaude(ctx, c.bin(), c.Dir, c.Model, instruction, contextText, c.timeout())
-	} else {
-		out, err = runHelper(ctx, c.Agent, c.bin(), c.Dir, c.Model, c.Effort, instruction, contextText, c.timeout(), c.OmitEnv)
-	}
-	if err != nil {
+	stdout := &cappedBuffer{cap: maxCompleteBytes}
+	if err := c.complete(ctx, instruction, contextText, stdout); err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(out), nil
+	if stdout.overflow {
+		return "", ErrOutputTooLarge
+	}
+	return strings.TrimSpace(stdout.String()), nil
+}
+
+func (c *Client) complete(ctx context.Context, instruction, contextText string, stdout io.Writer) error {
+	if (c.Agent == "" || c.Agent == agent.Claude) && c.Effort == "" && len(c.OmitEnv) == 0 {
+		return runClaude(ctx, c.bin(), c.Dir, c.Model, instruction, contextText, c.timeout(), stdout)
+	}
+	return runHelper(ctx, c.Agent, c.bin(), c.Dir, c.Model, c.Effort, instruction, contextText, c.timeout(), c.OmitEnv, stdout)
 }
 
 // runClaude is the exec seam. Tests override it to assert the bin, model,
 // instruction (the -p arg), stdin (the context — asserted to NOT be on argv),
 // and timeout WITHOUT running claude. The real implementation applies the
-// hard timeout, streams context on stdin, and bounds the stdout it retains.
+// hard timeout and streams context on stdin and results to the caller's buffer.
 //
 // The `model` parameter is threaded through the seam deliberately: it is the
 // only way an optional `--model` can reach the real argv, since this is a
 // package-level var with no access to the Client value.
-var runClaude = func(ctx context.Context, bin, dir, model, instruction, stdin string, timeout time.Duration) (string, error) {
+var runClaude = func(ctx context.Context, bin, dir, model, instruction, stdin string, timeout time.Duration, stdout io.Writer) error {
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
@@ -168,7 +174,6 @@ var runClaude = func(ctx context.Context, bin, dir, model, instruction, stdin st
 	cmd.Dir = dir
 	cmd.WaitDelay = 2 * time.Second
 	cmd.Stdin = strings.NewReader(stdin) // context on stdin, never argv
-	stdout := &cappedBuffer{cap: maxOutputBytes}
 	stderr := &cappedBuffer{cap: maxStderrBytes}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
@@ -176,14 +181,11 @@ var runClaude = func(ctx context.Context, bin, dir, model, instruction, stdin st
 	// ANTHROPIC_API_KEY). This package never touches that key.
 
 	err := cmd.Run()
-	if e := classifyRunErr(err, cctx.Err(), stderr.String(), timeout); e != nil {
-		return "", e
-	}
-	return stdout.String(), nil
+	return classifyRunErr(err, cctx.Err(), stderr.String(), timeout)
 }
 
 // runHelper keeps helper work bounded and independent of interactive agent settings.
-var runHelper = func(ctx context.Context, kind agent.Kind, bin, dir, model, effort, instruction, stdin string, timeout time.Duration, omitEnv []string) (string, error) {
+var runHelper = func(ctx context.Context, kind agent.Kind, bin, dir, model, effort, instruction, stdin string, timeout time.Duration, omitEnv []string, stdout io.Writer) error {
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	kind = agent.Parse(string(kind))
@@ -199,13 +201,10 @@ var runHelper = func(ctx context.Context, kind agent.Kind, bin, dir, model, effo
 	if len(omitEnv) > 0 {
 		cmd.Env = lolaenv.Omit(cmd.Environ(), omitEnv)
 	}
-	stdout, stderr := &cappedBuffer{cap: maxOutputBytes}, &cappedBuffer{cap: maxStderrBytes}
+	stderr := &cappedBuffer{cap: maxStderrBytes}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	err := cmd.Run()
-	if e := classifyRunErr(err, cctx.Err(), stderr.String(), timeout); e != nil {
-		return "", e
-	}
-	return stdout.String(), nil
+	return classifyRunErr(err, cctx.Err(), stderr.String(), timeout)
 }
 
 func helperArgs(kind agent.Kind, model, effort, instruction string) []string {
@@ -297,18 +296,17 @@ func trimPartialRune(s string) string {
 // discarding) the rest, so a chatty child never blocks on a full pipe while
 // memory stays bounded.
 type cappedBuffer struct {
-	buf bytes.Buffer
-	cap int
+	buf      bytes.Buffer
+	cap      int
+	overflow bool
 }
 
 func (b *cappedBuffer) Write(p []byte) (int, error) {
-	if room := b.cap - b.buf.Len(); room > 0 {
-		if room < len(p) {
-			b.buf.Write(p[:room])
-		} else {
-			b.buf.Write(p)
-		}
+	room := b.cap - b.buf.Len()
+	if len(p) > room {
+		b.overflow = true
 	}
+	b.buf.Write(p[:min(room, len(p))])
 	return len(p), nil
 }
 

@@ -15,7 +15,8 @@ describe("HelpOverlay", () => {
     // Once in Navigation, once in Preview, where it also closes the preview.
     expect(screen.getAllByRole("img", { name: "⌘⇧G" })).toHaveLength(2);
     expect(screen.getByText("Git workspace / previous view")).toBeInTheDocument();
-    expect(screen.getAllByRole("img", { name: "⌘B" })).toHaveLength(2);
+    expect(screen.getByText("Bold selected text")).toBeInTheDocument();
+    expect(screen.getAllByRole("img", { name: "⌘B" })).toHaveLength(3);
     expect(screen.getByRole("img", { name: "⌘⇧E" })).toBeInTheDocument();
     expect(screen.queryByText("x · ⌘⇧K")).not.toBeInTheDocument();
     expect(screen.queryByText("j / k · g / G")).not.toBeInTheDocument();
