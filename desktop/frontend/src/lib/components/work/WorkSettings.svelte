@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { store } from "$lib/store.svelte";
+  import { isWorkerProject } from "$lib/work";
   import { managerAllows, scopeOf, work } from "$lib/work.svelte";
   import { ruleAction, ruleFilter } from "./ticketRules";
   import Button from "../Button.svelte";
@@ -9,7 +10,7 @@
 
   let { project, onOpen }:{project?:string; onOpen:(manager:string,project?:string,rule?:string)=>void}=$props();
   const repo=$derived(project && store.projects.find(p=>p.name===project));
-  const supportsRules=$derived(!repo || repo.kind!=="stack" && !repo.stack);
+  const supportsRules=$derived(!repo || isWorkerProject(repo));
   const managers=$derived(work.data.managers.filter(m=>!project || managerAllows(m,repo || {name:project})));
   const workspace=$derived(work.data.managers.find(m=>m.id==="lola"));
   sharePortraits();
@@ -21,7 +22,7 @@
 <section class="@container grid min-w-0 gap-3" aria-label="Work managers">
   <div class="grid gap-1">
     <h3 class="font-semibold">Managers</h3>
-    <p class="text-sm text-ink-2">{supportsRules ? "Choose a manager to set rules for its To do tickets." : "These managers have access to this project. Ticket rules require a standalone repository."}</p>
+    <p class="text-sm text-ink-2">{supportsRules ? "Choose a manager to set rules for its To do tickets." : "Open an app in this stack to set its ticket rules."}</p>
   </div>
   {#if work.readError}
     <div role="status" class="flex flex-wrap items-center gap-2 text-sm text-orange">

@@ -77,7 +77,7 @@ func (r TicketRule) validate(m *Manager, c Context) error {
 	if !r.Enabled {
 		return nil
 	}
-	// Reuse the standalone worker checks. Publication for this source is
+	// Reuse the single-repository worker checks. Publication for this source is
 	// authorized by the explicit rule, never the dependency-alert report.
 	return m.validateDelivery(c, "worker", r.Destination, true)
 }

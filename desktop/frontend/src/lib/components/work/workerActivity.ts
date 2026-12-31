@@ -39,6 +39,20 @@ export function workerStateText(state:string, delivery:string) {
   return [workerLabel(state),deliveryChipWord(delivery)].filter(Boolean).join(" · ");
 }
 
+// Show the request for this launch, separately from the observed PR state.
+// An empty ticket delivery can also mean revoked access or a linked session.
+export function workerDeliveryLabel(worker:WorkerActivity) {
+  const {ticket,session,steps}=worker;
+  if (ticket.sessions.length===1 && ticket.sessions[0]===session) {
+    if (ticket.delivery==="merge") return "Merge after checks";
+    if (ticket.delivery==="pr") return "PR for review";
+    if (ticket.delivery==="worker") return "Local only";
+  }
+  const launch=steps.find(s=>s.event.launchMode)?.event.launchMode;
+  if (launch==="worker") return "Local only";
+  return launch==="merge" || launch==="pr" ? "PR requested" : "";
+}
+
 export function ticketNote(t:WorkTicket) {
   const state=t.reason && workerState(t.reason);
   return state ? workerStateText(state.agent,state.delivery) : t.reason || (t.after.length ? "After "+t.after.join(", ") : "");

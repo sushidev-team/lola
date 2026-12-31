@@ -75,7 +75,7 @@ Click a property in the list, on a card or in the **Ticket properties** panel to
 Keep the manager that owns the tickets. A **ticket rule** lets that manager start its own **To do** tickets in one project. You can apply it to existing work, future work or tasks produced by a recurring check.
 
 1. Open a **To do** ticket and choose **… → Automate similar tickets**. Lola fills in the manager, project and labels. You can also open a manager’s **Ticket rules** from **Work & managers** in workspace or project settings.
-2. Select a standalone repository. Match **All of these labels** or **Any of these labels**. Lola uses exact, case-sensitive local labels. **All eligible tickets** includes unlabelled work and is available only for local workers.
+2. Select one repository. A stack app can run independently. Selecting it leaves the other apps outside this rule. Match **All of these labels** or **Any of these labels**. Lola uses exact, case-sensitive local labels. **All eligible tickets** includes unlabelled work and is available only for local workers.
 3. Choose how far the worker can go. The permission comes from the saved rule. A label, a prompt or an agent’s confidence alone grants no permission.
 4. Review the matching tickets, set **Runs per day** and **Max workers**, then select **Enable rule**. New rules start off. Saving checks the worker’s repository, branch, agent and environment. Confirm the current tickets and permission. If the selection changed, review it again.
 
@@ -105,6 +105,10 @@ Review suggestions in the conversation, **Automations → Results** or **Work �
 - **Dismiss** records your decision. Repeated titles for the same manager and repository are suppressed while pending. A recurring report also skips an identical title and evidence after a decision. A differently worded suggestion may still be a duplicate.
 
 ### Start selected tickets
+
+**Start work** asks for local work only. A finished session can produce an audit or a local patch without opening a pull request. Open **Overview** in Runs to see the ticket brief, the requested delivery mode and a link back to the ticket. The conversation keeps the original instructions.
+
+To publish from an existing **To do** ticket, set a [ticket rule](#ticket-rules) before launching it. Saving a new rule cannot give an earlier session permission to publish or merge.
 
 Once you decide on every suggestion in a reply, choose **Start all** in the conversation. The button reads **Start remaining** for a subset or **Start work** for one ticket. Uncheck any tasks you want to leave in **To do**. Check each repository, branch, agent and runtime before confirming **Start work**.
 
@@ -174,7 +178,7 @@ Automatic creation and worker modes require a schedule or event trigger, a daily
 
 For Linear, choose one standalone repository under **Linear destination** and select **Check destination**. If the destination changes or creation cannot be confirmed, check **Needs you**. Lola does not automatically resubmit an interrupted batch.
 
-For any **Start work automatically** option, set **Max workers**, choose a standalone **Worker project** with a default branch and select **Check worker**. Review the repository, branch, coding agent and runtime (**Host** or **Docker**). This checks local settings only. Verify permissions, credentials and CI separately. Check the worker again if the project settings change.
+For any **Start work automatically** option, set **Max workers**, choose a single **Worker project** with a default branch and select **Check worker**. Review the repository, branch, coding agent and runtime (**Host** or **Docker**). This checks local settings only. Verify permissions, credentials and CI separately. Check the worker again if the project settings change.
 
 ### Try an automation
 
@@ -202,6 +206,10 @@ Each report allows 20 seconds for up to 12 repositories. A read that fails or ex
 
 ### Unattended dependency fixes
 
+Use the same manager for checks and fixes. In **Automations**, open its scheduled check and choose **Dependency alerts** under **Inputs**. Leave **Web search** off if you only need verified repository alerts. Under **Results → Follow-up tasks**, choose **Open a dependency fix PR** for human review or **Merge dependency fixes after checks** to allow automatic merging. Select the app, check the worker and confirm the scope when saving. A stack app runs in its own checkout. Changes to stack membership require a new check.
+
+**Preview run** shows eligible fixes. The next scheduled check creates a new fix ticket if needed. Avoid running a separate ticket rule for the same updates. Changing modes applies to future work.
+
 Both PR modes require a configured GitHub repository and **Dependency alerts**. Set **Minimum severity** (initially **High and critical**). The daemon reads open alerts for the selected repository and stops if it cannot verify the full list. Lola selects fixes from GitHub alert data. Prompts and web findings can inform the report but cannot select packages for publication.
 
 Lola groups up to six new eligible alerts per run, highest severity first. Each needs a known patched version and a supported manifest or lockfile. Unsupported or incomplete alerts need manual review. Lola skips alerts already assigned to an automatic fix and avoids overlapping fixes for one project. Check the existing ticket if an attempt fails.
@@ -228,7 +236,7 @@ While permission remains active, Lola closes the ticket when GitHub confirms the
 
 **Runs per day** counts automatic checks, incoming plans and tickets queued by ticket rules across the manager, including failed attempts. Choose 1–96 for event triggers, automatic planning, task creation or worker launches. Simple scheduled reports and proposals allow 0 for unlimited runs. The count resets at midnight UTC. Editing settings does not refill it. Manual requests and the time workers spend coding do not use this limit.
 
-**Max workers** limits concurrent Work launches and active coding sessions across this manager's tickets and plans. Choose 1–16 for automatic workers. Otherwise **Default** (`--worker-cap 0`) leaves capacity to workspace and project limits. Those limits always apply. For example, a run can queue four tickets with **Max workers** set to one. Each waits for a slot. Ordinary Linear dispatch and manual Best-of keep their own capacity rules.
+**Max workers** limits concurrent Work launches and active coding sessions across this manager's tickets and plans. An idle worker without a PR still occupies a slot, even if its last turn shows **Done**. Choose 1–16 for automatic workers. Otherwise **Default** (`--worker-cap 0`) leaves capacity to workspace and project limits. Those limits always apply. For example, a run can queue four tickets with **Max workers** set to one. Each waits for a slot. Ordinary Linear dispatch and manual Best-of keep their own capacity rules.
 
 **Plan usage** shows account-wide consumption and reset times reported by Claude and Codex when available. It includes activity outside this manager. These meters are informational. Missing usage data does not mean that the account has unlimited access.
 

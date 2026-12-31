@@ -1148,6 +1148,7 @@ describe("Manager proposals", () => {
     expect(dialog.queryByText(/^LOL-4 ·/)).toBeNull();
     expect(dialog.getAllByText(/ · Host$/)).toHaveLength(1);
     expect(dialog.getByText("3 of 3 selected")).toBeVisible();
+    expect(dialog.getByText("Local only · No PR")).toBeVisible();
     const boxes=dialog.getAllByRole("checkbox");
     for (const box of boxes) await fireEvent.click(box);
     expect(dialog.getByText("0 of 3 selected")).toBeVisible();

@@ -49,6 +49,9 @@ func (x *Image) Eligibility(t *Ticket, c Context) string {
 			if attempt.Result == "" || live.HoldsSlot || unseen {
 				active++
 				if active >= m.WorkerCap {
+					if m.WorkerCap == 1 && live.HoldsSlot {
+						return "Waiting for a worker slot · " + owner.ID + " has an open session"
+					}
 					return "Waiting for manager capacity"
 				}
 			}
@@ -126,6 +129,13 @@ func (x *Image) BeginLaunch(id string, rev int, a Attempt, c Context) error {
 	}
 	x.Touch(t, c.Now)
 	x.Add(c.Now, t.Manager, t.ID, "status", "Starting "+a.Agent+" on "+a.Branch, a.Session)
+	// Both manual and scheduled tickets can have a "start" decision. Keep
+	// what we asked this particular worker to do even after a revocation.
+	mode := t.Delivery
+	if mode == "" {
+		mode = "worker"
+	}
+	x.Events[len(x.Events)-1].LaunchMode = mode
 	return nil
 }
 

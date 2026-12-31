@@ -46,7 +46,10 @@ func (m Manager) validateDelivery(c Context, mode string, target Destination, en
 		target.Severity = ""
 	}
 	p := c.Projects[target.Repository]
-	if p.ID == "" || p.IsStack || p.Stack != "" || !m.Allows(p) || p.Fingerprint == "" || p.Agent == "" || p.Base == "" || WorkerDestination(p) != target {
+	// Work checks out one repository, including when it belongs to a stack.
+	// The parent has no checkout. The member's fingerprint binds membership,
+	// and Allows rechecks exclusions for both the app and its parent.
+	if p.ID == "" || p.IsStack || !m.Allows(p) || p.Fingerprint == "" || p.Agent == "" || p.Base == "" || WorkerDestination(p) != target {
 		return errors.New("check the worker repository again. Its scope or configuration changed")
 	}
 	return nil

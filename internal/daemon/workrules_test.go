@@ -11,9 +11,12 @@ import (
 )
 
 func TestWorkTicketRules(t *testing.T) {
-	for _, tc := range []string{"worker", "pr", "merge", "future ticket", "disabled", "paused", "bad base", "no remote", "config changed", "old client", "changed during pin", "unhealthy", "no label", "wrong agent", "overlap", "over budget", "manual", "highest priority"} {
+	for _, tc := range []string{"worker", "pr", "merge", "future ticket", "disabled", "paused", "bad base", "no remote", "config changed", "old client", "changed during pin", "unhealthy", "no label", "wrong agent", "overlap", "over budget", "manual", "highest priority", "stack member"} {
 		t.Run(tc, func(t *testing.T) {
 			d, nat, apply := workFixture(t)
+			if tc == "stack member" {
+				workStackFixture(d)
+			}
 			p := d.cfg.ProjectByName("nori")
 			p.Repo = "acme/nori"
 			p.DefaultBranch = "trunk"
@@ -39,6 +42,9 @@ func TestWorkTicketRules(t *testing.T) {
 				refs = []work.TicketRef{{ID: "LOL-1", Rev: 1}}
 			}
 			m := *d.workStore.View().Managers[0]
+			if tc == "stack member" {
+				m.Projects = []string{"nori"}
+			}
 			m.DailyRuns, m.WorkerCap = 1, 1
 			m.Capabilities = &work.Capabilities{}
 			r := work.TicketRule{ID: "ticket-1", Enabled: true, Destination: work.WorkerDestination(workProject(d.cfg, *p)), Mode: "merge", Files: []string{"docs/help.md"}, Labels: []string{"docs", "approved"}}
@@ -109,7 +115,7 @@ func TestWorkTicketRules(t *testing.T) {
 			}
 			x := d.workStore.View()
 			calls := nat.manualAgentCalls()
-			if !slices.Contains([]string{"worker", "pr", "merge", "over budget", "highest priority", "future ticket"}, tc) {
+			if !slices.Contains([]string{"worker", "pr", "merge", "over budget", "highest priority", "future ticket", "stack member"}, tc) {
 				if len(calls) != 0 || x.Tickets[0].State != "draft" || len(x.Attempts) > 0 || x.Managers[0].RunsUsed != 0 || len(x.Deliveries) != 0 {
 					t.Fatal("unsafe start", calls, x.Tickets[0])
 				}

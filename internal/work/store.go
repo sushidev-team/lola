@@ -101,6 +101,7 @@ type Ticket struct {
 }
 
 type Event struct {
+	LaunchMode string             `json:"launchMode,omitempty"` // request at launch, never a delivery grant
 	Findings   []research.Finding `json:"findings,omitempty"`
 	ReportID   int                `json:"reportId,omitempty"`
 	ReportOnly bool               `json:"reportOnly,omitempty"`
@@ -333,6 +334,7 @@ func (x *Image) Public() Snapshot {
 	}
 	for _, e := range x.Events[max(0, len(x.Events)-200):] {
 		if e.Kind == "status" && e.Session != "" {
+			e.LaunchMode = ""
 			out.Events = append(out.Events, e)
 		}
 	}

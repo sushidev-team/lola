@@ -20,8 +20,8 @@ func (d *Daemon) previewWorker(id string) protocol.Response {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	p := d.cfg.ProjectByName(id)
-	if d.cfgErr != "" || p == nil || p.InStack() || p.IsStack() || p.DefaultBranch == "" {
-		return protocol.Response{Error: "Choose a standalone repository with a default branch"}
+	if d.cfgErr != "" || p == nil || p.IsStack() || p.DefaultBranch == "" {
+		return protocol.Response{Error: "Choose a repository with a default branch. For a stack, select one app."}
 	}
 	repo := ""
 	if repoSlugRe.MatchString(p.Repo) {
@@ -39,7 +39,7 @@ func (d *Daemon) pinWorker(ctx context.Context, q work.Turn, c work.Context) err
 	checked := q.Destination
 	checked.Severity = ""
 	dir := d.managerSource(p)
-	if dir == "" || p.Base == "" || p.Stack != "" || checked != work.WorkerDestination(p) {
+	if dir == "" || p.Base == "" || p.IsStack || checked != work.WorkerDestination(p) {
 		return errors.New("worker project changed. Check its settings again")
 	}
 	read, cancel := context.WithTimeout(ctx, 4*time.Second)
@@ -62,7 +62,7 @@ func (d *Daemon) dependencyPatch(ctx context.Context, q work.Turn, snapshot *wor
 	checked := q.Destination
 	checked.Severity = ""
 	m := snapshot.Manager(q.Manager)
-	if m == nil || !q.UsesAlerts(m) || !m.Allows(p) || p.Stack != "" || p.IsStack || checked != work.WorkerDestination(p) {
+	if m == nil || !q.UsesAlerts(m) || !m.Allows(p) || p.IsStack || checked != work.WorkerDestination(p) {
 		return nil, nil, errors.New("check the automation’s dependency alert access and worker project")
 	}
 	d.mu.Lock()

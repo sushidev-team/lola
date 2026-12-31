@@ -135,6 +135,7 @@ it("offers retry only inside Start, unchecked each time, and pins the reviewed r
   expect(scope).toHaveTextContent(first.title);
   expect(scope).toHaveTextContent("Codex");
   expect(dialog.getByText("Launch 1 of 2")).toBeVisible();
+  expect(dialog.getByText("Local only · No PR")).toBeVisible();
   expect(dialog.queryByText(/worktree alone/)).toBeNull();
   await fireEvent.click(dialog.getByRole("button",{name:"More about permissions and costs"}));
   expect(screen.getByRole("note",{name:"permissions and costs"})).toHaveTextContent("Agent usage may incur charges");

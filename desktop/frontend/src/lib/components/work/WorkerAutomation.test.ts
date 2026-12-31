@@ -26,7 +26,7 @@ beforeEach(()=>{
   work.reset();
   store.projects=[project,
     {...project,name:"stack",label:"Stack",kind:"stack"},
-    {...project,name:"backend",label:"Backend",stack:"stack"}];
+    {...project,name:"backend",label:"Backend",stack:"stack",repo:"shop/backend"}];
 });
 afterEach(()=>{
   cleanup();
@@ -62,9 +62,10 @@ it("checks a standalone project and pins the local worker before saving",async()
   expect(screen.getByLabelText("Runs per day")).toHaveValue(1);
   expect(screen.getByLabelText("Max workers")).toHaveDisplayValue("1");
   const projectField=screen.getByLabelText("Worker project");
-  expect(projectField).toHaveValue("api");
+  expect(projectField).toHaveValue("");
   expect(within(projectField).queryByText("Stack")).toBeNull();
-  expect(within(projectField).queryByText("Backend")).toBeNull();
+  expect(within(projectField).getByText("Backend")).toBeInTheDocument();
+  await fireEvent.change(projectField,{target:{value:"api"}});
   expect(save()).toBeDisabled();
   await check();
   expect(actions()).toEqual([{op:"previewWorker",task:{project:"api"}}]);
@@ -82,7 +83,7 @@ it("checks a standalone project and pins the local worker before saving",async()
 });
 
 it.each(["pr","merge"])("requires access and explicit approval for %s on one verified repository",async output=>{
-  const results=await openAutomation({dailyRuns:3,workerCap:2});
+  const results=await openAutomation({all:false,projects:["api"],dailyRuns:3,workerCap:2});
   await fireEvent.change(results,{target:{value:output}});
   expect(screen.getByLabelText("Minimum severity")).toHaveDisplayValue("High and critical");
   expect(screen.getByLabelText("Read dependency alerts")).not.toBeChecked();
@@ -110,8 +111,34 @@ it.each(["pr","merge"])("requires access and explicit approval for %s on one ver
     destination:{...preview.destination,severity:"critical"}}});
 });
 
+it("supports a single stack app for dependency fixes without offering it as a Linear destination",async()=>{
+  const results=await openAutomation({all:false,projects:["backend"],capabilities:{dependabot:true}});
+  await fireEvent.change(results,{target:{value:"merge"}});
+  expect(screen.getByLabelText("Worker project")).toHaveValue("backend");
+  expect(screen.getByText(/Preview run starts no worker/)).toBeVisible();
+  write.mockRejectedValueOnce(new Error("Choose a standalone repository with a default branch"));
+  await fireEvent.click(screen.getByText("Check worker"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Restart the updated Lola daemon");
+  expect(save()).toBeDisabled();
+  await fireEvent.change(results,{target:{value:"linear"}});
+  const field=screen.getByLabelText("Linear destination");
+  expect(field).toHaveValue("");
+  expect(within(field).queryByText("Backend")).toBeNull();
+  expect(screen.getByText("Check destination")).toBeDisabled();
+  await fireEvent.change(results,{target:{value:"merge"}});
+  const app={...preview,repo:"shop/backend",destination:{...preview.destination,repository:"backend"}};
+  await check(app);
+  await fireEvent.click(save());
+  const dialog=await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent("shop/backend");
+  expect(dialog).not.toHaveTextContent("shop/api");
+  await fireEvent.click(within(dialog).getByText("Allow merges and save"));
+  expect(actions().at(-1)).toMatchObject({op:"saveManager",manager:{output:"merge",workerCap:1,
+    destination:{...app.destination,severity:"high"}}});
+});
+
 it("invalidates a checked worker after a scope change and drops the target when returning to review",async()=>{
-  const results=await openAutomation();
+  const results=await openAutomation({all:false,projects:["api"]});
   await fireEvent.change(results,{target:{value:"worker"}});
   await check();
   expect(save()).toBeEnabled();

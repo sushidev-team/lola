@@ -20,7 +20,15 @@ import (
 
 func deliveryFixture(t *testing.T, mode string) (*Daemon, *fakeGitHub, session.Session) {
 	t.Helper()
+	return deliveryProjectFixture(t, mode, false)
+}
+
+func deliveryProjectFixture(t *testing.T, mode string, member bool) (*Daemon, *fakeGitHub, session.Session) {
+	t.Helper()
 	d, _, apply := workFixture(t)
+	if member {
+		workStackFixture(d)
+	}
 	d.listTmuxSessions = nil
 	(&fakeReactSeams{}).install(d)
 	p := d.cfg.ProjectByName("nori")
@@ -82,9 +90,10 @@ func deliveryFixture(t *testing.T, mode string) (*Daemon, *fakeGitHub, session.S
 }
 
 func TestWorkDeliveryConfirmedBeforeCleanup(t *testing.T) {
-	for _, mode := range []string{"merge", "pr"} {
-		t.Run(mode, func(t *testing.T) {
-			d, gh, s := deliveryFixture(t, mode)
+	for _, name := range []string{"merge", "pr", "app merge", "app pr"} {
+		t.Run(name, func(t *testing.T) {
+			mode, member := strings.CutPrefix(name, "app ")
+			d, gh, s := deliveryProjectFixture(t, mode, member)
 			d.cfg.Reactions.Merged.Auto = true
 			// A grant works with the general queue off. Turning it on must
 			// never upgrade a PR-only grant, even after approval.

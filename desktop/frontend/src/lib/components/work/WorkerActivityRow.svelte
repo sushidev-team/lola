@@ -4,7 +4,7 @@
   import { agentName } from "$lib/homerows";
   import { agoPhrase, exactTime } from "$lib/time";
   import { attention, deliveryChipWord, deliveryText } from "$lib/theme";
-  import { workerLabel, workerState, type WorkerActivity } from "./workerActivity";
+  import { workerDeliveryLabel, workerLabel, workerState, type WorkerActivity } from "./workerActivity";
   import TicketSessionTools from "./TicketSessionTools.svelte";
   import Button from "../Button.svelte";
   import Icon from "../Icon.svelte";
@@ -27,6 +27,7 @@
   const needsYou=$derived(!pending && (work.waiting.some(w=>w.id===worker.session) || attention(agentState,delivery)));
   const label=$derived(worker.failure ? "Needs review" : approved ? "Approved" : pending ? "Queued" : workerLabel(agentState));
   const automatic=$derived(first.run==="Ticket rule · "+ticket.id && first.outcome==="Queued");
+  const requested=$derived(workerDeliveryLabel(worker));
   const tone=$derived(worker.failure ? "text-bad" : needsYou ? "text-orange" :
     pending || agentState==="idle" || agentState==="dead" || agentState==="exited" ? "text-faint" : "text-accent-ink");
   let expanded=$state(false);
@@ -47,7 +48,8 @@
         <span class="font-medium">{approved ? "Start" : name}{worker.retry ? " · Retry" : ""}</span>
         <span class={"rounded px-1.5 py-0.5 text-sm font-medium "+tone+(worker.failure || needsYou ? " bg-orange/10" : pending || agentState==="starting" || agentState==="working" ? " bg-accent/10" : " bg-sel")}>{label}</span>
         {#if automatic}<span class="text-sm text-ink-2">Ticket rule</span>{/if}
-        {#if pr}<span class={"text-sm "+deliveryText(delivery)}>{pr}</span>{/if}
+        {#if pr}<span class={"text-sm "+deliveryText(delivery)}>{pr}</span>
+        {:else if requested && !worker.failure}<span class="text-sm text-ink-2">{requested}</span>{/if}
         <time class="text-sm text-faint" datetime={first.at} title={exactTime(first.at)}>{agoPhrase(first.at)}</time>
       </div>
       {#if branch}

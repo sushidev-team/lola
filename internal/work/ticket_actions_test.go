@@ -312,7 +312,7 @@ func TestWorkerAccessCanBeWithdrawn(t *testing.T) {
 	if held.routineHold() == nil || held.validateDelivery(c, held.Output, held.Destination, true) == nil {
 		t.Error("revoked permission still valid")
 	}
-	for _, field := range []string{"agent", "base", "scope", "capabilities"} {
+	for _, field := range []string{"agent", "base", "scope", "capabilities", "stack parent", "excluded stack", "excluded member", "sibling only"} {
 		t.Run(field, func(t *testing.T) {
 			p := c.Projects["client"]
 			v := m
@@ -326,6 +326,14 @@ func TestWorkerAccessCanBeWithdrawn(t *testing.T) {
 				v.All, v.Projects = false, []string{"other"}
 			case "capabilities":
 				v.Capabilities = nil
+			case "stack parent":
+				p.IsStack = true
+			case "excluded stack":
+				p.Stack, v.Exclude = "suite", []string{"suite"}
+			case "excluded member":
+				p.Stack, v.Projects, v.All, v.Exclude = "suite", []string{"suite"}, false, []string{p.ID}
+			case "sibling only":
+				p.Stack, v.Projects, v.All = "suite", []string{"server"}, false
 			}
 			if v.validateDelivery(Context{Projects: map[string]Project{p.ID: p}}, v.Output, WorkerDestination(p), true) == nil {
 				t.Error("allowed incomplete grant")

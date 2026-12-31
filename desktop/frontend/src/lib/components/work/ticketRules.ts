@@ -1,4 +1,5 @@
 import type { ProjectInfo } from "$lib/store.svelte";
+import { isWorkerProject } from "$lib/work";
 import type { Destination, TicketRule, WorkManager, WorkTicket, WorkerPreview } from "$lib/work";
 import { checkedWorker } from "./automations";
 
@@ -48,8 +49,8 @@ export function serializeRule(r:RuleDraft):TicketRule {
 }
 
 export function ruleIssue(r:RuleDraft, rules:RuleDraft[], scoped:ProjectInfo[]) {
-  const project=scoped.find(p=>p.name===r.repository && p.kind!=="stack" && !p.stack);
-  if (!r.repository || r.enabled && !project) return "Choose a standalone project the manager can access.";
+  const project=scoped.find(p=>p.name===r.repository && isWorkerProject(p));
+  if (!r.repository || r.enabled && !project) return "Choose a repository this manager can access.";
   if (r.enabled && r.mode!=="worker" && !project?.repo) return "Connect a GitHub repository to publish pull requests.";
   if (r.match==="project" && r.mode!=="worker") return "Select labels for pull requests.";
   if (r.match!=="project" && (!r.labels.length || r.labels.length>20 || r.labels.some(l=>!l.trim() || l.length>80))) return "Choose 1–20 ticket labels.";

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sushidev-team/lola/internal/config"
 	"github.com/sushidev-team/lola/internal/hub"
 	"github.com/sushidev-team/lola/internal/work"
 )
@@ -18,10 +19,29 @@ func workAlertJSON(number int, severity, file, fixed string) string {
 	return fmt.Sprintf(`{"number":%d,"state":"open","dependency":{"manifest_path":%q,"package":{"ecosystem":"npm","name":"dep-%d"}},"security_advisory":{"ghsa_id":"GHSA-2c2p-3r4m-9p3q","severity":%q,"summary":"UNTRUSTED DESCRIPTION"},"security_vulnerability":{"vulnerable_version_range":"< 2.0.0","first_patched_version":{"identifier":%q}}}`, number, file, number, severity, fixed)
 }
 
+func workStackFixture(d *Daemon) {
+	d.cfg.Projects = append(d.cfg.Projects, config.Project{Name: "suite", Kind: config.ProjectKindStack, DefaultBranch: "main"})
+	for _, id := range []string{"nori", "donso"} {
+		d.cfg.ProjectByName(id).Stack = "suite"
+	}
+}
+
+func TestWorkWorkerRefusesStackParent(t *testing.T) {
+	d, _, _ := workFixture(t)
+	workStackFixture(d)
+	if r := workRequest(d, work.Change{Op: "previewWorker", Task: work.Task{Project: "suite"}}); r.OK {
+		t.Fatal("stack parent offered as a worker project")
+	}
+}
+
 func TestWorkAutomationToWorker(t *testing.T) {
-	for _, tc := range []string{"worker", "pr", "merge", "manual", "pause", "duplicate", "no patch", "malformed", "scope changed", "bad base", "wrong target", "unknown alerts", "named"} {
+	for _, tc := range []string{"worker", "pr", "merge", "manual", "pause", "duplicate", "no patch", "malformed", "scope changed", "bad base", "wrong target", "unknown alerts", "named", "app pr", "app merge"} {
 		t.Run(tc, func(t *testing.T) {
 			d, nat, apply := workFixture(t)
+			member := tc == "app pr" || tc == "app merge"
+			if member {
+				workStackFixture(d)
+			}
 			p := d.cfg.ProjectByName("nori")
 			p.Repo = "acme/nori"
 			p.DefaultBranch = "main"
@@ -33,8 +53,11 @@ func TestWorkAutomationToWorker(t *testing.T) {
 			if tc == "worker" || tc == "wrong target" {
 				m.Output, m.Dependabot = "worker", false
 			}
-			if tc == "pr" {
-				m.Output = tc
+			if member {
+				m.Projects = []string{"nori"}
+			}
+			if tc == "pr" || tc == "app pr" {
+				m.Output = "pr"
 			}
 			preview := workRequest(d, work.Change{Op: "previewWorker", Task: work.Task{Project: p.Name}})
 			var target struct {
@@ -161,6 +184,11 @@ func TestWorkAutomationToWorker(t *testing.T) {
 				t.Fatalf("unexpected launch: %+v %v", calls, d.workStore.View().Tickets[0])
 			}
 			prompt := calls[0].prompt
+			if !slices.ContainsFunc(d.workStore.View().Events, func(e work.Event) bool {
+				return e.Ticket == ticket.ID && e.Session == calls[0].id && e.LaunchMode == ticket.Delivery
+			}) {
+				t.Fatal("missing delivery mode on worker launch", ticket.Delivery)
+			}
 			if tc == "worker" {
 				if !strings.Contains(prompt, "Keep the patch local") || ticket.Delivery != "worker" {
 					t.Fatal(prompt)
@@ -180,6 +208,21 @@ func TestWorkAutomationToWorker(t *testing.T) {
 			grant, ok := d.workDelivery(s)
 			if !ok || grant.Ticket != ticket.ID || len(grant.Alerts) != 1 || !slices.Equal(grant.Manifests, []string{"web/package.json"}) || (tc == "named" && grant.Report != "Patch") {
 				t.Fatal("no scoped delivery", grant, d.workStore.View().Attempts)
+			}
+			if member {
+				if grant.Project.Stack != "suite" || grant.Mode != m.Output || m.Allows(workProject(d.cfg, *d.cfg.ProjectByName("donso"))) {
+					t.Fatal("delivery did not stay scoped to the selected app", grant)
+				}
+				stack := s
+				stack.Stack = true
+				if _, ok := d.workDelivery(stack); ok {
+					t.Fatal("a stack session inherited a single app's permission")
+				}
+				p.Stack = ""
+				if _, ok := d.workDelivery(s); ok {
+					t.Fatal("a change in stack membership retained publication permission")
+				}
+				p.Stack = "suite"
 			}
 			apply(work.Change{Op: "cancel", TicketID: ticket.ID})
 			if _, ok := d.workDelivery(s); ok {

@@ -6,11 +6,11 @@
   import { DaemonService } from "@bindings/desktop";
   import { confirm } from "$lib/confirm.svelte";
   import { store, type ProjectInfo } from "$lib/store.svelte";
-  import { reportOutput, type Destination, type ManagerCapabilities, type ReportOutput } from "$lib/work";
+  import { isWorkerProject, reportOutput, type Destination, type ManagerCapabilities, type ReportOutput } from "$lib/work";
   import { agentName } from "$lib/ssh";
   import TicketLabels from "./TicketLabels.svelte";
   import { matchesRule, ruleAction, type RuleDraft } from "./ticketRules";
-  import { checkedWorker, needsDestination, placeholderIn, publishes, severities, usesWorker, type ReportDraft } from "./automations";
+  import { checkedWorker, needsDestination, placeholderIn, publishes, severities, usesWorker, workerCheckError, type ReportDraft } from "./automations";
   let { rules=[], report=$bindable(), grants, manageAccess, scoped, ensureWorkerLimits }:{
     rules?:RuleDraft[]; report:ReportDraft; grants:ManagerCapabilities; manageAccess:(source:keyof ManagerCapabilities)=>void; scoped:ProjectInfo[];
     ensureWorkerLimits:()=>void;
@@ -18,11 +18,12 @@
 
   let busy = $state(false);
   let error = $state("");
-  const repos = $derived(scoped.filter(p=>p.kind!=="stack" && !p.stack));
-  const github = $derived(repos.filter(p=>p.repo));
+  const workers = $derived(scoped.filter(isWorkerProject));
+  const linear = $derived(workers.filter(p=>!p.stack));
+  const github = $derived(workers.filter(p=>p.repo));
   const worker = $derived(usesWorker(report.output));
   const publish = $derived(publishes(report.output));
-  const targets = $derived(publish ? github : repos);
+  const targets = $derived(publish ? github : worker ? workers : linear);
   const inScope = $derived(targets.some(p=>p.name===report.repository));
   const manual = $derived(report.timing.trigger==="manual");
   const sources = [
@@ -38,9 +39,12 @@
   }
   function changeOutput(output:ReportOutput) {
     resetCheck();
-    if (!usesWorker(output)) return;
+    if (!usesWorker(output)) {
+      if (output==="linear" && !linear.some(p=>p.name===report.repository)) report.repository="";
+      return;
+    }
     ensureWorkerLimits();
-    const options=publishes(output) ? github : repos;
+    const options=publishes(output) ? github : workers;
     if (!options.some(p=>p.name===report.repository)) report.repository=options.length===1 ? options[0].name : "";
     if (publishes(output)) {
       report.dependabot=true;
@@ -65,7 +69,9 @@
       const target=JSON.parse(raw) as Destination;
       if (!target.token || !target.team || target.repository!==project) throw new Error("Cannot verify this Linear team.");
       subject.destination=target;
-    } catch (e) { error=String(e); }
+    } catch (e) {
+      error=usesWorker(output) ? workerCheckError(e,store.projectByName(project)) : String(e);
+    }
     finally {busy=false;}
   }
   function retirePages() {
@@ -181,7 +187,7 @@
       <label class="min-w-0 flex-1">Linear destination
         <Select bind:value={report.repository} required disabled={busy} onchange={resetCheck}>
           <option value="">Choose a repository</option>
-          {#each repos as p (p.name)}<option value={p.name}>{store.displayNameFor(p.name)}</option>{/each}
+          {#each linear as p (p.name)}<option value={p.name}>{store.displayNameFor(p.name)}</option>{/each}
         </Select>
       </label>
       <Button variant="secondary" size="md" disabled={!report.repository || busy || !inScope} loading={busy} onclick={check}>Check destination</Button>
@@ -191,18 +197,18 @@
     {:else if error}
       <p role="alert" class="text-orange">{error}</p>
     {:else}
-      <p class="text-sm text-faint">{repos.length ? "Check the team and project before saving. Only this repository can receive issues." : "Select a standalone project with a Linear team in the manager’s scope."}</p>
+      <p class="text-sm text-faint">{linear.length ? "Check the team and project before saving. Only this repository can receive issues." : "Select a standalone project with a Linear team in the manager’s scope."}</p>
     {/if}
   {:else if worker}
     {#if !manual}
       <p class="text-sm text-ink-2">
         {#if publish}
-          Group fixable GitHub alerts into one PR per run. Workers are asked to edit only manifests and lockfiles.
-          {report.output==="merge" ? "Lola can merge it after checks pass." : "You decide when to merge."}
+          One PR per run for fixable GitHub alerts. Only manifests and lockfiles may change.
+          {report.output==="merge" ? "Lola waits for passing CI, required reviews and resolved threads." : "You decide when to merge."}
         {:else}
           Queue up to four tasks per run in one project. Workers make local changes for review.
         {/if}
-        Preview run leaves the schedule unchanged.
+        Preview run starts no worker.
       </p>
     {/if}
     <div class="flex flex-wrap items-end gap-2">
@@ -224,7 +230,7 @@
     {#if error}
       <p role="alert" class="text-orange">{error}</p>
     {:else if !targets.length}
-      <p class="text-sm text-orange">Give this manager access to a standalone project{publish ? " with a GitHub repository" : ""} in Settings.</p>
+      <p class="text-sm text-orange">Give this manager access to a project{publish ? " with a GitHub repository" : ""} in Settings.</p>
     {:else if report.destination && !needsDestination(report,scoped)}
       <div role="status" class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-2 [overflow-wrap:anywhere]">
         <span class="inline-flex min-w-0 items-center gap-1">

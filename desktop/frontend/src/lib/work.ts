@@ -10,6 +10,11 @@ export type Finding = { name:string; url:string; details:string; new?:boolean };
 export type ReportOutput = "" | "review" | "lola" | "linear" | "worker" | "pr" | "merge";
 export type WorkerPreview = { destination:Destination; repo:string; sandboxed:boolean };
 export type Destination = { agent?:string; branch?:string; severity?:string; repository:string; team:string; project:string; token:string };
+// Single-repository workers can use an app in a stack. The parent has no
+// checkout. Linear routing still requires an independent polling project.
+export function isWorkerProject(p:{kind?:string}) {
+  return p.kind!=="stack";
+}
 export function manualRunLabel(output?:ReportOutput) {
   if (output==="worker" || output==="pr" || output==="merge") return "Preview run";
   return output==="linear" || output==="lola" ? "Run once for review" : "Run once";
@@ -153,6 +158,7 @@ export type WorkTicket = {
 };
 
 export type WorkEvent = {
+  launchMode?:WorkTicket["delivery"];
   findings?:Finding[];
   reportName?:string;
   reportId?:number;

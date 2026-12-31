@@ -70,7 +70,7 @@ it("saves a disabled rule without requesting permission or starting a worker",as
   const projectField=screen.getByLabelText("Project");
   expect(projectField).toHaveValue("api");
   expect(within(projectField).queryByText("Stack")).toBeNull();
-  expect(within(projectField).queryByText("Backend")).toBeNull();
+  expect(within(projectField).getByText("Backend")).toBeInTheDocument();
   await fireEvent.click(button("Add label Dependencies"));
   expect(screen.getByText(sample.title)).toBeInTheDocument();
   await fireEvent.click(save());
@@ -80,7 +80,7 @@ it("saves a disabled rule without requesting permission or starting a worker",as
 });
 
 it("previews the exact merge scope, checked worker and eligible ticket revisions before saving",async()=>{
-  await openRules({},{rule:"new"},[sample,{...sample,id:"LOL-43",title:"Manual",manualOnly:true},
+  await openRules({},{project:"api",rule:"new"},[sample,{...sample,id:"LOL-43",title:"Manual",manualOnly:true},
     {...sample,id:"LOL-44",title:"Wrong case",labels:["security"]},{...sample,id:"LOL-45",title:"Other project",projects:["backend"]}]);
   await fireEvent.click(screen.getByLabelText("Enable rule"));
   expect(screen.getByLabelText("Runs per day")).toHaveValue(1);
@@ -110,7 +110,7 @@ it("previews the exact merge scope, checked worker and eligible ticket revisions
 });
 
 it("holds an ambiguous match and restricts project-wide rules to local work",async()=>{
-  await openRules({ticketRules:[saved],workerCap:1,dailyRuns:4},{rule:"new"});
+  await openRules({ticketRules:[saved],workerCap:1,dailyRuns:4},{project:"api",rule:"new"});
   await fireEvent.click(screen.getByLabelText("Enable rule"));
   await fireEvent.change(screen.getByLabelText("Match"),{target:{value:"project"}});
   expect(button("Merge after checks")).toBeDisabled();
@@ -146,8 +146,8 @@ it("never silently replaces a saved approval after a repository change",async()=
   expect(actions().every(a=>a.op==="previewWorker")).toBe(true);
 });
 
-it("uses this ticket’s project and labels as an inactive starting point and returns to the ticket",async()=>{
-  const data=JSON.stringify({version:1,managers:[{id:"m1",name:"Security",all:true,rev:1}],tickets:[sample]});
+it.each(["api","backend"])("opens an inactive rule with the ticket’s project and labels for %s",async project=>{
+  const data=JSON.stringify({version:1,managers:[{id:"m1",name:"Security",all:true,rev:1}],tickets:[{...sample,projects:[project]}]});
   read.mockResolvedValue(data);
   write.mockResolvedValue(data);
   nav.goWork();
@@ -157,7 +157,7 @@ it("uses this ticket’s project and labels as an inactive starting point and re
   render(ConfirmDialog);
   await fireEvent.click(await screen.findByRole("button",{name:"More ticket actions"}));
   await fireEvent.click(screen.getByText("Automate similar tickets"));
-  expect(await screen.findByLabelText("Project")).toHaveValue("api");
+  expect(await screen.findByLabelText("Project")).toHaveValue(project);
   expect(button("Remove Dependencies")).toBeInTheDocument();
   expect(button("Remove Security")).toBeInTheDocument();
   expect(screen.getByLabelText("Enable rule")).not.toBeChecked();

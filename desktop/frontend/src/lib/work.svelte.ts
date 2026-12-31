@@ -7,6 +7,7 @@ import { store } from "./store.svelte";
 import { nav } from "./nav.svelte";
 import { confirm, type ConfirmRequest } from "./confirm.svelte";
 import { contentError, sameContent, ticketContent, type TicketContent, type TicketEdit } from "./components/work/ticketContent";
+import { isWorkerProject } from "./work";
 import type { AutomationTemplate, LinearPreview, WorkProposal, ProposalTask, WorkChange, WorkEvent, WorkManager, WorkSnapshot, WorkTicket } from "./work";
 
 type Page = "proposal" | "automations" | "overview" | "chat" | "tickets" | "inbox" | "ticket" | "settings" | "edit";
@@ -255,7 +256,7 @@ export class WorkStore {
         if (project) this.seed={projects:[project]};
         return;
       }
-      if (!p || (p.kind!=="stack" && !p.stack && this.manager && managerAllows(this.manager,p))) this.ruleTarget = {project,rule,labels};
+      if (!p || (isWorkerProject(p) && this.manager && managerAllows(this.manager,p))) this.ruleTarget = {project,rule,labels};
     });
   }
   editAutomation(manager: string, report?: string) {

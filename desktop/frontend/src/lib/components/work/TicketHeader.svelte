@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { work } from "$lib/work.svelte";
-  import type { WorkManager, WorkTicket } from "$lib/work";
+  import { isWorkerProject, type WorkManager, type WorkTicket } from "$lib/work";
   import { confirm } from "$lib/confirm.svelte";
   import { agentName } from "$lib/homerows";
   import { store } from "$lib/store.svelte";
@@ -28,7 +28,7 @@
   const canLaunch = $derived(!linear && !manager.paused && !locked);
   const ruleProject=$derived(t.projects.length===1 && store.projectByName(t.projects[0]));
   const canAutomate=$derived(!parent && !children.length && !t.link && !t.comparison && !t.sessions.length && !t.attempts &&
-    ruleProject && ruleProject.kind!=="stack" && !ruleProject.stack);
+    ruleProject && isWorkerProject(ruleProject));
   const existingRules=$derived(configuredRules(manager,t));
   const newRule=$derived(!existingRules.length && (manager.ticketRules?.length ?? 0)<16);
   const chooseAgent = $derived(canEdit && !linear && !t.sessions.length && !children.length);

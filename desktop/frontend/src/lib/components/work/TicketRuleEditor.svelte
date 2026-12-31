@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { store, type ProjectInfo } from "$lib/store.svelte";
-  import type { WorkTicket } from "$lib/work";
+  import { isWorkerProject, type WorkTicket } from "$lib/work";
   import Button from "../Button.svelte";
   import Checkbox from "../Checkbox.svelte";
   import EditorLayout from "../EditorLayout.svelte";
@@ -15,7 +15,7 @@
     limits:Snippet; enable:()=>void; back:()=>void; access:()=>void; recheck:()=>void; error?:string;
   }=$props();
   const id=$props.id();
-  const choices=$derived(scoped.filter(p=>p.kind!=="stack" && !p.stack));
+  const choices=$derived(scoped.filter(isWorkerProject));
   const project=$derived(choices.find(p=>p.name===rule.repository));
   const matches=$derived(candidates.filter(t=>matchesRule(rule,t)));
   const otherRules=$derived(rules.filter(other=>other!==rule && other.enabled));
@@ -63,7 +63,7 @@
     </div>
     {#if !choices.length || rule.repository && !project}
       <div class="flex flex-wrap items-center gap-2 text-sm text-orange">
-        Select a standalone repository in Project access.
+        Select a repository or a stack app in Project access.
         <Button size="sm" variant="accent" onclick={access}>Edit access<Icon name="arrow-right" size={13}/></Button>
       </div>
     {/if}

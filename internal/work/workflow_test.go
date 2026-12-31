@@ -30,6 +30,17 @@ func TestWorkflowDraftAndCapacity(t *testing.T) {
 	if why := s.View().Eligibility(two, c); why != "Waiting for manager capacity" {
 		t.Fatal(why)
 	}
+	x = s.View()
+	if event := x.Events[len(x.Events)-1]; event.Session != "w" || event.LaunchMode != "worker" {
+		t.Fatal("manual launch did not record local delivery", event)
+	}
+	if events := x.Public().Events; len(events) == 0 || events[len(events)-1].LaunchMode != "" {
+		t.Fatal("unexpected phone projection", events)
+	}
+	c.Sessions = map[string]Session{"w": {ID: "w", Live: true, HoldsSlot: true, Status: "idle · none"}}
+	if why := s.View().Eligibility(two, c); why != "Waiting for a worker slot · "+one.ID+" has an open session" {
+		t.Fatal(why)
+	}
 	a.Text = "verify"
 	a.Ticket.Projects = []string{"client"}
 	mustChange(t, s, c, a)

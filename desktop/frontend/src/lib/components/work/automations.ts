@@ -1,4 +1,4 @@
-import { reportOutput } from "../../work";
+import { isWorkerProject, reportOutput } from "../../work";
 import type { Automation, AutomationTemplate, Destination, ReportOutput, WorkerPreview, WorkManager } from "../../work";
 import { calendarTrigger, scheduleFields, timingFor, triggerLabel, type Timing } from "./calendar";
 import { monitors, profiles } from "./profiles";
@@ -174,12 +174,20 @@ export function placeholderIn(prompt:string) {
   return prompt.match(/\[(your product and audience|software and installed versions)\]/)?.[0];
 }
 
+export function workerCheckError(error:unknown, project?:{stack?:string;defaultBranch?:string}) {
+  const message=String(error).replace(/^Error: /,"");
+  if (project?.stack && project.defaultBranch && message.includes("Choose a standalone repository with a default branch")) {
+    return "Restart the updated Lola daemon to run workers on a single app in a stack.";
+  }
+  return message;
+}
+
 export function needsDestination(a:ReportDraft, scope:{name:string; kind?:string; stack?:string; repo?:string; agent?:string; defaultBranch?:string; sandboxed?:boolean}[]) {
   if (a.output!=="linear" && !usesWorker(a.output)) return false;
-  const p=scope.find(p=>p.name===a.repository && p.kind!=="stack" && !p.stack);
+  const p=scope.find(p=>p.name===a.repository && isWorkerProject(p));
   const d=a.destination;
   if (!p || !d?.token || d.repository!==a.repository) return true;
-  if (a.output==="linear") return false;
+  if (a.output==="linear") return !!p.stack;
   if (publishes(a.output) && (!p.repo || !a.dependabot || !severities.some(s=>s.value===(a.severity || "high")))) return true;
   if (!d.agent || !d.branch || (p.agent && p.agent!==d.agent) || (p.defaultBranch && p.defaultBranch!==d.branch)) return true;
   return !!a.worker && ((p.sandboxed!==undefined && p.sandboxed!==a.worker.sandboxed) ||

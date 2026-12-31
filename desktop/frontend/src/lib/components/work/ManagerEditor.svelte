@@ -1,8 +1,8 @@
 <script lang="ts">
   import { DaemonService } from "@bindings/desktop";
-  import { managerCapabilities, missingAccess, type AutomationTemplate, type AvatarScene, type ManagerCapabilities } from "$lib/work";
+  import { isWorkerProject, managerCapabilities, missingAccess, type AutomationTemplate, type AvatarScene, type ManagerCapabilities } from "$lib/work";
   import { timingIssue } from "./calendar";
-  import { automationSummary, checkedWorker, eventFor, nameIssue, needsDestination, newReport, placeholderIn, profileFor, publishes, reportsFor, serializeReports, usesWorker, type ReportDraft } from "./automations";
+  import { automationSummary, checkedWorker, eventFor, nameIssue, needsDestination, newReport, placeholderIn, profileFor, publishes, reportsFor, serializeReports, usesWorker, workerCheckError, type ReportDraft } from "./automations";
   import { tick, untrack, type Snippet } from "svelte";
   import AutomationReview from "./AutomationReview.svelte";
   import TicketRuleEditor from "./TicketRuleEditor.svelte";
@@ -237,7 +237,7 @@
     scrollTop();
   }
   function addRule(labels:string[] = []) {
-    const repos=scoped.filter(p=>p.kind!=="stack" && !p.stack);
+    const repos=scoped.filter(isWorkerProject);
     const rule=ruleDraft(undefined,ruleProject || (repos.length===1 ? repos[0].name : ""));
     rule.labels=[...labels];
     rules.push(rule);
@@ -377,7 +377,7 @@
     } catch (error) {
       if (!editor?.isConnected) return false;
       showRules(r);
-      ruleError=String(error).replace(/^Error: /,"");
+      ruleError=workerCheckError(error,store.projectByName(r.repository));
       return false;
     } finally {checking=false;}
   }
@@ -400,7 +400,7 @@
           if (!editor?.isConnected) return false;
           a.destination=undefined;
           openReport(a);
-          work.error=String(error);
+          work.error=workerCheckError(error,store.projectByName(a.repository));
           return false;
         }
       }
@@ -759,7 +759,7 @@
   <div class="flex items-center justify-between gap-3">
     <div class="flex items-center gap-1">
       <label for="manager-workers">Max workers</label>
-      <HelpText label="Max workers" detail="Limit this manager’s concurrent coding sessions. Workspace and project limits still apply."/>
+      <HelpText label="Max workers" detail="Idle sessions without a PR still count. Workspace and project limits also apply."/>
     </div>
     <div class="w-24 shrink-0 [&_select]:mt-0!">
       <Select id="manager-workers" bind:value={workerCap}>
