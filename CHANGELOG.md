@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.22.0](https://github.com/sushidev-team/lola/compare/v0.21.0...v0.22.0) (2027-01-01)
+
+
+### Features
+
+* add scoped Work managers, local tickets and Goals with optional Linear ([0f46a6f](https://github.com/sushidev-team/lola/commit/0f46a6f858ef0ce389068b669deb2a548b1267d6))
+* **desktop:** redesign the app's surfaces and fix hidden dialogs and keyboard leaks ([41230e9](https://github.com/sushidev-team/lola/commit/41230e9790f26114346ffd19f60c63447586b2e7))
+* **desktop:** show subscription limits as bars in the top bar ([6986d82](https://github.com/sushidev-team/lola/commit/6986d8281d4661e4a00796b1ca3e1288d7c5dc7e))
+* serve the shared Lola desktop UI over authenticated daemon HTTPS ([4b949fd](https://github.com/sushidev-team/lola/commit/4b949fd64e96aae078c6330dafc7a6e55afc4573))
+
+
+### Bug Fixes
+
+* **desktop:** call the AI commit action Auto-commit ([42e7a49](https://github.com/sushidev-team/lola/commit/42e7a49c702bd7f76c18d35be82cbd2ddae52625))
+* **desktop:** pad the dev server panel beside the session ([156f553](https://github.com/sushidev-team/lola/commit/156f553f7e58631248905abb1ffce0248b86e964))
+* **goals:** persist pause before coordinator cancellation can invalidate its revision ([961bdc6](https://github.com/sushidev-team/lola/commit/961bdc6d62bd87cd656017d82a9f4c896c2ea0e1))
+* **work:** enforce reviewed revisions, recover workers safely and preserve manager scope ([d0b0a0d](https://github.com/sushidev-team/lola/commit/d0b0a0d87a5114ec632818d8521e2774165ef23c))
+* **work:** enforce stack exclusions, skip quiet routines and support read-only recovery ([22ac0d4](https://github.com/sushidev-team/lola/commit/22ac0d461e318fbfbe9f1a3ba496d4d3f72a20c6))
+
 ## [0.21.0](https://github.com/sushidev-team/lola/compare/v0.20.0...v0.21.0) (2026-12-21)
 
 
