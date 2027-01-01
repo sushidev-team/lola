@@ -41,11 +41,6 @@ export function IsVersionSkipped(_v: string): Promise<boolean> {
 }
 
 /** PLATFORM. */
-export function SetApp(_app: unknown | null): Promise<void> {
-  return unsupported("UpdateService.SetApp", MAC_ONLY);
-}
-
-/** PLATFORM. */
 export function SetUpdateSettings(_$in: M.UpdateSettingsDTO): Promise<void> {
   return unsupported("UpdateService.SetUpdateSettings", MAC_ONLY);
 }
@@ -68,7 +63,6 @@ export const ROUTES: Routes<typeof Gen.UpdateService> = {
   GetVersion: { kind: "platform", reason: MAC_ONLY },
   InstallAndRestart: { kind: "platform", reason: MAC_ONLY },
   IsVersionSkipped: { kind: "platform", reason: MAC_ONLY },
-  SetApp: { kind: "platform", reason: MAC_ONLY },
   SetUpdateSettings: { kind: "platform", reason: MAC_ONLY },
   ShouldAutoCheck: { kind: "platform", reason: MAC_ONLY },
   SkipVersion: { kind: "platform", reason: MAC_ONLY },

@@ -1,4 +1,4 @@
-package main
+package desktop
 
 import (
 	"context"
@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/creack/pty"
-	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/sushidev-team/lola/internal/config"
 	"github.com/sushidev-team/lola/internal/devtab"
@@ -39,7 +38,7 @@ import (
 // and rely on tmux's window-size=latest so a second client (e.g. the TUI embed)
 // doesn't thrash the pane.
 type TermService struct {
-	app     *application.App
+	emit    func(string, any)
 	tmuxBin string
 
 	mu      sync.Mutex
@@ -53,13 +52,13 @@ type TermService struct {
 // NewTermService resolves the tmux binary once (PATH is already augmented in
 // main) and returns a ready service. A missing tmux is not fatal here — Capture
 // and Attach surface it as an error so the UI can show a health hint.
-func NewTermService() *TermService {
+func NewTermService(emit func(string, any)) *TermService {
 	bin, _ := exec.LookPath("tmux")
-	t := &TermService{tmuxBin: bin, streams: map[string]*ptyStream{}}
+	t := &TermService{emit: emit, tmuxBin: bin, streams: map[string]*ptyStream{}}
 	t.remote = shareterm.New(shareterm.Options{
 		Emit: func(event string, data any) {
-			if t.app != nil {
-				t.app.Event.Emit(event, data)
+			if t.emit != nil {
+				t.emit(event, data)
 			}
 		},
 		Offers: func() (protocol.ShareOfferedData, error) {
@@ -68,12 +67,8 @@ func NewTermService() *TermService {
 			return d, err
 		},
 	})
-	detachShareOwner = t.remote.DetachOwner
 	return t
 }
-
-// SetApp injects the Wails emitter. Called once from main before Run.
-func (t *TermService) SetApp(app *application.App) { t.app = app }
 
 // tmux returns the resolved tmux binary, resolving it lazily on first use. It is
 // called concurrently (CaptureMany fans out), so t.mu guards the cached path; no
@@ -399,7 +394,7 @@ func (t *TermService) Attach(name string, cols, rows int) (string, error) {
 	if name == "" {
 		return "", errors.New("empty session name")
 	}
-	if t.app == nil {
+	if t.emit == nil {
 		return "", errors.New("terminal service not wired to app")
 	}
 	// The app shows ONE live terminal at a time, so attaching is EXCLUSIVE:
@@ -475,7 +470,7 @@ func (t *TermService) flushLoop(name string, s *ptyStream) {
 		chunk := s.pending
 		s.pending = nil
 		s.mu.Unlock()
-		t.app.Event.Emit(evt, base64.StdEncoding.EncodeToString(chunk))
+		t.emit(evt, base64.StdEncoding.EncodeToString(chunk))
 	}
 }
 
@@ -674,8 +669,8 @@ func (t *TermService) endStream(name string, s *ptyStream) {
 	intentional := s.detached
 	s.mu.Unlock()
 	t.closeStream(s)
-	if !intentional && t.app != nil {
-		t.app.Event.Emit("pty:"+name+":exit", "")
+	if !intentional && t.emit != nil {
+		t.emit("pty:"+name+":exit", "")
 	}
 }
 
@@ -704,9 +699,3 @@ func (t *TermService) ShareInfo(name string) (protocol.SharedSession, error) {
 	}
 	return info, nil
 }
-
-// detachShareOwner ends every attachment to one teammate's shared sessions. HubService
-// calls it when the person removes that teammate, so the stream closes at once even if
-// the daemon could not write the removal to disk (the pin file would still say trusted).
-// Set by NewTermService; nil in a hand-built service.
-var detachShareOwner func(hubDevice string)

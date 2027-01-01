@@ -10,7 +10,7 @@ const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 // A production `vite build` empties dist/ (emptyOutDir defaults true), which
 // also deletes dist/.gitkeep — the file that keeps the directory tracked in git
-// (see .gitignore) so `//go:embed all:frontend/dist` in desktop/main.go still
+// (see .gitignore) so `//go:embed all:frontend/dist` in desktop/assets.go still
 // resolves on a clean checkout where the frontend hasn't been built (CI's Go
 // test/vet jobs). Re-create it after the bundle is written so the build never
 // leaves a spurious deletion in the working tree.
@@ -33,6 +33,9 @@ export default defineConfig(({ mode }) => ({
     // mount() in jsdom (the default Node resolution pulls index-server.js, whose
     // mount() throws). Left untouched for the real webview build.
     ...(mode === "test" ? { conditions: ["browser"] } : {}),
+  },
+  build: {
+    rolldownOptions: { input: { desktop: r("./index.html"), web: r("./web.html") } },
   },
   server: {
     host: "127.0.0.1",

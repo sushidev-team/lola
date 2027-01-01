@@ -1,49 +1,27 @@
-package main
+package desktop
 
 import (
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // PickFolder opens the native folder chooser. Cancellation returns an empty path.
 func (s *ConfigService) PickFolder(start string) (string, error) {
-	return pickLocalPath(start, true)
+	if native.Pick == nil {
+		return "", errors.New("enter a path on the daemon host")
+	}
+	return native.Pick(pickerStartDirectory(start), true)
 }
 
 // PickFile opens the native file chooser. It returns a path, never file contents.
 // Cancellation returns an empty path.
 func (s *ConfigService) PickFile(start string) (string, error) {
-	return pickLocalPath(start, false)
-}
-
-func pickLocalPath(start string, folder bool) (string, error) {
-	app := application.Get()
-	if app == nil {
-		return "", errors.New("no application window to attach a dialog to")
+	if native.Pick == nil {
+		return "", errors.New("enter a path on the daemon host")
 	}
-	title, button := "Choose a file", "Use this file"
-	if folder {
-		title, button = "Choose a folder", "Use this folder"
-	}
-	d := app.Dialog.OpenFile().
-		CanChooseDirectories(folder).
-		CanChooseFiles(!folder).
-		CanCreateDirectories(folder).
-		ShowHiddenFiles(!folder).
-		ResolvesAliases(true).
-		SetTitle(title).
-		SetButtonText(button)
-	if directory := pickerStartDirectory(start); directory != "" {
-		d.SetDirectory(directory)
-	}
-	if win := app.Window.Current(); win != nil {
-		d.AttachToWindow(win)
-	}
-	return d.PromptForSingleSelection()
+	return native.Pick(pickerStartDirectory(start), false)
 }
 
 // Start beside a file, or at the nearest existing parent of a partially typed

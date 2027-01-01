@@ -1,4 +1,4 @@
-package main
+package desktop
 
 // Anti-drift pin for the agent-assisted SSH vocabulary. lib/ssh.ts mirrors
 // internal/protocol/ssh.go with no compiler in common, so a text read of the real

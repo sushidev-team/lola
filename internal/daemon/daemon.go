@@ -58,6 +58,7 @@ import (
 	"github.com/sushidev-team/lola/internal/statusagent"
 	"github.com/sushidev-team/lola/internal/tmux"
 	"github.com/sushidev-team/lola/internal/usage"
+	"github.com/sushidev-team/lola/internal/webui"
 	"github.com/sushidev-team/lola/internal/work"
 	"github.com/sushidev-team/lola/internal/worktree"
 )
@@ -570,6 +571,8 @@ type Daemon struct {
 	runtimeHealth func(binary string) error
 	// validateLocalCheckout verifies an existing project checkout before borrowing it.
 	validateLocalCheckout func(context.Context, string, string, string) error
+
+	web webui.Listener
 
 	// Remote phone listener ([remote], remotewire.go). remote is the TLS
 	// listener a paired mobile client speaks the protocol.Frame envelope to,
@@ -1133,6 +1136,10 @@ func Run(ctx context.Context) error {
 
 	go d.serve(ctx, ln)
 
+	// The browser is an optional desktop client of this same socket. A bad
+	// certificate or busy LAN address must not prevent local operation.
+	_ = d.syncWeb()
+
 	logger.Printf("daemon started (socket %s)", sock)
 	<-ctx.Done()
 
@@ -1158,6 +1165,7 @@ func Run(ctx context.Context) error {
 			logger.Printf("shutdown: %s took %s", name, took.Round(100*time.Millisecond))
 		}
 	}
+	step("web listener", d.web.Close)
 	step("remote listener", d.stopRemote)
 	// No phone can reach an upload now; end the open ones so their temp
 	// files go now rather than at the next daemon's first upload.

@@ -28,35 +28,35 @@ import * as protocol$0 from "../internal/protocol/models.js";
  * the tab renders (listener off, nothing bound), not an error.
  */
 export function Begin(): $CancellablePromise<protocol$0.PairBeginData> {
-    return $Call.ByID(860753853);
+    return $Call.ByID(61479080);
 }
 
 /**
  * Confirm accepts a waiting phone with the code the human TYPED from it.
  */
 export function Confirm(a: protocol$0.PairConfirmArgs): $CancellablePromise<protocol$0.PairStatusData> {
-    return $Call.ByID(2871420392, a);
+    return $Call.ByID(1477239793, a);
 }
 
 /**
  * Devices lists the paired phones. A Problem names a broken registry file.
  */
 export function Devices(): $CancellablePromise<protocol$0.DevicesData> {
-    return $Call.ByID(3492631427);
+    return $Call.ByID(2980196298);
 }
 
 /**
  * Reject refuses a waiting phone, or cancels a pairing nobody has joined yet.
  */
 export function Reject(pairing: string): $CancellablePromise<protocol$0.PairStatusData> {
-    return $Call.ByID(107679179, pairing);
+    return $Call.ByID(2049317828, pairing);
 }
 
 /**
  * Revoke removes a device and closes its live connections.
  */
 export function Revoke(id: string): $CancellablePromise<protocol$0.RevokeDeviceData> {
-    return $Call.ByID(1212370366, id);
+    return $Call.ByID(3575989853, id);
 }
 
 /**
@@ -64,7 +64,7 @@ export function Revoke(id: string): $CancellablePromise<protocol$0.RevokeDeviceD
  * new set applies at the next handshake.
  */
 export function SetTiers(id: string, tiers: string[] | null): $CancellablePromise<protocol$0.DeviceInfo> {
-    return $Call.ByID(1692782877, id, tiers);
+    return $Call.ByID(753886166, id, tiers);
 }
 
 /**
@@ -72,5 +72,5 @@ export function SetTiers(id: string, tiers: string[] | null): $CancellablePromis
  * differs from Since, so the timeout covers the wait.
  */
 export function Status(a: protocol$0.PairStatusArgs): $CancellablePromise<protocol$0.PairStatusData> {
-    return $Call.ByID(3179595498, a);
+    return $Call.ByID(225978881, a);
 }

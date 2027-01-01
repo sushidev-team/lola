@@ -1,4 +1,4 @@
-package main
+package desktop
 
 // Anti-drift pin for the conversation's first paint. A session view has to decide where to open
 // before any talkState has answered, so lib/sessionview.ts carries its own list of the agents

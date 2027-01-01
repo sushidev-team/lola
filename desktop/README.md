@@ -16,7 +16,8 @@ its own — they observe and drive the same sessions.
 
 ```
 desktop/
-├── main.go            # Wails app: window, services, live push loop
+├── app/main.go        # Wails entry point, window and native services
+├── events.go          # live push loop for desktop and web
 ├── client.go          # daemon socket round-trip (internal/protocol)
 ├── daemonsvc.go       # DaemonService — every daemon command, + daemon lifecycle
 ├── termsvc.go         # TermService — tmux snapshots (grid) + live PTY attach (focus)
@@ -41,6 +42,12 @@ desktop/
 
 The app is a package **inside** the lola Go module (not a separate module) so it
 can reuse `internal/protocol`, `internal/config`, `internal/doctor`, etc.
+
+The daemon’s [browser UI](../README.md#browser-access-on-a-lan) runs the same
+Svelte app and generated service bindings. Its separate entry point installs
+the authenticated WebSocket transport before mounting the app. New Go methods
+are desktop-only until explicitly included in `internal/webui/bridge.go`.
+Run `make build` at the repository root to update the UI embedded in the daemon.
 
 ## Setup and settings
 
@@ -97,13 +104,13 @@ wails3 dev            # Vite HMR + Go rebuild/live-reload
 ```
 
 `wails3 dev` runs from your shell, so `tmux`/`git`/`gh`/`lola` resolve from your
-normal PATH. (The bundled `.app` inherits a minimal PATH from Finder; `main.go`'s
+normal PATH. (The bundled `.app` inherits a minimal PATH from Finder; `path.go`'s
 `ensurePATH` prepends `/opt/homebrew/bin` and `/usr/local/bin` to fix that.)
 
 Regenerate the TS bindings after changing a Go service signature:
 
 ```sh
-cd desktop && wails3 generate bindings -ts -i -d frontend/bindings
+cd desktop && wails3 generate bindings -ts -i -d frontend/bindings ./app
 ```
 
 ## Build

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browserUI } from "$lib/browser";
   import { nav } from "$lib/nav.svelte";
   import { store } from "$lib/store.svelte";
   import { newSessionHere } from "$lib/projectActions";
@@ -16,6 +17,11 @@
     if (nav.focusedTerm || nav.selectedId) return null;
     // No push yet: stay neutral so a cold start never flashes "not running".
     if (!store.connected) return { title: "Connecting…", text: "" };
+    if (!store.alive && browserUI) return {
+      title: "Waiting for Lola",
+      text: "The daemon isn’t responding. Check the host and reconnect.",
+      label: "Reconnect", run: () => location.reload(),
+    };
     if (!store.alive) return {
       title: "Lola's daemon isn't running",
       text: "It watches Linear and runs your agents. Until it starts, nothing is picked up and no session can open.",

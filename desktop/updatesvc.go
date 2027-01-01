@@ -1,4 +1,4 @@
-package main
+package desktop
 
 import (
 	"fmt"
@@ -8,29 +8,25 @@ import (
 
 	"github.com/sushidev-team/lola/desktop/internal/update"
 	"github.com/sushidev-team/lola/internal/config"
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// evtUpdateProgress carries download progress to the frontend during a DMG
+// EvtUpdateProgress carries download progress to the frontend during a DMG
 // fetch. Registered in main.go's init alongside the daemon events.
-const evtUpdateProgress = "update:download-progress"
+const EvtUpdateProgress = "update:download-progress"
 
 // UpdateService is the bound bridge between the pure internal/update package and
 // the frontend: it checks the public repo's GitHub Releases, streams the DMG
-// download as events, and swaps the running .app. It holds the app so it can
-// emit progress and quit for the install; SetApp wires it after the app exists.
+// download as events, and swaps the running .app. The app provides the progress and quit callbacks.
 type UpdateService struct {
-	app     *application.App
+	emit    func(string, any)
+	quit    func()
 	checker *update.Checker
 }
 
 // NewUpdateService builds the service with a fresh checker.
-func NewUpdateService() *UpdateService {
-	return &UpdateService{checker: update.NewChecker()}
+func NewUpdateService(emit func(string, any), quit func()) *UpdateService {
+	return &UpdateService{emit: emit, quit: quit, checker: update.NewChecker()}
 }
-
-// SetApp gives the service the emitter/quit handle (called once in main).
-func (s *UpdateService) SetApp(app *application.App) { s.app = app }
 
 // prefsPath resolves ~/.lola/desktop-update.json (honouring $LOLA_HOME). An
 // empty return means "could not resolve home" — load/save then run in-memory so
@@ -87,7 +83,7 @@ type UpdateSettingsDTO struct {
 	CheckIntervalHours int    `json:"checkIntervalHours"`
 }
 
-// UpdateProgressDTO is the payload of evtUpdateProgress.
+// UpdateProgressDTO is the payload of EvtUpdateProgress.
 type UpdateProgressDTO struct {
 	TotalBytes      int64   `json:"totalBytes"`
 	DownloadedBytes int64   `json:"downloadedBytes"`
@@ -211,7 +207,7 @@ func (s *UpdateService) GetRecentReleases(count int) ([]ReleaseEntryDTO, error) 
 }
 
 // DownloadUpdate fetches the DMG at url into the user's Downloads folder,
-// emitting evtUpdateProgress as it goes, and returns the saved path. It blocks
+// emitting EvtUpdateProgress as it goes, and returns the saved path. It blocks
 // until the download completes (the frontend drives it off progress events).
 func (s *UpdateService) DownloadUpdate(url string) (string, error) {
 	dest, err := downloadsFolder()
@@ -227,8 +223,8 @@ func (s *UpdateService) DownloadUpdate(url string) (string, error) {
 	var last update.DownloadProgress
 	for p := range progressChan {
 		last = p
-		if s.app != nil {
-			s.app.Event.Emit(evtUpdateProgress, UpdateProgressDTO{
+		if s.emit != nil {
+			s.emit(EvtUpdateProgress, UpdateProgressDTO{
 				TotalBytes:      p.TotalBytes,
 				DownloadedBytes: p.DownloadedBytes,
 				Percentage:      p.Percentage,
@@ -250,8 +246,8 @@ func (s *UpdateService) InstallAndRestart(dmgPath string) error {
 	if err := update.InstallUpdate(dmgPath); err != nil {
 		return err
 	}
-	if s.app != nil {
-		s.app.Quit()
+	if s.quit != nil {
+		s.quit()
 	}
 	return nil
 }

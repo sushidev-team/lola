@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pickHostPath } from "$lib/pickHostPath";
   // New session, prompt first. What the agent should do is the one thing only you know, so it is
   // the first thing asked and it is enough: a new branch derives from it.
   // The prompt becomes the story's first row.
@@ -167,7 +168,7 @@
     if (busy || picking) return;
     picking = true; error = "";
     try {
-      const chosen = await ConfigService.PickFolder(path.trim());
+      const chosen = await pickHostPath(path.trim());
       if (chosen) path = chosen;
     } catch (err) {
       error = String(err);

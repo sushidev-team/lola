@@ -1,4 +1,4 @@
-package main
+package desktop
 
 // Anti-drift pin for the Session menu. main.go names each accelerator's action and the frontend
 // applies it to the session in view, with no compiler in common. A chord whose action the
@@ -17,7 +17,7 @@ const (
 )
 
 func TestEverySessionActionIsHandled(t *testing.T) {
-	src, err := os.ReadFile("main.go")
+	src, err := os.ReadFile("app/main.go")
 	if err != nil {
 		t.Fatal(err)
 	}

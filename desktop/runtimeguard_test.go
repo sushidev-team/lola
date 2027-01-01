@@ -1,4 +1,4 @@
-package main
+package desktop
 
 import (
 	"net/http"
@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// The transport this guard was read against. See runtimeCallGuard before changing it.
+// The transport this guard was read against. See RuntimeCallGuard before changing it.
 const reviewedWails = "v3.1.0"
 
 func TestRuntimeGuardWasReviewedForThisWails(t *testing.T) {
@@ -22,7 +22,7 @@ func TestRuntimeGuardWasReviewedForThisWails(t *testing.T) {
 		t.Fatal("wails is not in go.mod")
 	}
 	if got := string(m[1]); got != reviewedWails {
-		t.Fatalf("wails is %s, and runtimeCallGuard was read against %s. Read pkg/application/transport_http.go again: does a bodyless request still take its call from the query string, and do the runtime's calls still carry x-wails-client-id? Then update reviewedWails", got, reviewedWails)
+		t.Fatalf("wails is %s, and RuntimeCallGuard was read against %s. Read pkg/application/transport_http.go again: does a bodyless request still take its call from the query string, and do the runtime's calls still carry x-wails-client-id? Then update reviewedWails", got, reviewedWails)
 	}
 }
 
@@ -51,7 +51,7 @@ func TestRuntimeGuard(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			reached := false
-			h := runtimeCallGuard(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
+			h := RuntimeCallGuard(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
 			r := httptest.NewRequest(c.method, c.target, strings.NewReader(""))
 			for k, v := range c.headers {
 				r.Header.Set(k, v)

@@ -66,6 +66,7 @@ func main() {
 		pollCmd(),
 		projectsCmd(),
 		hubCmd(),
+		webCmd(),
 		pairCmd(),
 		devicesCmd(),
 		sandboxCmd(),

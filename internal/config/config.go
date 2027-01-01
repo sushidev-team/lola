@@ -461,6 +461,7 @@ type Config struct {
 	CodeRabbit  CodeRabbitConfig      `toml:"coderabbit"`
 	Tmux        TmuxConfig            `toml:"tmux"`
 	UI          UIConfig              `toml:"ui"`
+	Web         WebConfig             `toml:"web"`
 	Remote      RemoteConfig          `toml:"remote"`
 	Budget      BudgetConfig          `toml:"budget"`
 	Load        LoadConfig            `toml:"load"`
@@ -592,6 +593,7 @@ type fileConfig struct {
 	CodeRabbit  *fileCodeRabbitConfig  `toml:"coderabbit,omitempty"`
 	Tmux        *fileTmuxConfig        `toml:"tmux,omitempty"`
 	UI          *fileUIConfig          `toml:"ui,omitempty"`
+	Web         *WebConfig             `toml:"web,omitempty"`
 	Remote      *fileRemoteConfig      `toml:"remote,omitempty"`
 	Budget      *BudgetConfig          `toml:"budget,omitempty"`
 	Load        *LoadConfig            `toml:"load,omitempty"`
@@ -1072,6 +1074,7 @@ func (fc *fileConfig) config() *Config {
 		CodeRabbit:      resolveCodeRabbit(fc.CodeRabbit),
 		Tmux:            resolveTmux(fc.Tmux),
 		UI:              resolveUI(fc.UI),
+		Web:             resolveWeb(fc.Web),
 		Remote:          resolveRemote(fc.Remote),
 		Budget:          tableOf(fc.Budget),
 		Load:            tableOf(fc.Load),
@@ -1139,6 +1142,7 @@ func (c *Config) file() *fileConfig {
 		CodeRabbit:  coderabbitFile(c.CodeRabbit),
 		Tmux:        tmuxFile(c.Tmux),
 		UI:          uiFile(c.UI),
+		Web:         c.Web.file(),
 		Remote:      remoteFile(c.Remote),
 		Budget:      nonZero(c.Budget),
 		Load:        nonZero(c.Load),

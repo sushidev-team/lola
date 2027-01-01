@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browserUI } from "$lib/browser";
   import ThemeSwatch from "$lib/components/ThemeSwatch.svelte";
   import SystemThemePicker from "$lib/components/SystemThemePicker.svelte";
   import type { AppearancePreference } from "$lib/appearance";
@@ -29,6 +30,7 @@
   import SandboxSettings from "$lib/components/SandboxSettings.svelte";
   import HubSettings, { CLAIMS_LABEL, POLL_LABEL, hubClaimsError, hubPollError } from "$lib/components/hub/HubSettings.svelte";
   import TeamLock from "$lib/components/TeamLock.svelte";
+  import WebAccess from "$lib/components/WebAccess.svelte";
   import PhonesPanel from "$lib/components/phones/PhonesPanel.svelte";
   import { store } from "$lib/store.svelte";
   import { work } from "$lib/work.svelte";
@@ -90,7 +92,7 @@
     loaded = dto ? ($state.snapshot(dto) as SettingsDTO) : null;
   }
 
-  const TABS: SettingsTab[] = [
+  const TABS = ([
     { id: "defaults", label: "General", group: "Workspace", icon:"sliders-horizontal" },
     { id: "work", label: "Work & managers", group: "Workspace", icon:"kanban" },
     { id: "project", label: "Project defaults", group: "Workspace", icon:"folder" },
@@ -100,13 +102,14 @@
     { id: "linear", label: "Linear", group: "Connections", icon:"plug" },
     { id: "linearAgent", label: "Linear agent", group: "Connections", icon:"user-check" },
     { id: "sshhosts", label: "SSH hosts", group: "Connections", icon:"square-terminal" },
+    { id: "web", label: "Web access", group: "Connections", icon:"globe" },
     { id: "remote", label: "Phones", group: "Connections", icon:"smartphone" },
     { id: "hub", label: "Team hub", group: "Connections", icon:"users" },
     { id: "pickup", label: "Linear pickup", group: "Automation", icon:"list-filter" },
     { id: "ai", label: "AI", group: "Automation", icon:"cpu" },
     { id: "review", label: "Review", group: "Automation", icon:"git-pull-request" },
     { id: "assistants", label: "Assistants", group: "Automation", icon:"sparkles" },
-  ];
+  ] satisfies SettingsTab[]).filter(t => !browserUI || (t.id !== "remote" && t.id !== "web"));
   // "Summaries" and "Status interpretation" were two tabs; old deep links land
   // on the one tab that holds both.
   const TAB_ALIASES: Record<string, string> = { brain: "assistants", interpreter: "assistants", phones: "remote" };
@@ -1425,7 +1428,12 @@
         </section>
       {:else if tab === "sshhosts"}
         <!-- The SSH editor stays mounted below so tab changes preserve its draft. -->
-      {:else if tab === "remote"}
+      {:else if tab === "web" && !browserUI}
+        <section>
+          {@render head("Web access")}
+          <WebAccess />
+        </section>
+      {:else if tab === "remote" && !browserUI}
         <section>
           {@render head("Phones")}
           <EditorLayout sideLabel="Network sharing">

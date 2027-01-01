@@ -42,21 +42,21 @@ import * as $models from "./models.js";
  * session. A sandboxed session's agent is restarted to mount them.
  */
 export function AddApps(a: protocol$0.AddAppsArgs): $CancellablePromise<protocol$0.AddAppsData> {
-    return $Call.ByID(4254446312, a);
+    return $Call.ByID(2824247721, a);
 }
 
 /**
  * AddressPRFeedback asks the coding agent to validate, fix, and resolve feedback.
  */
 export function AddressPRFeedback(session: string, $number: number): $CancellablePromise<protocol$0.AgentSayData> {
-    return $Call.ByID(566829218, session, $number);
+    return $Call.ByID(503500243, session, $number);
 }
 
 /**
  * Alive reports whether the daemon socket accepts a connection right now.
  */
 export function Alive(): $CancellablePromise<boolean> {
-    return $Call.ByID(452437450);
+    return $Call.ByID(2919823987);
 }
 
 /**
@@ -64,7 +64,7 @@ export function Alive(): $CancellablePromise<boolean> {
  * refuses it (returned as an error) unless the session is provably idle.
  */
 export function Answer(session: string, text: string): $CancellablePromise<void> {
-    return $Call.ByID(3662326747, session, text);
+    return $Call.ByID(3364414172, session, text);
 }
 
 /**
@@ -74,14 +74,14 @@ export function Answer(session: string, text: string): $CancellablePromise<void>
  * an error) unless the agent is provably resting at its prompt.
  */
 export function AskMerge(session: string, branch: string): $CancellablePromise<protocol$0.AskMergeData> {
-    return $Call.ByID(3286888270, session, branch);
+    return $Call.ByID(3454912189, session, branch);
 }
 
 /**
  * BestOf starts an issue as a best-of group; agents "" uses [best_of].agents.
  */
 export function BestOf(a: protocol$0.BestOfArgs): $CancellablePromise<protocol$0.BestOfData> {
-    return $Call.ByID(207487662, a);
+    return $Call.ByID(2170110489, a);
 }
 
 /**
@@ -89,7 +89,7 @@ export function BestOf(a: protocol$0.BestOfArgs): $CancellablePromise<protocol$0
  * to, side by side (read-only; one bounded local git diff per attempt).
  */
 export function BestOfCompare(session: string): $CancellablePromise<protocol$0.BestOfCompareData> {
-    return $Call.ByID(65229141, session);
+    return $Call.ByID(1548181944, session);
 }
 
 /**
@@ -98,7 +98,7 @@ export function BestOfCompare(session: string): $CancellablePromise<protocol$0.B
  * kept).
  */
 export function BestOfPick(session: string): $CancellablePromise<protocol$0.BestOfPickData> {
-    return $Call.ByID(3218095, session);
+    return $Call.ByID(3849792668, session);
 }
 
 /**
@@ -108,7 +108,7 @@ export function BestOfPick(session: string): $CancellablePromise<protocol$0.Best
  * timeout: the daemon reads (and may type into) one pane per live session.
  */
 export function Broadcast(args: protocol$0.BroadcastArgs): $CancellablePromise<protocol$0.BroadcastData> {
-    return $Call.ByID(2789386200, args);
+    return $Call.ByID(1970367613, args);
 }
 
 /**
@@ -119,7 +119,7 @@ export function Broadcast(args: protocol$0.BroadcastArgs): $CancellablePromise<p
  * project cannot be resolved.
  */
 export function BulkProjects(args: protocol$0.BulkProjectsArgs): $CancellablePromise<protocol$0.BulkProjectsData> {
-    return $Call.ByID(1449292091, args);
+    return $Call.ByID(1208812372, args);
 }
 
 /**
@@ -127,7 +127,7 @@ export function BulkProjects(args: protocol$0.BulkProjectsArgs): $CancellablePro
  * CLI at all is a state the UI has to render, not an exception.
  */
 export function CLIInfo(): $CancellablePromise<$models.CLIInfoDTO> {
-    return $Call.ByID(2538774285);
+    return $Call.ByID(1682415592);
 }
 
 /**
@@ -135,7 +135,7 @@ export function CLIInfo(): $CancellablePromise<$models.CLIInfoDTO> {
  * previous checkpoint against this one. Read-only.
  */
 export function CheckpointDiff(session: string, seq: number): $CancellablePromise<protocol$0.DiffData> {
-    return $Call.ByID(3558083024, session, seq);
+    return $Call.ByID(2893213387, session, seq);
 }
 
 /**
@@ -143,7 +143,7 @@ export function CheckpointDiff(session: string, seq: number): $CancellablePromis
  * snapshot the daemon records each time the agent ends a turn.
  */
 export function Checkpoints(session: string): $CancellablePromise<protocol$0.CheckpointsData> {
-    return $Call.ByID(4102282240, session);
+    return $Call.ByID(3036768637, session);
 }
 
 /**
@@ -151,21 +151,21 @@ export function Checkpoints(session: string): $CancellablePromise<protocol$0.Che
  * The original binding name is retained for existing clients.
  */
 export function CloseExitedTemporary(id: string): $CancellablePromise<protocol$0.KillData> {
-    return $Call.ByID(873119733, id);
+    return $Call.ByID(2119904846, id);
 }
 
 /**
  * ClosePrimaryShell ends the original terminal of a shell-only session.
  */
 export function ClosePrimaryShell(id: string): $CancellablePromise<protocol$0.KillData> {
-    return $Call.ByID(728312459, id);
+    return $Call.ByID(2714964490, id);
 }
 
 /**
  * CodeRabbit forces the PR-comment watch for one session now (the coderabbit-watch alias).
  */
 export function CodeRabbit(session: string): $CancellablePromise<protocol$0.CodeRabbitData> {
-    return $Call.ByID(2376086832, session);
+    return $Call.ByID(1681587635, session);
 }
 
 /**
@@ -174,7 +174,7 @@ export function CodeRabbit(session: string): $CancellablePromise<protocol$0.Code
  * arrives); approve=false with a comment sends the agent back to re-plan.
  */
 export function DecidePlan(session: string, approve: boolean, comment: string): $CancellablePromise<void> {
-    return $Call.ByID(75185858, session, approve, comment);
+    return $Call.ByID(486183405, session, approve, comment);
 }
 
 /**
@@ -184,7 +184,7 @@ export function DecidePlan(session: string, approve: boolean, comment: string): 
  * the new tabs start.
  */
 export function Dev(session: string, on: boolean): $CancellablePromise<protocol$0.DevData> {
-    return $Call.ByID(340192016, session, on);
+    return $Call.ByID(407842209, session, on);
 }
 
 /**
@@ -195,7 +195,7 @@ export function Dev(session: string, on: boolean): $CancellablePromise<protocol$
  * whatever holds the port now.
  */
 export function DevFreePort(session: string, port: number, pid: number): $CancellablePromise<protocol$0.DevFreePortData> {
-    return $Call.ByID(3893206393, session, port, pid);
+    return $Call.ByID(3166205624, session, port, pid);
 }
 
 /**
@@ -204,18 +204,18 @@ export function DevFreePort(session: string, port: number, pid: number): $Cancel
  * work included. Read-only.
  */
 export function Diff(session: string): $CancellablePromise<protocol$0.DiffData> {
-    return $Call.ByID(1560242150, session);
+    return $Call.ByID(539085281, session);
 }
 
 export function Disable(poll: string): $CancellablePromise<void> {
-    return $Call.ByID(3917859687, poll);
+    return $Call.ByID(1763798658, poll);
 }
 
 /**
  * Enable turns a poll on. Disable turns it off.
  */
 export function Enable(poll: string): $CancellablePromise<void> {
-    return $Call.ByID(948893506, poll);
+    return $Call.ByID(828071689, poll);
 }
 
 /**
@@ -223,15 +223,15 @@ export function Enable(poll: string): $CancellablePromise<void> {
  * branch; agentKind "" keeps the parent's coding agent.
  */
 export function ForkCheckpoint(session: string, seq: number, agentKind: string): $CancellablePromise<protocol$0.OpenData> {
-    return $Call.ByID(460527567, session, seq, agentKind);
+    return $Call.ByID(950024984, session, seq, agentKind);
 }
 
 export function GoalAcceptBrief(request: goal$0.BriefAcceptance): $CancellablePromise<void> {
-    return $Call.ByID(2467228378, request);
+    return $Call.ByID(3212726939, request);
 }
 
 export function GoalAcceptPlan(id: string, revision: number): $CancellablePromise<string> {
-    return $Call.ByID(125344137, id, revision);
+    return $Call.ByID(1209732230, id, revision);
 }
 
 /**
@@ -239,15 +239,15 @@ export function GoalAcceptPlan(id: string, revision: number): $CancellablePromis
  * a stale request is never retried automatically against the latest revision.
  */
 export function GoalControl(id: string, revision: number, action: string, reason: string): $CancellablePromise<void> {
-    return $Call.ByID(1341233383, id, revision, action, reason);
+    return $Call.ByID(1548651918, id, revision, action, reason);
 }
 
 export function GoalDeliveryEvidence(request: goal$0.DeliveryEvidenceRequest): $CancellablePromise<void> {
-    return $Call.ByID(1668219419, request);
+    return $Call.ByID(1785320388, request);
 }
 
 export function GoalDismissProgress(request: goal$0.ProgressResolution): $CancellablePromise<void> {
-    return $Call.ByID(2163683961, request);
+    return $Call.ByID(4049938044, request);
 }
 
 /**
@@ -255,7 +255,7 @@ export function GoalDismissProgress(request: goal$0.ProgressResolution): $Cancel
  * neither reruns the coordinator nor publishes or authorizes the goal.
  */
 export function GoalEditPlan(request: goalplan$0.EditRequest): $CancellablePromise<goalplan$0.Record> {
-    return $Call.ByID(3919045989, request);
+    return $Call.ByID(2953159950, request);
 }
 
 /**
@@ -263,15 +263,15 @@ export function GoalEditPlan(request: goalplan$0.EditRequest): $CancellablePromi
  * identity, never a display label. Empty selects every configured project.
  */
 export function GoalOverview(project: string): $CancellablePromise<goal$0.Overview[] | null> {
-    return $Call.ByID(2084464305, project);
+    return $Call.ByID(2366870506, project);
 }
 
 export function GoalProposal(id: string): $CancellablePromise<goalplan$0.Record> {
-    return $Call.ByID(4228074536, id);
+    return $Call.ByID(3251680943, id);
 }
 
 export function GoalProposals(project: string): $CancellablePromise<goalplan$0.Summary[] | null> {
-    return $Call.ByID(338768705, project);
+    return $Call.ByID(4153400404, project);
 }
 
 /**
@@ -279,7 +279,7 @@ export function GoalProposals(project: string): $CancellablePromise<goalplan$0.S
  * before sending, and recovers uncertain responses through GoalProposal.
  */
 export function GoalPropose(request: goalplan$0.Request): $CancellablePromise<goalplan$0.Record> {
-    return $Call.ByID(580498952, request);
+    return $Call.ByID(1535712741, request);
 }
 
 /**
@@ -287,18 +287,18 @@ export function GoalPropose(request: goalplan$0.Request): $CancellablePromise<go
  * An uncertain response is not retried here; the UI must reload and review again.
  */
 export function GoalPublish(id: string, revision: number): $CancellablePromise<void> {
-    return $Call.ByID(1518333769, id, revision);
+    return $Call.ByID(3994650456, id, revision);
 }
 
 /**
  * GoalRecovery reads a local snapshot. It never launches work or contacts Linear.
  */
 export function GoalRecovery(id: string): $CancellablePromise<goal$0.RecoveryView> {
-    return $Call.ByID(663866829, id);
+    return $Call.ByID(419061526, id);
 }
 
 export function GoalStart(authorization: goal$0.Authorization): $CancellablePromise<void> {
-    return $Call.ByID(3214288106, authorization);
+    return $Call.ByID(1220970639, authorization);
 }
 
 /**
@@ -306,7 +306,7 @@ export function GoalStart(authorization: goal$0.Authorization): $CancellableProm
  * starting an agent or issuing any remote write.
  */
 export function GoalStartOptions(id: string): $CancellablePromise<goal$0.StartOptions> {
-    return $Call.ByID(4032076004, id);
+    return $Call.ByID(3673760267, id);
 }
 
 /**
@@ -314,7 +314,7 @@ export function GoalStartOptions(id: string): $CancellablePromise<goal$0.StartOp
  * A successful refresh is not acceptance of that brief or authority to resume.
  */
 export function GoalSyncBrief(id: string): $CancellablePromise<void> {
-    return $Call.ByID(3318247019, id);
+    return $Call.ByID(3857838370, id);
 }
 
 /**
@@ -323,7 +323,7 @@ export function GoalSyncBrief(id: string): $CancellablePromise<void> {
  * install. Returns the created path plus whether the shell will actually see it.
  */
 export function InstallCLI(): $CancellablePromise<$models.CLIInstallDTO> {
-    return $Call.ByID(1179931118);
+    return $Call.ByID(3252926973);
 }
 
 /**
@@ -331,78 +331,78 @@ export function InstallCLI(): $CancellablePromise<$models.CLIInstallDTO> {
  * keepWorktree stops the agent only and leaves the worktree for a later revive.
  */
 export function Kill(session: string, force: boolean, keepWorktree: boolean): $CancellablePromise<protocol$0.KillData> {
-    return $Call.ByID(699745421, session, force, keepWorktree);
+    return $Call.ByID(1598371054, session, force, keepWorktree);
 }
 
 export function KnowledgeAccept(request: knowledge$0.Acceptance): $CancellablePromise<knowledge$0.Lesson> {
-    return $Call.ByID(1606437259, request);
+    return $Call.ByID(3893426510, request);
 }
 
 export function KnowledgeCapture(request: knowledge$0.CaptureRequest, correction: boolean): $CancellablePromise<knowledge$0.Lesson> {
-    return $Call.ByID(3509220303, request, correction);
+    return $Call.ByID(1855379068, request, correction);
 }
 
 export function KnowledgeDecideImprovement(request: knowledge$0.ImprovementTriage): $CancellablePromise<knowledge$0.Improvement> {
-    return $Call.ByID(4294648845, request);
+    return $Call.ByID(874857778, request);
 }
 
 export function KnowledgeDispute(scope: knowledge$0.Scope, id: string, version: number, reason: string): $CancellablePromise<void> {
-    return $Call.ByID(1045593053, scope, id, version, reason);
+    return $Call.ByID(1234161878, scope, id, version, reason);
 }
 
 /**
  * Export produces reviewable file content; it never writes a repository file.
  */
 export function KnowledgeExport(project: string): $CancellablePromise<{ [_ in string]?: string } | null> {
-    return $Call.ByID(759284245, project);
+    return $Call.ByID(3373013796, project);
 }
 
 /**
  * Export previews files for normal task review; it never installs policy or writes a checkout.
  */
 export function KnowledgeExportImprovement(scope: knowledge$0.Scope, id: string, revision: string): $CancellablePromise<{ [_ in string]?: string } | null> {
-    return $Call.ByID(2694144031, scope, id, revision);
+    return $Call.ByID(111343448, scope, id, revision);
 }
 
 export function KnowledgeImprovement(scope: knowledge$0.Scope, id: string): $CancellablePromise<knowledge$0.Improvement> {
-    return $Call.ByID(3529074277, scope, id);
+    return $Call.ByID(3487625806, scope, id);
 }
 
 /**
  * Improvement reads are local and on demand; no maintenance or external calls.
  */
 export function KnowledgeImprovementCatalog(scope: knowledge$0.Scope, after: string): $CancellablePromise<knowledge$0.ImprovementCatalog> {
-    return $Call.ByID(2266833560, scope, after);
+    return $Call.ByID(899533957, scope, after);
 }
 
 export function KnowledgeImprovementDecisions(scope: knowledge$0.Scope, id: string): $CancellablePromise<knowledge$0.ImprovementDecision[] | null> {
-    return $Call.ByID(2216650032, scope, id);
+    return $Call.ByID(617097749, scope, id);
 }
 
 export function KnowledgeImprovementSources(scope: knowledge$0.Scope, id: string, revision: string, after: string): $CancellablePromise<knowledge$0.ImprovementSources> {
-    return $Call.ByID(2202348977, scope, id, revision, after);
+    return $Call.ByID(190070896, scope, id, revision, after);
 }
 
 export function KnowledgeList(project: string): $CancellablePromise<knowledge$0.Lesson[] | null> {
-    return $Call.ByID(2558447951, project);
+    return $Call.ByID(1355295370, project);
 }
 
 export function KnowledgeVersion(scope: knowledge$0.Scope, id: string, version: number): $CancellablePromise<knowledge$0.Lesson> {
-    return $Call.ByID(3526205193, scope, id, version);
+    return $Call.ByID(2575953058, scope, id, version);
 }
 
 /**
  * MergePR rechecks GitHub and merges only the PR head the user confirmed.
  */
 export function MergePR(session: string, $number: number, repo: string, head: string, method: string, confirmUnready: boolean): $CancellablePromise<void> {
-    return $Call.ByID(3629649329, session, $number, repo, head, method, confirmUnready);
+    return $Call.ByID(2734989580, session, $number, repo, head, method, confirmUnready);
 }
 
 /**
  * Open checks out a branch or PR of a project into a throwaway shell worktree.
  */
 export function Open(project: string, ref: string): $CancellablePromise<protocol$0.OpenData> {
-    return $Call.ByID(580622853, project, ref);
+    return $Call.ByID(2342703938, project, ref);
 }
 
 /**
@@ -410,49 +410,49 @@ export function Open(project: string, ref: string): $CancellablePromise<protocol
  * This is local UI work, so it does not depend on the daemon's version.
  */
 export function OpenFolder(path: string): $CancellablePromise<void> {
-    return $Call.ByID(1513891901, path);
+    return $Call.ByID(1352252074, path);
 }
 
 /**
  * OpenManual starts an agent or shell in a worktree or borrowed directory.
  */
 export function OpenManual(a: protocol$0.OpenManualArgs): $CancellablePromise<protocol$0.OpenData> {
-    return $Call.ByID(1277103427, a);
+    return $Call.ByID(3051223268, a);
 }
 
 /**
  * OpenPR opens a PR head branch as a tracking worktree + agent (forks refused).
  */
 export function OpenPR(a: protocol$0.OpenPrArgs): $CancellablePromise<protocol$0.OpenData> {
-    return $Call.ByID(4194861095, a);
+    return $Call.ByID(3733103948, a);
 }
 
 /**
  * OpenTicket starts a Linear issue on demand (deduped like a poll dispatch).
  */
 export function OpenTicket(a: protocol$0.OpenTicketArgs): $CancellablePromise<protocol$0.OpenData> {
-    return $Call.ByID(2410107461, a);
+    return $Call.ByID(720633302, a);
 }
 
 /**
  * OpenURL asks the daemon to open a URL in the default browser.
  */
 export function OpenURL(url: string): $CancellablePromise<void> {
-    return $Call.ByID(2744861822, url);
+    return $Call.ByID(2876457035, url);
 }
 
 /**
  * PRReadiness reads current GitHub facts and unresolved review conversations.
  */
 export function PRReadiness(session: string, $number: number): $CancellablePromise<protocol$0.PRReadinessData> {
-    return $Call.ByID(2994349465, session, $number);
+    return $Call.ByID(4251637668, session, $number);
 }
 
 /**
  * PRs lists a project's open pull requests (short-TTL cache; refresh bypasses it).
  */
 export function PRs(project: string, refresh: boolean): $CancellablePromise<protocol$0.PrsData> {
-    return $Call.ByID(2669759928, project, refresh);
+    return $Call.ByID(2304737621, project, refresh);
 }
 
 /**
@@ -460,32 +460,32 @@ export function PRs(project: string, refresh: boolean): $CancellablePromise<prot
  * lines bounds the trailing rows captured (0 → the daemon default).
  */
 export function Pane(session: string, lines: number): $CancellablePromise<protocol$0.PaneData> {
-    return $Call.ByID(2291076911, session, lines);
+    return $Call.ByID(4183388788, session, lines);
 }
 
 /**
  * PollOnce runs one tick synchronously; dryRun performs zero side effects.
  */
 export function PollOnce(poll: string, dryRun: boolean): $CancellablePromise<protocol$0.PollOnceData> {
-    return $Call.ByID(3079472957, poll, dryRun);
+    return $Call.ByID(3182722406, poll, dryRun);
 }
 
 /**
  * Projects returns the configured projects with live rollups.
  */
 export function Projects(): $CancellablePromise<protocol$0.ProjectsData> {
-    return $Call.ByID(2895050739);
+    return $Call.ByID(1216659400);
 }
 
 /**
  * Reload asks the daemon to re-read config.toml and apply it live.
  */
 export function Reload(): $CancellablePromise<void> {
-    return $Call.ByID(2597423456);
+    return $Call.ByID(2465679359);
 }
 
 export function RemoveCleanupWorktree(token: string, discard: boolean): $CancellablePromise<void> {
-    return $Call.ByID(3736576454, token, discard);
+    return $Call.ByID(106724959, token, discard);
 }
 
 /**
@@ -493,7 +493,7 @@ export function RemoveCleanupWorktree(token: string, discard: boolean): $Cancell
  * force explicitly consents to discarding dirty or unverifiable files.
  */
 export function RemoveEndedWorktree(session: string, path: string, force: boolean): $CancellablePromise<protocol$0.KillData> {
-    return $Call.ByID(2648805270, session, path, force);
+    return $Call.ByID(496958851, session, path, force);
 }
 
 /**
@@ -507,14 +507,14 @@ export function RemoveEndedWorktree(session: string, path: string, force: boolea
  * the form tell the human exactly what to finish rather than just "refused".
  */
 export function RenameProject($from: string, to: string): $CancellablePromise<protocol$0.RenameProjectData> {
-    return $Call.ByID(3384477348, $from, to);
+    return $Call.ByID(1807275913, $from, to);
 }
 
 /**
  * RenameSession changes a display name without changing the branch or session ID.
  */
 export function RenameSession(id: string, name: string): $CancellablePromise<void> {
-    return $Call.ByID(3644473889, id, name);
+    return $Call.ByID(3307596736, id, name);
 }
 
 /**
@@ -525,7 +525,7 @@ export function RenameSession(id: string, name: string): $CancellablePromise<voi
  * provably resting at its prompt, so a mid-turn worker is never typed into.
  */
 export function ResolveConflict(session: string): $CancellablePromise<protocol$0.ResolveConflictData> {
-    return $Call.ByID(1075551445, session);
+    return $Call.ByID(2042959192, session);
 }
 
 /**
@@ -534,7 +534,7 @@ export function ResolveConflict(session: string): $CancellablePromise<protocol$0
  * it never re-locks recursively.
  */
 export function RestartDaemon(): $CancellablePromise<void> {
-    return $Call.ByID(1780015196);
+    return $Call.ByID(1243798957);
 }
 
 /**
@@ -543,7 +543,7 @@ export function RestartDaemon(): $CancellablePromise<void> {
  * Safety), so the restore is undoable; it refuses while the agent is mid-turn.
  */
 export function RestoreCheckpoint(session: string, seq: number): $CancellablePromise<protocol$0.RestoreCheckpointData> {
-    return $Call.ByID(21321943, session, seq);
+    return $Call.ByID(2333180270, session, seq);
 }
 
 /**
@@ -553,46 +553,46 @@ export function RestoreCheckpoint(session: string, seq: number): $CancellablePro
  * "" forces the daemon's primary pass provider.
  */
 export function Review(session: string, provider: string): $CancellablePromise<protocol$0.ReviewData> {
-    return $Call.ByID(4119390853, session, provider);
+    return $Call.ByID(1938735042, session, provider);
 }
 
 export function ReviewPackageCapture(session: string, request: protocol$0.ReviewCaptureArgs): $CancellablePromise<protocol$0.ReviewPackage> {
-    return $Call.ByID(2871503043, session, request);
+    return $Call.ByID(1838659064, session, request);
 }
 
 export function ReviewPackageChecks(session: string, packageID: string): $CancellablePromise<protocol$0.ReviewChecksData> {
-    return $Call.ByID(1924001306, session, packageID);
+    return $Call.ByID(939660251, session, packageID);
 }
 
 export function ReviewPackageDiff(session: string, $from: string, to: string): $CancellablePromise<protocol$0.DiffData> {
-    return $Call.ByID(1055765448, session, $from, to);
+    return $Call.ByID(732111809, session, $from, to);
 }
 
 export function ReviewPackageImage(session: string, packageID: string, artifact: string): $CancellablePromise<protocol$0.ReviewImageData> {
-    return $Call.ByID(4205318208, session, packageID, artifact);
+    return $Call.ByID(3869172367, session, packageID, artifact);
 }
 
 export function ReviewPackageMark(session: string, packageID: string, previous: string): $CancellablePromise<protocol$0.ReviewRecord> {
-    return $Call.ByID(565500622, session, packageID, previous);
+    return $Call.ByID(1956905683, session, packageID, previous);
 }
 
 export function ReviewPackageRecover(session: string, packageID: string, id: string): $CancellablePromise<protocol$0.ReviewCheck> {
-    return $Call.ByID(1798667161, session, packageID, id);
+    return $Call.ByID(565959758, session, packageID, id);
 }
 
 export function ReviewPackageVerify(session: string, request: protocol$0.ReviewVerifyArgs): $CancellablePromise<protocol$0.ReviewCheck> {
-    return $Call.ByID(3958985510, session, request);
+    return $Call.ByID(1270248275, session, request);
 }
 
 export function ReviewPackages(session: string): $CancellablePromise<protocol$0.ReviewPackagesData> {
-    return $Call.ByID(1320644344, session);
+    return $Call.ByID(1226840235, session);
 }
 
 /**
  * Revive relaunches a dead-pane session on its surviving worktree.
  */
 export function Revive(session: string): $CancellablePromise<protocol$0.ReviveData> {
-    return $Call.ByID(325633556, session);
+    return $Call.ByID(2438959303, session);
 }
 
 /**
@@ -602,21 +602,21 @@ export function Revive(session: string): $CancellablePromise<protocol$0.ReviveDa
  * (FeedbackData.Queued) — never typed mid-turn.
  */
 export function SendFeedback(args: protocol$0.FeedbackArgs): $CancellablePromise<protocol$0.FeedbackData> {
-    return $Call.ByID(2310802896, args);
+    return $Call.ByID(277251007, args);
 }
 
 /**
  * SessionTask updates the shared task board. User additions also enter the conversation.
  */
 export function SessionTask(session: string, argv: string[] | null): $CancellablePromise<protocol$0.SessionTask[] | null> {
-    return $Call.ByID(577629738, session, argv);
+    return $Call.ByID(3106225155, session, argv);
 }
 
 /**
  * Sessions returns the observer's session snapshot plus the activity feed.
  */
 export function Sessions(): $CancellablePromise<protocol$0.SessionsData> {
-    return $Call.ByID(545066424);
+    return $Call.ByID(2848069239);
 }
 
 /**
@@ -625,14 +625,14 @@ export function Sessions(): $CancellablePromise<protocol$0.SessionsData> {
  * for the socket to accept. A live daemon is left untouched.
  */
 export function StartDaemon(): $CancellablePromise<void> {
-    return $Call.ByID(2430978771);
+    return $Call.ByID(2004406150);
 }
 
 /**
  * Status returns runtime + Linear health and per-poll state.
  */
 export function Status(): $CancellablePromise<protocol$0.StatusData> {
-    return $Call.ByID(960169243);
+    return $Call.ByID(1792099492);
 }
 
 /**
@@ -640,7 +640,7 @@ export function Status(): $CancellablePromise<protocol$0.StatusData> {
  * the socket to go quiet. A down daemon is not an error.
  */
 export function StopDaemon(): $CancellablePromise<void> {
-    return $Call.ByID(2191041505);
+    return $Call.ByID(730878214);
 }
 
 /**
@@ -648,7 +648,7 @@ export function StopDaemon(): $CancellablePromise<void> {
  * same worktree and branch (the manual half of the agent fallback).
  */
 export function SwitchAgent(a: protocol$0.SwitchAgentArgs): $CancellablePromise<protocol$0.SwitchAgentData> {
-    return $Call.ByID(2945493222, a);
+    return $Call.ByID(656059735, a);
 }
 
 /**
@@ -656,33 +656,33 @@ export function SwitchAgent(a: protocol$0.SwitchAgentArgs): $CancellablePromise<
  * this both on mount and on a click event, so a cold launch cannot lose it.
  */
 export function TakeNotificationSession(): $CancellablePromise<string> {
-    return $Call.ByID(47981435);
+    return $Call.ByID(657613278);
 }
 
 /**
  * Tickets browses a project's Linear issues. scope is "mine" (default) or "team".
  */
 export function Tickets(project: string, scope: string): $CancellablePromise<protocol$0.TicketsData> {
-    return $Call.ByID(790605014, project, scope);
+    return $Call.ByID(3587363431, project, scope);
 }
 
 /**
  * Work returns the versioned work snapshot without crossing a JS number boundary for request IDs.
  */
 export function Work(): $CancellablePromise<string> {
-    return $Call.ByID(3636482548);
+    return $Call.ByID(2441913919);
 }
 
 /**
  * WorkChange queues model turns and launches. A successful response means durable acceptance.
  */
 export function WorkChange(payload: string): $CancellablePromise<string> {
-    return $Call.ByID(3659969892, payload);
+    return $Call.ByID(2939359227, payload);
 }
 
 /**
  * WorktreeCleanup reads the current inventory. A scan request wakes the background worker.
  */
 export function WorktreeCleanup(scan: boolean): $CancellablePromise<protocol$0.WorktreeCleanupData> {
-    return $Call.ByID(719611720, scan);
+    return $Call.ByID(340402037, scan);
 }

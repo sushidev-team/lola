@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pickHostPath } from "$lib/pickHostPath";
   import { openProject as openProjectWorkspace } from "$lib/workspacenav";
   import Icon from "$lib/components/Icon.svelte";
   import type { IconName } from "$lib/icons";
@@ -282,7 +283,7 @@
     d.picking = true;
     d.error = "";
     try {
-      const chosen = await ConfigService.PickFolder(d.folder?.path ?? "");
+      const chosen = await pickHostPath(d.folder?.path ?? "");
       if (dialog !== d) return;
       if (!chosen) {
         if (d.mode === "projects" && !d.folder) dialog = null;

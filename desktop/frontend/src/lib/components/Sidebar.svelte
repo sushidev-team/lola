@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browserUI } from "$lib/browser";
   import Icon from "$lib/components/Icon.svelte";
   import { nav } from "$lib/nav.svelte";
   import { work as workNav } from "$lib/work.svelte";
@@ -110,7 +111,7 @@
        in this row is a real <button>, so app.css's `.no-drag, button, a, input…`
        rule opts it out of the drag region automatically — a clickable <div>
        here would be neither draggable nor reliably clickable. -->
-  <div class="drag flex min-w-0 items-center gap-2 overflow-hidden pr-3 pl-[82px]">
+  <div class="drag flex min-w-0 items-center gap-2 overflow-hidden pr-3 {browserUI ? 'pl-3' : 'pl-[82px]'}">
     <LolaLogo class="h-[18px] w-auto shrink-0" />
     {#if updates.isDev}
       <span class="shrink-0 rounded border border-accent/35 bg-accent/10 px-1 text-sm leading-4 font-medium text-accent-ink">Dev</span>

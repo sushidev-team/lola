@@ -41,8 +41,9 @@ signals the daemon to reload.
 
 ## Build
 
-Requires Go (module deps are vendored/pinned in `go.mod`; no network needed
-beyond the module cache).
+Use Go and Node.js 22 with npm. `make build` installs the locked frontend
+dependencies and embeds the UI in the daemon. A plain `go build .` on a clean
+checkout produces a headless binary without the web assets.
 
 ```sh
 make build   # produces ./lola
@@ -126,6 +127,51 @@ coding agent are the user's own installs (step 2 above), and the doctor reports
 any that are missing. `tmux` in particular must NOT be vendored: `tmux -L lola`
 is a client/server pair shared with the CLI, and mixing builds hits a
 protocol-version mismatch.
+
+## Browser access on a LAN
+
+The daemon can serve the desktop UI over HTTPS, including Work, Runs, Git and
+interactive terminals. It starts **off**. There is one owner account. Anyone
+with this login can run commands as the user running Lola. Use a unique
+password and a trusted private network. Keep the port off the public internet.
+
+In the desktop app, open **Settings → Web access**. Select the host’s LAN IP
+or leave **This computer only** selected. Choose a username and a password of
+at least 15 characters, then click **Enable web access**. Open the displayed
+HTTPS URL on the other device. The desktop app can be closed while the
+daemon stays running.
+
+For a headless machine, replace the example address with its own private IP.
+
+```sh
+lola web enable --bind 192.168.1.25 --user lola
+lola web status
+```
+
+The password prompt hides input and asks twice. For scripting, supply one line
+on stdin. Without `--bind`, the listener stays on `127.0.0.1`. The default port
+is `7718`. A running daemon reloads immediately. Otherwise start it with
+`lola run` or your usual service manager.
+
+Lola creates a self-signed certificate for that IP. **Before entering your
+password**, compare the certificate’s SHA-256 fingerprint on the other device
+with the one in desktop Settings or `lola web status`. Stop if they differ.
+Alternatively, supply `--cert /path/to/chain.pem --key /path/to/key.pem` with
+a certificate trusted by your devices that covers the IP address. Re-run
+setup if the IP changes or the certificate expires. The generated certificate
+is valid for one year.
+
+- Use the sign-out icon at the bottom of the sidebar to disconnect this browser.
+- Re-run `web enable` with the same options to replace a lost password. Changing
+  the login, disabling access with `lola web disable`, or stopping the daemon
+  disconnects everyone. Sessions expire after 12 hours.
+- The password verifier and generated TLS key live in private files
+  `web-login.json` and `web-tls.pem` in the Lola home directory. Keep both
+  private. The password stays out of `config.toml`.
+- Enter paths on the host when adding projects. Native windows, local preview
+  and widget execution, installation, phone pairing and listener management
+  stay on the desktop. The browser uses the existing desktop layout, including
+  on small screens. The paired phone client remains available independently.
 
 ## Commands
 

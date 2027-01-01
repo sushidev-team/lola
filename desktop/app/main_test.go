@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"testing"
@@ -28,7 +29,7 @@ var wantCanvasHex = map[string]string{
 	"one-light":            "#f1f4fb",
 }
 
-const catppuccinTS = "frontend/src/lib/catppuccin.ts"
+const catppuccinTS = "../frontend/src/lib/catppuccin.ts"
 
 // flavorMantles parses catppuccin.ts for each flavor literal's id and mantle.
 // Parsing the real file (rather than trusting a copied constant) is the whole
@@ -153,3 +154,16 @@ func TestWindowCanvasDefaultsWhenUnset(t *testing.T) {
 		})
 	}
 }
+
+func writeTestConfig(t *testing.T, body string) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("LOLA_HOME", home)
+	path := filepath.Join(home, "config.toml")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+const minimalConfig = "[defaults]\nglobal_cap = 4\nconcurrency_cap = 2\n"

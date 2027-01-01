@@ -4,18 +4,13 @@
 /**
  * UpdateService is the bound bridge between the pure internal/update package and
  * the frontend: it checks the public repo's GitHub Releases, streams the DMG
- * download as events, and swaps the running .app. It holds the app so it can
- * emit progress and quit for the install; SetApp wires it after the app exists.
+ * download as events, and swaps the running .app. The app provides the progress and quit callbacks.
  * @module
  */
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
-
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
-import * as application$0 from "../../../wailsapp/wails/v3/pkg/application/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -35,30 +30,30 @@ import * as $models from "./models.js";
  * with nothing about the running app changing.
  */
 export function CheckForUpdates(force: boolean): $CancellablePromise<$models.UpdateInfoDTO> {
-    return $Call.ByID(670986527, force);
+    return $Call.ByID(3529014466, force);
 }
 
 /**
  * DownloadUpdate fetches the DMG at url into the user's Downloads folder,
- * emitting evtUpdateProgress as it goes, and returns the saved path. It blocks
+ * emitting EvtUpdateProgress as it goes, and returns the saved path. It blocks
  * until the download completes (the frontend drives it off progress events).
  */
 export function DownloadUpdate(url: string): $CancellablePromise<string> {
-    return $Call.ByID(943505489, url);
+    return $Call.ByID(2444378874, url);
 }
 
 /**
  * GetRecentReleases returns the newest published releases for a changelog view.
  */
 export function GetRecentReleases(count: number): $CancellablePromise<$models.ReleaseEntryDTO[] | null> {
-    return $Call.ByID(3960301741, count);
+    return $Call.ByID(2897784416, count);
 }
 
 /**
  * GetUpdateSettings returns the persisted preferences.
  */
 export function GetUpdateSettings(): $CancellablePromise<$models.UpdateSettingsDTO> {
-    return $Call.ByID(1504430752);
+    return $Call.ByID(855608469);
 }
 
 /**
@@ -66,7 +61,7 @@ export function GetUpdateSettings(): $CancellablePromise<$models.UpdateSettingsD
  * main.version; "dev" for un-tagged local builds).
  */
 export function GetVersion(): $CancellablePromise<string> {
-    return $Call.ByID(2538966544);
+    return $Call.ByID(3079524659);
 }
 
 /**
@@ -74,21 +69,14 @@ export function GetVersion(): $CancellablePromise<string> {
  * swap script, then quits so the script can replace and relaunch the app.
  */
 export function InstallAndRestart(dmgPath: string): $CancellablePromise<void> {
-    return $Call.ByID(2393830319, dmgPath);
+    return $Call.ByID(1637988662, dmgPath);
 }
 
 /**
  * IsVersionSkipped reports whether v is the currently skipped version.
  */
 export function IsVersionSkipped(v: string): $CancellablePromise<boolean> {
-    return $Call.ByID(4209345560, v);
-}
-
-/**
- * SetApp gives the service the emitter/quit handle (called once in main).
- */
-export function SetApp(app: application$0.App | null): $CancellablePromise<void> {
-    return $Call.ByID(1525297243, app);
+    return $Call.ByID(648655535, v);
 }
 
 /**
@@ -96,7 +84,7 @@ export function SetApp(app: application$0.App | null): $CancellablePromise<void>
  * skipped-version are owned by the check/skip paths, so they are preserved).
  */
 export function SetUpdateSettings($in: $models.UpdateSettingsDTO): $CancellablePromise<void> {
-    return $Call.ByID(2317555836, $in);
+    return $Call.ByID(3182396361, $in);
 }
 
 /**
@@ -104,12 +92,12 @@ export function SetUpdateSettings($in: $models.UpdateSettingsDTO): $CancellableP
  * AutoCheck toggle and the interval).
  */
 export function ShouldAutoCheck(): $CancellablePromise<boolean> {
-    return $Call.ByID(1901937160);
+    return $Call.ByID(1230557469);
 }
 
 /**
  * SkipVersion records a version the user chose not to be nagged about.
  */
 export function SkipVersion(v: string): $CancellablePromise<void> {
-    return $Call.ByID(1865952185, v);
+    return $Call.ByID(1596109640, v);
 }

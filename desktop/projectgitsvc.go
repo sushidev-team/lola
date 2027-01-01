@@ -1,4 +1,4 @@
-package main
+package desktop
 
 import (
 	"context"
@@ -16,7 +16,6 @@ import (
 	"github.com/sushidev-team/lola/internal/gitguard"
 	"github.com/sushidev-team/lola/internal/projectgit"
 	"github.com/sushidev-team/lola/internal/session"
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // ProjectGitService is the human repository interface, not an agent command
@@ -33,7 +32,7 @@ type ProjectGitService struct {
 	queueChanged func(ProjectGitQueueEvent)
 }
 
-const evtProjectGitQueue = "project-git:queue"
+const EvtProjectGitQueue = "project-git:queue"
 
 type ProjectGitQueueEvent struct {
 	Project  string `json:"project"`
@@ -46,8 +45,7 @@ func (s *ProjectGitService) notifyBranchQueue(project, worktree, action string, 
 	event := ProjectGitQueueEvent{Project: project, Worktree: worktree, Action: action, Queued: queued}
 	if s.queueChanged != nil {
 		s.queueChanged(event)
-	} else if app := application.Get(); app != nil {
-		app.Event.Emit(evtProjectGitQueue, event)
+
 	}
 }
 

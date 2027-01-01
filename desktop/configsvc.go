@@ -1,4 +1,4 @@
-package main
+package desktop
 
 import (
 	"context"
@@ -21,7 +21,6 @@ import (
 	"github.com/sushidev-team/lola/internal/protocol"
 	"github.com/sushidev-team/lola/internal/reviewprofile"
 	"github.com/sushidev-team/lola/internal/secrets"
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // First-run setup constants, matching the TUI wizard (internal/tui/setup.go) so
@@ -49,7 +48,15 @@ var storeLinearKey = secrets.StoreLinearAPIKey
 //
 // Pairing a phone is not a config concern: PhonesService owns it, and no
 // secret for the phone listener passes through this service.
-type ConfigService struct{}
+type ConfigService struct {
+	keepPhoneSettings bool
+}
+
+// NewBrowserConfigService keeps the host's pairing settings intact when a browser
+// saves its copy of the general settings form, even from a stale tab.
+func NewBrowserConfigService() *ConfigService {
+	return &ConfigService{keepPhoneSettings: true}
+}
 
 var phpMinorVersion = regexp.MustCompile(`^[1-9][0-9]?\.[0-9]{1,2}$`)
 
@@ -125,6 +132,9 @@ func saveConfig(cfg *config.Config, path string) error {
 	resp, err := roundTrip(protocol.Request{Cmd: "reload"}, shortTimeout)
 	if err != nil || resp.OK || resp.Error == `unknown cmd "reload"` {
 		return nil
+	}
+	if strings.HasPrefix(resp.Error, "config reloaded but web access is unavailable:") {
+		return errors.New(resp.Error)
 	}
 	const saved = "Settings saved. The daemon kept its previous settings."
 	hint := reloadRejectionHint(path, resp.Error)
@@ -643,12 +653,14 @@ func (s *ConfigService) SaveSettings(dto SettingsDTO) error {
 	cfg.StatusAgent.MaxPerCycle = dto.StatusAgentMaxPerCycle
 	cfg.StatusAgent.MinConfidence = dto.StatusAgentMinConfidence
 	cfg.StatusAgent.IncludeTranscript = dto.StatusAgentIncludeTranscript
-	cfg.Remote.Enabled = dto.RemoteEnabled
-	cfg.Remote.Bind = dto.RemoteBind
-	cfg.Remote.Port = dto.RemotePort
-	cfg.Remote.RelayOff = !dto.RemoteRelay
-	cfg.Remote.Advertise = dto.RemoteAdvertise
-	cfg.Remote.DevForward = dto.RemoteDevForward
+	if !s.keepPhoneSettings {
+		cfg.Remote.Enabled = dto.RemoteEnabled
+		cfg.Remote.Bind = dto.RemoteBind
+		cfg.Remote.Port = dto.RemotePort
+		cfg.Remote.RelayOff = !dto.RemoteRelay
+		cfg.Remote.Advertise = dto.RemoteAdvertise
+		cfg.Remote.DevForward = dto.RemoteDevForward
+	}
 	la := cfg.LinearAgent
 	la.Enabled = dto.LinearAgentEnabled
 	la.ClientID = strings.TrimSpace(dto.LinearAgentClientID)
@@ -770,7 +782,7 @@ func (s *ConfigService) SetTheme(name string) error {
 	// via the frontend applier, but the window background is native chrome and
 	// would otherwise lag until restart. cfg.UITheme() resolves ""→default so an
 	// empty (cleared) theme repaints to the default flavor's canvas.
-	repaintWindowCanvas(cfg.UITheme())
+	repaint(cfg.UITheme())
 	return nil
 }
 
@@ -800,14 +812,14 @@ func (s *ConfigService) SetAppearance(a AppearanceDTO) error {
 	if err := saveConfig(cfg, path); err != nil {
 		return err
 	}
-	repaintWindowCanvas(cfg.UIThemeFor(systemIsDark()))
+	repaint(cfg.UIThemeFor(native.Dark()))
 	return nil
 }
 
 // PreviewTheme updates native chrome only. It never persists an appearance.
 func (s *ConfigService) PreviewTheme(id string) {
 	if slices.Contains(config.UIThemes, id) {
-		repaintWindowCanvas(id)
+		repaint(id)
 	}
 }
 
@@ -1534,11 +1546,10 @@ const linearKeyHelpURL = "https://linear.app/settings/account/security"
 
 // openBrowser is the seam over the system browser, so tests never open one.
 var openBrowser = func(url string) error {
-	app := application.Get()
-	if app == nil || app.Browser == nil {
-		return errors.New("cannot open a browser from here")
+	if native.OpenBrowser == nil {
+		return errors.New("no browser available")
 	}
-	return app.Browser.OpenURL(url)
+	return native.OpenBrowser(url)
 }
 
 // OpenLinearKeyHelp opens Linear's API-key page in the default browser. The

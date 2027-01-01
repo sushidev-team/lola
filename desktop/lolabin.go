@@ -1,4 +1,4 @@
-package main
+package desktop
 
 // Where the `lola` CLI comes from, and how the app puts one on the user's PATH.
 //
